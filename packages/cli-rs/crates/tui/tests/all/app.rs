@@ -24,9 +24,11 @@ use opentui::testing::TestApp;
 
 /// Maximum wait for checkpoint readiness text.
 const UNTIL: Duration = Duration::from_secs(2);
-/// How long a checkpoint waits for the client to go idle and the frame to settle on the recorded cells. Only a frame
-/// that never matches waits this long.
+/// How far a checkpoint advances the app's manual clock while it waits for the client to go idle and the frame to
+/// settle on the recorded cells. Only a frame that never matches waits this long.
 const SETTLE: Duration = Duration::from_secs(10);
+/// One settle step: real time for in-flight work, then the same on the manual clock.
+const STEP: Duration = Duration::from_millis(25);
 
 #[test]
 fn scenarios() {
@@ -641,6 +643,11 @@ fn routes(recording: &Recording) -> Vec<MemoryRoute> {
 }
 
 /// Wait for readiness, idle requests, and matching cells across two renders. Retry with a bounded deadline.
+///
+/// The deadline is [`SETTLE`] on the app's manual clock, which only this loop advances, not on the wall clock. Timers
+/// such as a toast's expiry run on the manual clock, so with a wall-clock deadline a slower machine advanced the app
+/// less before giving up and could capture a frame a faster one had already moved past. Each step still waits
+/// [`STEP`] of real time first, so in-flight requests get at least as long as before.
 pub(crate) fn settle(
     app: &TestApp,
     in_flight: &dyn Fn() -> usize,
@@ -650,14 +657,15 @@ pub(crate) fn settle(
     if let Some(until) = until {
         app.wait_until(UNTIL, || in_flight() == 0 && app.text().contains(until));
     }
-    let deadline = Instant::now() + SETTLE;
+    let mut advanced = Duration::ZERO;
     let mut previous = None;
     loop {
-        app.wait_until(Duration::from_millis(25), || false);
-        app.advance(Duration::from_millis(25));
+        app.wait_until(STEP, || false);
+        app.advance(STEP);
+        advanced += STEP;
         let capture = Fixture::from_capture(&app.render());
         let still = in_flight() == 0 && previous.as_ref() == Some(&capture);
-        if still && expected(&capture) || Instant::now() >= deadline {
+        if still && expected(&capture) || advanced >= SETTLE {
             return capture;
         }
         previous = Some(capture);
