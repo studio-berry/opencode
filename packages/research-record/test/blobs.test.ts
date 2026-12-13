@@ -16,12 +16,15 @@ const REQUIRED = [
   /^body\.step\.(input|output|script|result|request|response)\.digest$/,
   /^body\.step\.calls\.\d+\.(input|output)\.digest$/,
 ]
-// Digests that name no stored file the revision needs: pins, and the works a lens-works-missing refusal lists.
+// Digests that name no stored file the revision needs: pins, the works a lens-works-missing refusal lists, and an
+// integrity acceptance's `rests`.
 const EXEMPT = [
   /^body\.skills\.\d+\.digest$/,
   /^body\.lenses\.\d+\.digest$/,
   /^body\.(lens|chosen)\.digest$/,
   /^body\.outcome\.refusal\.missing\.\d+$/,
+  // An integrity acceptance's digest of the refs its finding rests on: a digest of refs, not of a file.
+  /^body\.rests$/,
 ]
 
 /** Every digest-shaped string in a value, with its path, except the revision ids inside exact refs. */

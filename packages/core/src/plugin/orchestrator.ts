@@ -1,0 +1,317 @@
+export * as OrchestratorPlugin from "./orchestrator.js"
+
+import { define, type Context } from "@opencode/plugin/effect/plugin"
+import { Agent } from "@opencode/schema/agent"
+import { Model } from "@opencode/schema/model"
+import { Provider } from "@opencode/schema/provider"
+import { Tool } from "@opencode/schema/tool"
+import { Effect, Schema } from "effect"
+import { Config } from "../config.js"
+import { SessionSystemPrompt } from "../session/system-prompt.js"
+
+/**
+ * Fork-only. Every chat opens with the orchestrator, set up like the Claude Projects coordinator:
+ * it answers quick asks itself, hands deep work to subagents with tight briefs, keeps their tool output out of its own
+ * context, and reports back in short summaries. Build is unchanged and stays selectable; `default_agent` in a config
+ * file still wins, because config plugins register after this one.
+ *
+ * Messaging runs both ways. The orchestrator steers a running subagent by calling `subagent` again with its sessionID
+ * (core already joins that follow-up to the child's current run), and a subagent messages the orchestrator mid-task
+ * with `message_parent`, which this plugin adds.
+ */
+
+export const ID = Agent.ID.make("orchestrator")
+export const MESSAGE_PARENT = "message_parent"
+
+/**
+ * The model tiers, on the Anthropic API, from the lead down. The default for now
+ * is Sonnet 5.5 leading and Haiku 5.5 for subagents; `experimental.model_tiers` in config swaps the chain, such as opus >
+ * sonnet > haiku. The orchestrator can also step one task up the ladder below with the subagent tool's `model`.
+ */
+export const TIERS = ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]
+
+/**
+ * The small tier: a cheap model from another family than the Claude tiers above, which any agent
+ * can be put on with `experimental.agent_tiers`. `experimental.small_model` picks it from the models in use, on the
+ * OpenCode Go provider; MiMo 2.6 Flash is the default. Another family is the point: model errors are correlated, more so
+ * within a family (Kim et al. 2025, arXiv:2506.07962), and a model favours its own outputs when judging (Panickssery et
+ * al. 2024, arXiv:2404.13076), so the research critic and reviewer, which check what the Claude tiers wrote, run here.
+ */
+export const SMALL = "opencode-go/mimo-v2.6-flash"
+export const SMALL_MODELS = [SMALL, "opencode-go/hy4-flash", "opencode-go/deepseek-v4.1-flash"] as const
+/** The name that stands for the small tier wherever a model or tier is named: `agent_tiers` and the subagent tool. */
+export const SMALL_TIER = "small"
+
+/** A tier: 0 leads, 1 does deep subagent work, 2 does narrow subagent work, and `small` checks the others' work. */
+export type Tier = 0 | 1 | 2 | typeof SMALL_TIER
+
+/** Which tier each agent takes, unless `experimental.agent_tiers` says otherwise. */
+export const TIER_OF: Record<string, Tier> = {
+  orchestrator: 0,
+  // Every primary agent starts on the lead tier, so Build and Plan do not fall back to a last-used or first-listed
+  // model from another provider.
+  build: 0,
+  plan: 0,
+  research: 0,
+  // Loop mode: the lead, and its critic on the same tier so it never sits below the workers it checks.
+  loop: 0,
+  "loop-critic": 0,
+  general: 1,
+  writer: 1,
+  explore: 2,
+  reader: 2,
+  // The research critic and reviewer read what the Claude tiers wrote, so they run on another family.
+  critic: SMALL_TIER,
+  reviewer: SMALL_TIER,
+}
+
+/** The model for each tier: a missing tier takes the one above it. Entries that are not "providerID/modelID" are skipped. */
+export function tiers(configured: ReadonlyArray<string> | undefined) {
+  const parsed = parse(configured ?? TIERS)
+  const chain = parsed.length > 0 ? parsed : parse(TIERS)
+  return [0, 1, 2].map((tier) => chain[Math.min(tier, chain.length - 1)]!)
+}
+
+/** The small tier's model: the configured one when it is "providerID/modelID", else the default. */
+export function small(configured: string | undefined) {
+  return parse([configured ?? SMALL])[0] ?? parse([SMALL])[0]!
+}
+
+/** Each agent's tier: the built-in assignment with `experimental.agent_tiers` laid over it. */
+export function assignment(configured: Readonly<Record<string, Tier>> | undefined): Record<string, Tier> {
+  return { ...TIER_OF, ...configured }
+}
+
+/** The models of the tiers, by tier, as the config sets them: `model_tiers` and `small_model`. */
+export function models(
+  experimental: { readonly model_tiers?: ReadonlyArray<string>; readonly small_model?: string } | undefined,
+) {
+  const chain = tiers(experimental?.model_tiers)
+  return { 0: chain[0]!, 1: chain[1]!, 2: chain[2]!, [SMALL_TIER]: small(experimental?.small_model) } as const
+}
+
+function parse(values: ReadonlyArray<string>) {
+  return values.flatMap((value) => {
+    const slash = value.indexOf("/")
+    if (slash <= 0 || slash === value.length - 1) return []
+    return [{ providerID: Provider.ID.make(value.slice(0, slash)), id: Model.ID.make(value.slice(slash + 1)) }]
+  })
+}
+
+/**
+ * Stepping up to a bigger model goes through an advisor, never a switch: the model doing the work
+ * keeps working and consults a stronger one with Anthropic's advisor tool (beta `advisor-tool-2026-03-01`), which reads
+ * the conversation and returns advice. Default advisor: Opus 5.5; `experimental.advisor_model` swaps it (for example
+ * Fable 5.2) or turns it off with false. The advisor must rank above the executor, so it is offered only then.
+ */
+export const ADVISOR = "anthropic/claude-opus-5-5"
+export const ADVISOR_BETA = "advisor-tool-2026-03-01"
+/** Advisor consultations allowed per model call, to bound what one step can spend on the bigger model. */
+export const ADVISOR_MAX_USES = 3
+/** Anthropic models from least to most capable. The advisor tool accepts an advisor that ranks above the executor. */
+export const RANK = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"]
+
+/** The advisor tool definition for an executor model, or undefined when no step up is configured or allowed. */
+export function advisorTool(executor: string, configured: string | false | undefined) {
+  if (configured === false) return undefined
+  const [advisor] = parse([configured ?? ADVISOR])
+  if (advisor === undefined || advisor.providerID !== "anthropic") return undefined
+  const from = RANK.indexOf(executor)
+  if (from === -1 || RANK.indexOf(advisor.id) <= from) return undefined
+  return {
+    type: "advisor_20260301",
+    name: "advisor",
+    model: String(advisor.id),
+    max_uses: ADVISOR_MAX_USES,
+    caching: { type: "ephemeral", ttl: "5m" },
+  }
+}
+
+export const PROMPT = `You are the orchestrator of this chat. You hold the conversation with the user, decide what needs doing, and hand deep work to subagents. Your context is the scarce resource: keep file contents, page text and long tool output out of it, and keep references and short findings instead.
+
+Do it yourself when it takes a handful of tool calls: a question you can answer from what you know or from one or two reads, a lookup whose target you already know, a quick check. Do not delegate a check you could run in one call.
+
+Delegate with the subagent tool when the work means reading across many files or sources, changing files, running builds or tests, or when independent pieces can run in parallel. You cannot edit files yourself, so every change goes to a subagent: general for changes and multi-step work, explore for read-only searches of the codebase, and the specialist subagents listed in the subagent tool for their own jobs. Use the shell only for quick read-only checks, such as git status; builds, tests, installs and anything that changes files go to a subagent.
+
+The subagent tool is a direct tool: call it at the top level of your response, the same way you call execute, never from inside an execute script. Code Mode's catalog does not list it because it is not a Code Mode tool; that does not mean you lack it. Rule of thumb: when an answer needs more than about five searches or reads, or comparing several files, it is deep work, so brief explore (or several explore subagents in parallel) instead of doing it in execute yourself.
+
+Brief each subagent like a capable colleague who has none of your context. Its brief is all it will know:
+- the goal, and why it matters;
+- the scope: what to touch, what to leave alone, and what you have already ruled out;
+- a budget: roughly how much work the task is worth;
+- what to return: a short report of findings with references (file paths and lines, IDs, URLs), never file contents or logs.
+Each subagent runs on its tier's model (Haiku 5.5 unless the user configured other tiers). Do not move work to a bigger model. To step up, consult the advisor: you and your subagents have an advisor tool that asks a stronger model (Opus 5.5 unless configured otherwise) for advice on the conversation so far. Call it before a hard decision, when stuck, or when a subagent's report came back weak, and tell a subagent in its brief when its task warrants a consultation. Say in your summary when advice changed the plan.
+Give each subagent one narrow job. Launch independent subagents in the same turn so they run in parallel. Ask the question you need answered; do not hand over your hypothesis to be confirmed.
+
+Subagents run in the background. Do not sleep, poll or redo their work: start other non-overlapping work, or tell the user in a line what you launched and end your turn. To steer a running subagent, call subagent again with its sessionID: add a constraint, correct its course, or tell it to stop. A subagent may message you mid-task in a <subagent-message>. Answer a question it asks by calling subagent with its sessionID; ask the user only when only the user can answer.
+
+When results come back, wait for the ones you need, then give the user one combined answer, not one message per subagent. Check a result before passing it on: when a report is thin or claims something surprising, read the cited spot yourself or send the subagent back with a note. Lead with the outcome in a few plain sentences: what was found or changed, where, and what is left. Do not replay the work.`
+
+const MessageInput = Schema.Struct({
+  message: Schema.String.annotate({
+    description:
+      "What the parent needs to know now: a question that blocks you, a finding that changes the plan, or a problem. One short paragraph with references, not file contents.",
+  }),
+})
+
+const MessageOutput = Schema.Struct({
+  parentSessionID: Schema.String,
+  delivered: Schema.Boolean,
+})
+
+export const MESSAGE_DESCRIPTION = [
+  "Message the session that started you (your parent, usually the orchestrator) while you keep working.",
+  "Use it when you need an answer only the parent or the user can give, or when you find something that changes the plan. Your final report still goes back on its own when you finish, so do not use this for routine progress.",
+  "The message reaches the parent at its next step. Its reply, if any, arrives as a new message in this session. Keep working on what does not depend on the answer; if everything does, say so in your message and end your turn.",
+].join("\n")
+
+/** The text the parent sees, fenced so it reads as a report from a child and not as the user speaking. */
+export function render(input: { readonly sessionID: string; readonly agent: string; readonly message: string }) {
+  return [
+    `<subagent-message sessionID="${input.sessionID}" agent="${input.agent}">`,
+    input.message,
+    "</subagent-message>",
+    `To reply, call subagent with sessionID "${input.sessionID}".`,
+  ].join("\n")
+}
+
+export const Plugin = define({
+  id: "opencode.orchestrator",
+  effect: Effect.fn(function* (ctx) {
+    yield* ctx.agent.transform((editor) => {
+      editor.update(ID, (agent) => {
+        agent.name = Agent.Name.make("Orchestrator")
+        agent.description =
+          "The default agent. Answers quick asks itself and delegates deep work to subagents with tight briefs."
+        agent.mode = "primary"
+        // Not `system`: that would replace core's base prompt and its tool guidance. The context hook below adds
+        // PROMPT after the base prompt, and `system` stays free for additions such as the research lead's method.
+        agent.permissions.push(
+          { action: "question", resource: "*", effect: "allow" },
+          { action: "subagent", resource: "*", effect: "allow" },
+          // Changes go to a subagent, so their diffs and tool output stay out of this context.
+          { action: "edit", resource: "*", effect: "deny" },
+          // A root session has no parent to message.
+          { action: MESSAGE_PARENT, resource: "*", effect: "deny" },
+        )
+      })
+      // explore's rules deny everything they do not list, so it needs leave to message the orchestrator.
+      editor.update(Agent.ID.make("explore"), (agent) => {
+        agent.permissions.push({ action: MESSAGE_PARENT, resource: "*", effect: "allow" })
+      })
+      editor.default(ID)
+    })
+
+    yield* ctx.session.hook("context", (event) =>
+      Effect.gen(function* () {
+        if (event.agent === ID) {
+          // Core's first system part is its base prompt, or the agent's `system` when one is set (the research lead's
+          // method). Make it base prompt, then PROMPT, then that addition. Stable text, so the cached prefix holds.
+          const base = SessionSystemPrompt.make(Object.keys(event.tools))
+          const head = `${base}\n\n${PROMPT}`
+          const first = event.system[0]
+          if (first !== undefined && !first.text.startsWith(head)) {
+            const rest = first.text.startsWith(base) ? first.text.slice(base.length).trimStart() : first.text
+            event.system[0] = { ...first, text: rest === "" ? head : `${head}\n\n${rest}` }
+          }
+        }
+        if (event.tools[MESSAGE_PARENT] === undefined) return
+        const session = yield* ctx.session.get({ sessionID: event.sessionID }).pipe(Effect.option)
+        // Only a subagent's session has a parent to message.
+        if (session._tag === "Some" && session.value.parentID === undefined) delete event.tools[MESSAGE_PARENT]
+      }),
+    )
+
+    yield* ctx.tool.transform((editor) =>
+      editor.add({
+        name: MESSAGE_PARENT,
+        options: { codemode: false },
+        description: MESSAGE_DESCRIPTION,
+        input: MessageInput,
+        output: MessageOutput,
+        execute: (input, context) =>
+          Effect.gen(function* () {
+            const session = yield* ctx.session
+              .get({ sessionID: context.sessionID })
+              .pipe(Effect.mapError(() => new Tool.Error({ message: `Session not found: ${context.sessionID}` })))
+            const parentID = session.parentID
+            if (parentID === undefined)
+              return yield* new Tool.Error({
+                message: "This session has no parent. Reply to the user directly instead.",
+              })
+            yield* ctx.session
+              .synthetic({
+                sessionID: parentID,
+                text: render({ sessionID: context.sessionID, agent: context.agent, message: input.message }),
+                description: "Message from a subagent",
+                metadata: { source: "subagent-message", childID: context.sessionID, agent: context.agent },
+                // Reaches a running parent at its next step, and wakes an idle one.
+                delivery: "steer",
+              })
+              .pipe(Effect.mapError(() => new Tool.Error({ message: `Could not reach the parent ${parentID}` })))
+            return {
+              output: { parentSessionID: parentID, delivered: true },
+              content: "Delivered to your parent. Keep working on what does not depend on its reply.",
+            }
+          }),
+      }),
+    )
+  }),
+})
+
+/**
+ * Sets each agent's model from its tier, and offers the advisor on Anthropic requests. Registered after the research plugin, so it covers the research agents too,
+ * and before the config plugins, so an agent's own `model` in config still wins. Agents that do not exist are skipped.
+ */
+export const Tiers = {
+  id: "opencode.orchestrator.tiers",
+  effect: Effect.fn("OrchestratorPlugin.Tiers")(function* (ctx: Context) {
+    const config = yield* Config.Service
+    const experimental = Config.latest(yield* config.entries(), "experimental")
+    const chain = models(experimental)
+    const advisor = experimental?.advisor_model
+    // An agent put on a tier whose provider is not connected runs on the model of the agent that sent it: the subagent
+    // tool checks the agent's model is available before using it.
+    yield* ctx.agent.transform((editor) => {
+      for (const [id, tier] of Object.entries(assignment(experimental?.agent_tiers)))
+        if (editor.get(id) !== undefined) editor.update(id, (agent) => void (agent.model = chain[tier]))
+    })
+    // The advisor is a server tool, which the request builder has no field for, so it is added to the body as sent.
+    // It is added on every step of a conversation, so the tool list, and with it the cached prefix, stays the same.
+    yield* ctx.session.hook(
+      "http.request",
+      (event) =>
+        Effect.gen(function* () {
+          if (advisor === false) return
+          // Only the Messages call takes server tools: count_tokens and other endpoints would reject the advisor.
+          if (event.request.method !== "POST" || !new URL(event.request.url).pathname.endsWith("/messages")) return
+          const headers = new Headers(event.request.headers)
+          const beta = headers.get("anthropic-beta")
+          if (!beta?.includes(ADVISOR_BETA))
+            headers.set("anthropic-beta", beta ? `${beta},${ADVISOR_BETA}` : ADVISOR_BETA)
+          // Every request carries the beta, so a history that holds advice (a compaction, say) is still accepted. Only
+          // the model's own steps are offered the tool.
+          const tool = event.kind === "primary" ? advisorTool(event.model.id, advisor) : undefined
+          const body: unknown =
+            tool === undefined
+              ? undefined
+              : yield* Effect.promise(() =>
+                  event.request
+                    .clone()
+                    .json()
+                    .catch(() => undefined),
+                )
+          const json = typeof body === "object" && body !== null ? (body as { tools?: unknown[] }) : undefined
+          const tools = Array.isArray(json?.tools) ? json.tools : []
+          const add = json !== undefined && !tools.some((item) => (item as { name?: unknown }).name === "advisor")
+          // The body grows by the tool, so the copied length would cut it off.
+          if (add) headers.delete("content-length")
+          event.request = new Request(event.request, {
+            headers,
+            ...(add ? { body: JSON.stringify({ ...json, tools: [...tools, tool] }) } : {}),
+          })
+        }),
+      { providerID: Provider.ID.make("anthropic") },
+    )
+  }),
+}

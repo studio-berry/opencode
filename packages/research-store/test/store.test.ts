@@ -655,7 +655,7 @@ describe("a record written before inline blobs", () => {
   test("a schema this build does not know is refused", () => {
     const record = older()
     const raw = new Database(Layout.of(record.directory).database)
-    raw.run("UPDATE meta SET value = '3' WHERE key = 'schema_version'")
+    raw.run("UPDATE meta SET value = '4' WHERE key = 'schema_version'")
     raw.close()
     expect(refusal(() => Store.openReadOnly(record.directory)).code).toBe("unsupported-schema")
     expect(refusal(() => open(record.directory)).code).toBe("unsupported-schema")

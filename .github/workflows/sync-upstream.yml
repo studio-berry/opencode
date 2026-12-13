@@ -1,16 +1,17 @@
 name: sync-upstream
 
-# Weekly: fast-forward the fork's `upstream` branch to anomalyco/opencode `dev`, then open (or refresh) an
-# `upstream` -> `main` pull request. Review it and merge it with a merge commit, never squash or rebase, so the next
-# week's PR only carries new upstream commits. The PR body is .github/PULL_REQUEST_TEMPLATE/upstream-sync.md: when it
+# Daily at 11:00 UTC (3 AM Pacific in winter, 4 AM in summer; cron has no time zones), and on a manual run:
+# fast-forward the fork's `upstream` branch to anomalyco/opencode `dev`, then open an `upstream` -> `main` pull
+# request, or refresh the one already open (never a second one). Review it and
+# merge it with a merge commit, never squash or rebase, so the next week's PR only carries new upstream commits. The PR body is .github/PULL_REQUEST_TEMPLATE/upstream-sync.md: when it
 # conflicts, the agent resolving it fills in the conflict table and resolution plan before resolving.
 #
-# Needs the UPSTREAM_SYNC_TOKEN secret: a fine-grained token on mberrys/opencode with Contents, Workflows and Pull
+# Needs the UPSTREAM_SYNC_TOKEN secret: a fine-grained token, owned by studio-berry, on studio-berry/opencode with Contents, Workflows and Pull
 # requests set to read and write. The built-in GITHUB_TOKEN can't push upstream's workflow-file changes, and pull
 # requests it opens don't trigger fork-check.
 on:
   schedule:
-    - cron: "0 13 * * 1" # Mondays 13:00 UTC (5 AM Pacific), an hour before research-assistant syncs `main`
+    - cron: "0 11 * * *" # Daily 11:00 UTC: 3 AM PST, 4 AM PDT
   workflow_dispatch:
 
 concurrency:
@@ -22,7 +23,7 @@ permissions:
 
 jobs:
   sync:
-    if: github.repository == 'mberrys/opencode'
+    if: github.repository != 'anomalyco/opencode'
     runs-on: ubuntu-latest
     env:
       SOURCE: https://github.com/anomalyco/opencode
@@ -73,6 +74,8 @@ jobs:
           open=$(gh pr list --repo "$GITHUB_REPOSITORY" --head upstream --base main --state open --json number --jq '.[0].number // empty')
           if [ -z "$open" ]; then
             gh pr create --repo "$GITHUB_REPOSITORY" --head upstream --base main --title "$title" --body "$body"
+          elif [ "$(gh pr view "$open" --repo "$GITHUB_REPOSITORY" --json title --jq .title)" = "$title" ]; then
+            echo "PR #$open already covers ${NEW:0:10}; upstream has not moved since"
           else
             # Keep the body: it may hold an agent's conflict resolution plan. Note the new range instead.
             gh pr edit "$open" --repo "$GITHUB_REPOSITORY" --title "$title"

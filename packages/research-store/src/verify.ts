@@ -37,6 +37,8 @@ export type Reason =
   | "history-invalid"
   /** A fragment's quote is not the stored text at its offsets. */
   | "fragment-mismatch"
+  /** A revision is hashed with another algorithm than the record's. */
+  | "algorithm-mismatch"
 
 export interface Problem {
   readonly reason: Reason
@@ -70,12 +72,17 @@ interface RevisionRow {
  * every needed blob's bytes, every contract rule, and every fragment's quote. Each problem is reported at the item it
  * concerns; a damaged commit does not blame the commits after it. Run inside one read transaction.
  */
-export function run(db: Database, layout: Layout.Layout, projectId: string): Verification {
+export function run(
+  db: Database,
+  layout: Layout.Layout,
+  projectId: string,
+  algorithm: Canonical.Algorithm = Tables.algorithmOf(db),
+): Verification {
   const problems: Problem[] = []
   const report = (problem: Problem) => problems.push(problem)
 
   const listed = new Map<string, number>()
-  const genesis = Chain.genesis(projectId)
+  const genesis = Chain.genesis(projectId, algorithm)
   const head = db
     .query<Tables.CommitRow, []>("SELECT * FROM commits ORDER BY seq")
     .all()
@@ -85,7 +92,7 @@ export function run(db: Database, layout: Layout.Layout, projectId: string): Ver
         if (row.prev !== previous.digest) report({ reason: "prev-mismatch", seq: row.seq })
         const ids = idsOf(row.revisions)
         if (ids === undefined) report({ reason: "malformed-commit", seq: row.seq })
-        if (ids !== undefined && Chain.request(ids) !== row.request)
+        if (ids !== undefined && Chain.request(ids, algorithm) !== row.request)
           report({ reason: "request-mismatch", seq: row.seq })
         const link = {
           seq: row.seq,
@@ -93,7 +100,7 @@ export function run(db: Database, layout: Layout.Layout, projectId: string): Ver
           key: row.key,
           request: row.request as Canonical.Digest,
         }
-        if (!Canonical.isDigest(row.request) || Chain.digest(link) !== row.digest)
+        if (!Canonical.isDigest(row.request) || Chain.digest(link, algorithm) !== row.digest)
           report({ reason: "digest-mismatch", seq: row.seq })
         ids?.forEach((id) => listed.set(id, row.seq))
         // The next row is checked against this row's stored digest, so one damaged row does not blame its successors.
@@ -115,6 +122,12 @@ export function run(db: Database, layout: Layout.Layout, projectId: string): Ver
         revision.kind !== row.kind
       ) {
         report({ reason: "revision-invalid", ...at })
+        listed.delete(row.revision_id)
+        return []
+      }
+      // Its other digests were checked against its id by `parse`.
+      if (Canonical.algorithmOf(revision.revisionId) !== algorithm) {
+        report({ reason: "algorithm-mismatch", ...at })
         listed.delete(row.revision_id)
         return []
       }
@@ -183,7 +196,7 @@ export function run(db: Database, layout: Layout.Layout, projectId: string): Ver
 
   // A quote is checked against its text even when the history breaks a rule elsewhere, so one damaged commit cannot
   // hide an edited quote. With a valid graph the fragment's representation is checked too.
-  const graph = build(projectId, entries, report)
+  const graph = build(projectId, algorithm, entries, report)
   entries.forEach((entry) => {
     const revision = entry.revision
     if (revision.kind !== "fragment") return
@@ -216,12 +229,18 @@ export function run(db: Database, layout: Layout.Layout, projectId: string): Ver
  * The graph of the whole record, or `undefined` with the first commit at which a contract rule breaks. Rules only look
  * backwards, so a prefix that holds stays holding, and the first failing commit is found by halving.
  */
-function build(projectId: string, entries: readonly Graph.Entry[], report: (problem: Problem) => void) {
+function build(
+  projectId: string,
+  algorithm: Canonical.Algorithm,
+  entries: readonly Graph.Entry[],
+  report: (problem: Problem) => void,
+) {
   const attempt = (upTo: number) => {
     try {
       Graph.make(
         projectId,
         entries.filter((entry) => entry.seq <= upTo),
+        algorithm,
       )
       return undefined
     } catch (error) {
@@ -229,7 +248,7 @@ function build(projectId: string, entries: readonly Graph.Entry[], report: (prob
     }
   }
   try {
-    return Graph.make(projectId, entries)
+    return Graph.make(projectId, entries, algorithm)
   } catch (error) {
     const seqs = [...new Set(entries.map((entry) => entry.seq))]
     let low = 0

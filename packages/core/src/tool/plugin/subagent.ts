@@ -9,6 +9,7 @@ import { Config } from "../../config.js"
 import { Job } from "../../job.js"
 import { Model } from "../../model.js"
 import { Permission } from "../../permission.js"
+import { OrchestratorPlugin } from "../../plugin/orchestrator.js"
 import { Session } from "../../session.js"
 import { SessionSchema } from "../../session/schema.js"
 import { SubagentDepth } from "../../session/subagent-depth.js"
@@ -36,7 +37,7 @@ export const Input = Schema.Struct({
   prompt: Schema.String.annotate({ description: "The task for the subagent to perform" }),
   model: Schema.optionalKey(Schema.String).annotate({
     description:
-      'NEVER set this unless the user explicitly asks for a particular model or variant. It must be a chat model; image and decision models can\'t run subagents. The value is written as "providerID/modelID", or "providerID/modelID#variant" to include a variant. Do not guess the ID: look the model up with the models tool, filtering to your own provider first.',
+      'NEVER set this unless the user explicitly asks for a particular model or variant. It must be a chat model; image and decision models can\'t run subagents. The value is written as "providerID/modelID", or "providerID/modelID#variant" to include a variant, or "small" for the configured small model. Do not guess the ID: look the model up with the models tool, filtering to your own provider first.',
   }),
   sessionID: Schema.optionalKey(SessionSchema.ID).annotate({
     description: "Send a follow-up to an existing subagent, running or finished. Omit to start a new one.",
@@ -67,36 +68,14 @@ export const Plugin = {
     const models = yield* Model.Service
     const subagents = yield* SubagentJob.Service
 
-    const resolveModel = Effect.fn("SubagentTool.resolveModel")(function* (input: string) {
-      const ref = yield* Effect.try({
-        try: () => Model.Ref.parse(input),
-        catch: () =>
-          new ToolFailure({
-            message: `Invalid model "${input}". Use "providerID/modelID" or "providerID/modelID#variant".`,
-          }),
-      })
-      const model = (yield* models.available()).find(
-        (model) => model.providerID === ref.providerID && model.id === ref.id,
-      )
-      if (model === undefined) {
-        const other = (yield* models.available(["image", "video", "decision"])).find(
-          (model) => model.providerID === ref.providerID && model.id === ref.id,
-        )
-        return yield* new ToolFailure({
-          message: other
-            ? `Model "${ref.providerID}/${ref.id}" is ${other.type === "image" ? "an image" : other.type === "video" ? "a video" : "a decision"} model; subagents need a chat model. Use the models tool to find one.`
-            : `Model "${ref.providerID}/${ref.id}" is not available. Use the models tool to see what is available.`,
-        })
-      }
-      if (ref.variant !== undefined && !model.variants.some((variant) => variant.id === ref.variant))
-        return yield* new ToolFailure({
-          message:
-            model.variants.length === 0
-              ? `Model "${ref.providerID}/${ref.id}" has no variants. Omit the variant.`
-              : `Variant "${ref.variant}" is not available for "${ref.providerID}/${ref.id}". Available: ${model.variants.map((variant) => variant.id).join(", ")}.`,
-        })
-      return ref
-    })
+    // Fork-only: "small" names the small tier (`experimental.small_model`), as `experimental.agent_tiers` does.
+    const resolveModel = (input: string) =>
+      input === OrchestratorPlugin.SMALL_TIER
+        ? Effect.flatMap(config.entries(), (entries) => {
+            const ref = OrchestratorPlugin.small(Config.latest(entries, "experimental")?.small_model)
+            return resolveModelRef(models, `${ref.providerID}/${ref.id}`)
+          })
+        : resolveModelRef(models, input)
 
     yield* ctx.tool
       .transform((editor) =>
@@ -153,11 +132,31 @@ export const Plugin = {
                   message: `Session ${existing.id} is not a child of the current session`,
                 })
               const override = input.model === undefined ? undefined : yield* resolveModel(input.model)
+              // The agent's own model only while its provider can serve it: an agent defaulted to a provider the user
+              // has not connected, such as the research agents' Anthropic models, runs on the parent's model instead.
+              const available = yield* models.available()
+              const serves = (ref: { readonly providerID: string; readonly id: string }) =>
+                available.some((item) => item.providerID === ref.providerID && item.id === ref.id)
+              // Fork-only: an agent on the small tier whose provider is not connected takes the deep subagent tier (1),
+              // where it ran before the small tier existed, rather than the parent's (often the lead's) bigger model.
+              const tiered = yield* Effect.map(config.entries(), (entries) =>
+                OrchestratorPlugin.models(Config.latest(entries, "experimental")),
+              )
+              const own =
+                agent.model === undefined
+                  ? undefined
+                  : serves(agent.model)
+                    ? agent.model
+                    : agent.model.providerID === tiered.small.providerID &&
+                        agent.model.id === tiered.small.id &&
+                        serves(tiered[1])
+                      ? tiered[1]
+                      : undefined
               // Continuing with a different agent switches the child, mirroring create semantics
               // where an explicit model wins over the agent's configured model, which wins over the inherited one.
               if (existing !== undefined) {
                 const switched = existing.agent !== agent.id
-                const model = override ?? (switched ? agent.model : undefined)
+                const model = override ?? (switched ? own : undefined)
                 yield* Effect.all([
                   switched ? sessions.switchAgent({ sessionID: existing.id, agent: agent.id }) : Effect.void,
                   model === undefined ? Effect.void : sessions.switchModel({ sessionID: existing.id, model }),
@@ -168,7 +167,7 @@ export const Plugin = {
                 )
               }
 
-              const model = override ?? agent.model ?? parent.model
+              const model = override ?? own ?? parent.model
               const child =
                 existing ??
                 (yield* sessions
@@ -180,7 +179,14 @@ export const Plugin = {
                   })
                   .pipe(
                     Effect.mapError(
-                      (error) => new ToolFailure({ message: `Parent session not found: ${context.sessionID}`, error }),
+                      (error) =>
+                        new ToolFailure({
+                          message:
+                            error._tag === "Session.FolderNotFoundError"
+                              ? error.message
+                              : `Parent session not found: ${context.sessionID}`,
+                          error,
+                        }),
                     ),
                   ))
 
@@ -267,3 +273,13 @@ export const Plugin = {
     yield* ctx.session.hook("generate", hook)
   }),
 }
+
+/** A model a caller named as "providerID/modelID" or "providerID/modelID#variant", checked to be an available chat model. */
+export const resolveModelRef = Effect.fn("SubagentTool.resolveModel")(function* (
+  models: Model.Interface,
+  input: string,
+) {
+  return yield* Model.resolveRef(models, input).pipe(
+    Effect.mapError((error) => new ToolFailure({ message: error.reason })),
+  )
+})

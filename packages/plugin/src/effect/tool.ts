@@ -42,6 +42,8 @@ export interface ToolHooks {
     readonly messageID: SessionMessage.ID
     readonly id: Tool.CallID
     readonly input: unknown
+    /** For Code Mode's `execute` call: the program's run, with every call it made and what it got back. */
+    readonly script?: Tool.Script
   } & (
     | {
         readonly status: "completed"

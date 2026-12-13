@@ -9,8 +9,12 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { Agents } from "../src/agents.js"
+import { Answer } from "../src/answer.js"
+import { AnswerRender } from "../src/answer-render.js"
 import { Evidence } from "../src/evidence.js"
+import { Integrity } from "../src/integrity.js"
 import { Tools } from "../src/tools.js"
+import { sources } from "../src/skills.js"
 import { PAPER as PDF_PAPER } from "../../research-library/test/fixture/pdf.js"
 
 // Every admission and commit flushes to disk, which is slow on Windows.
@@ -40,6 +44,30 @@ const call = (session = "session-reader", run = "none"): Evidence.Call => ({
   key: `call-${(calls += 1)}`,
   context: { run, session, message: "message-1", call: `call-${calls}`, initiator: { voice: "agent", id: "reader" } },
 })
+
+/** A call from the critic, in `run`: its receipts pin the critic's skills. */
+const critic = (run: string): Evidence.Call => {
+  const base = call("session-critic", run)
+  return {
+    ...base,
+    skills: sources("critic"),
+    context: { ...base.context, initiator: { voice: "agent", id: "critic" } },
+  }
+}
+
+/** The critic judges the evidence on each sub-question (or lone claim) of the run enough, where it has not yet. */
+const enough = (store: Store.Store, run: string) => {
+  for (const group of Integrity.thinGroups(store.graph(), run))
+    if (group.judgment === undefined)
+      Evidence.thin(store, critic(run), {
+        ...(group.key.startsWith("subquestion:")
+          ? { subquestion: group.key.slice("subquestion:".length) }
+          : { claim: group.key.slice("claim:".length) }),
+        claims: group.claims.map((claim) => claim.objectId),
+        verdict: "enough",
+        reason: "The full text of the study states it directly.",
+      })
+}
 
 /** A project whose library holds one paper, and the paper's short address. */
 async function project() {
@@ -109,7 +137,15 @@ describe("quoting and claiming", () => {
 
   test("an address past the end of its paragraph is refused, not quoted from its first sentence", async () => {
     const lib = await project()
-    expect(() => Evidence.quote(lib.store, call(), { address: `${lib.short}:1/p1/s9` })).toThrow("no sentence at")
+    expect(() => Evidence.quote(lib.store, call(), { address: `${lib.short}:1/p1/s9` })).toThrow(
+      /no sentence at .*: paragraph p1 holds sentences s\d+ to \d+/,
+    )
+    expect(() => Evidence.quote(lib.store, call(), { address: `${lib.short}:1/p99/s1` })).toThrow(
+      /section 1 holds paragraphs p\d+ to \d+/,
+    )
+    expect(() => Evidence.quote(lib.store, call(), { address: `${lib.short}:99/p1/s1` })).toThrow(
+      "the text has no section 99",
+    )
   })
 
   test("an agent may claim only from a fragment its own session cut", async () => {
@@ -140,6 +176,14 @@ describe("quoting and claiming", () => {
         subquestion: "trade",
       }),
     ).toThrow("no sub-question trade")
+    // The refusal names the ids to pass, since a reader briefed with a sub-question's text tends to pass the text.
+    expect(() =>
+      Evidence.claim(lib.store, call("session-reader", started.run), {
+        text: "Unions explain a fifth.",
+        evidence,
+        subquestion: "unions: what share of the rise do unions explain?",
+      }),
+    ).toThrow("it asks unions, education. Pass one of these ids alone")
   })
 })
 
@@ -178,8 +222,187 @@ describe("a run", () => {
       searched: [search.objectId],
       close: "add Goldin and Katz (2008)",
     })
+    // The answer still owes a critic's pass, and the critic's judgment of whether the evidence is enough.
+    expect(Evidence.status(lib.store.graph(), started.run).open).toEqual([
+      expect.objectContaining({ subquestion: "unions", detail: expect.stringContaining("no critic's pass") }),
+      expect.objectContaining({
+        subquestion: "unions",
+        detail: expect.stringContaining("no critic's judgment of whether it is enough"),
+      }),
+    ])
+    const claimed = Evidence.claims(lib.store, lib.store.graph(), started.run)[0]!
+    Evidence.stands(lib.store, critic(started.run), {
+      claim: claimed.claim,
+      searched: [search.objectId],
+      reason: "No replication of the decomposition disputes it.",
+    })
+    // Only the critic judges the evidence, and it names a sub-question the protocol asks.
+    const judge = {
+      subquestion: "unions",
+      claims: [claimed.claim],
+      verdict: "enough",
+      reason: "A full-text decomposition.",
+    } as const
+    expect(() => Evidence.thin(lib.store, reader(), judge)).toThrow("only the critic")
+    expect(() => Evidence.thin(lib.store, critic(started.run), { ...judge, subquestion: "trade" })).toThrow(
+      "no sub-question trade",
+    )
+    expect(() => Evidence.thin(lib.store, critic(started.run), { ...judge, reason: " " })).toThrow("say why")
+    // It judges the claims it read: all of the sub-question's, as they stand.
+    expect(() => Evidence.thin(lib.store, critic(started.run), { ...judge, claims: [] })).toThrow(
+      `rests on claims ${claimed.claim} now`,
+    )
+    Evidence.thin(lib.store, critic(started.run), judge)
     expect(Evidence.status(lib.store.graph(), started.run)).toMatchObject({ claims: 1, gaps: 1, open: [] })
     expect(lib.store.verify().ok).toBe(true)
+  })
+
+  test("the critic passes over each claim: a detractor attached to it, or a record that none was found", async () => {
+    const lib = await project()
+    const started = Evidence.protocol(lib.store, call("session-lead"), {
+      ...plan,
+      subquestions: [plan.subquestions[0]],
+    })
+    const reader = () => call("session-reader", started.run)
+    const unchecked = () =>
+      Evidence.status(lib.store.graph(), started.run).open.map((item) => item.detail.match(/claim-[0-9a-f]+/)?.[0])
+    const first = Evidence.quote(lib.store, reader(), { address: `${lib.short}:1/p1/s1` })
+    const fifth = Evidence.claim(lib.store, reader(), {
+      text: "Union decline explains about a fifth of the rise.",
+      evidence: [{ fragment: first.fragment, role: "supports" }],
+      subquestion: "unions",
+    })
+    const second = Evidence.quote(lib.store, reader(), { address: `${lib.short}:1/p3/s1` })
+    const density = Evidence.claim(lib.store, reader(), {
+      text: "Union density fell by two thirds.",
+      evidence: [{ fragment: second.fragment, role: "supports" }],
+      subquestion: "unions",
+    })
+    expect(unchecked()).toEqual([fifth.claim, density.claim])
+
+    // The pro reader's own objection, and one from an agent named critic that is not given the critic's skill, are
+    // not the critic's pass.
+    const counter = Evidence.quote(lib.store, reader(), { address: `${lib.short}:1/p2/s1` })
+    Evidence.dispute(lib.store, reader(), {
+      claim: fifth.claim,
+      fragment: counter.fragment,
+      role: "challenges",
+      note: "it says unions mattered little",
+      part: "about a fifth",
+    })
+    const impostor = () => ({ ...critic(started.run), skills: [] })
+    const theirs = Evidence.quote(lib.store, impostor(), { address: `${lib.short}:1/p2/s1` })
+    Evidence.dispute(lib.store, impostor(), {
+      claim: fifth.claim,
+      fragment: theirs.fragment,
+      role: "challenges",
+      note: "it says unions mattered little",
+      part: "about a fifth",
+    })
+    expect(unchecked()).toEqual([fifth.claim, density.claim])
+
+    const objection = Evidence.quote(lib.store, critic(started.run), { address: `${lib.short}:1/p2/s1`, sentences: 2 })
+    expect(() =>
+      Evidence.dispute(lib.store, critic(started.run), {
+        claim: fifth.claim,
+        fragment: objection.fragment,
+        role: "challenges",
+        note: " ",
+        part: "about a fifth",
+      }),
+    ).toThrow("what the quote disputes")
+    // A detractor is held to the claim as it was made: the part it disputes is the claim's own words.
+    expect(() =>
+      Evidence.dispute(lib.store, critic(started.run), {
+        claim: fifth.claim,
+        fragment: objection.fragment,
+        role: "challenges",
+        note: "critics point to trade",
+        part: "explains all of the rise",
+      }),
+    ).toThrow("copy the words you dispute exactly")
+    Evidence.dispute(lib.store, critic(started.run), {
+      claim: fifth.claim,
+      fragment: objection.fragment,
+      role: "challenges",
+      note: "critics point to trade rather than to union decline",
+      part: "Union decline explains about a fifth of the rise",
+    })
+    expect(unchecked()).toEqual([density.claim])
+    const search = Receipt.commit(
+      lib.store,
+      critic(started.run),
+      Receipt.now(critic(started.run)),
+      {
+        tool: "library.search",
+        version: "1",
+        replay: "stored",
+        input: { query: "union density decline dispute" },
+        output: { hits: [] },
+        schema: { input: "library.search-input@1", output: "library.search-output@1" },
+      },
+      [],
+    )
+    expect(() =>
+      Evidence.stands(lib.store, critic(started.run), { claim: density.claim, searched: [], reason: "none" }),
+    ).toThrow("which searches")
+    Evidence.stands(lib.store, critic(started.run), {
+      claim: density.claim,
+      searched: [search.receipt.objectId],
+      reason: "No source disputes the density figures.",
+    })
+    expect(unchecked()).toEqual([])
+
+    // A claim a reader adds later is owed its own pass.
+    const late = Evidence.claim(lib.store, reader(), {
+      text: "Union decline explains about a fifth of the rise in inequality.",
+      evidence: [{ fragment: first.fragment, role: "supports" }],
+      subquestion: "unions",
+    })
+    expect(unchecked()).toEqual([late.claim])
+
+    // The record gives the critic and the writer each claim's words, quotes and addresses, and its pass.
+    const listed = Evidence.claims(lib.store, lib.store.graph(), started.run, { claim: fifth.claim })
+    expect(listed).toEqual([
+      expect.objectContaining({
+        text: "Union decline explains about a fifth of the rise.",
+        tier: "quoted",
+        critic: "disputed",
+        evidence: expect.arrayContaining([
+          expect.objectContaining({ role: "supports", address: `${lib.short}:1/p1/s1` }),
+          expect.objectContaining({
+            role: "challenges",
+            by: "critic",
+            note: "critics point to trade rather than to union decline",
+            address: `${lib.short}:1/p2/s1`,
+          }),
+        ]),
+      }),
+    ])
+
+    // The answer prints the detractor beside the claim it disputes, and says where none was found.
+    enough(lib.store, started.run)
+    const answered = Evidence.answer(lib.store, call("session-writer", started.run), {
+      sentences: [
+        { text: "Union decline explains about a fifth of the rise.", claim: fifth.claim },
+        { text: "Density fell by two thirds.", claim: density.claim },
+      ],
+    })
+    expect(answered.markdown).toContain(
+      "The critic found this. Contradicts the claim (the part “Union decline explains about a fifth of the rise”): Critics point to trade rather than to union decline.",
+    )
+    expect(answered.markdown).toContain("The critic searched for sources that dispute this and found none.")
+    expect(lib.store.verify().ok).toBe(true)
+  })
+
+  test("once the budget is spent, what the run still owes is disclosed as unfinished, not owed", async () => {
+    const lib = await project()
+    const started = Evidence.protocol(lib.store, call("session-lead"), plan)
+    const at = Date.parse(lib.store.graph().ofKind("receipt").at(-1)!.revision.body.at.started)
+    expect(Evidence.status(lib.store.graph(), started.run, new Date(at)).open).toHaveLength(2)
+    const late = Evidence.status(lib.store.graph(), started.run, new Date(at + 11 * 60_000))
+    expect(late).toMatchObject({ open: [], budget: { over: true } })
+    expect(late.unfinished.map((item) => item.subquestion)).toEqual(["unions", "education"])
   })
 
   test("the answer is an artifact over its claims, rendered with tiers, quotes and numbered sources", async () => {
@@ -192,24 +415,76 @@ describe("a run", () => {
       evidence: [{ fragment: quoted.fragment, role: "supports" }],
       subquestion: "unions",
     })
+    // Answered plus disclosed must equal asked: the education sub-question is unanswered, so no answer yet.
+    expect(() =>
+      Evidence.answer(lib.store, call("session-writer", started.run), {
+        sentences: [{ text: "Union decline explains about a fifth of the rise.", claim: claimed.claim }],
+      }),
+    ).toThrow("1 of 2 sub-questions are neither answered nor disclosed")
+    expect(Evidence.status(lib.store.graph(), started.run).account).toEqual({
+      asked: ["unions", "education"],
+      answered: ["unions"],
+      disclosed: [],
+      missing: ["education"],
+    })
+    disclose(lib.store, started.run)
+    expect(Evidence.status(lib.store.graph(), started.run).account).toMatchObject({
+      disclosed: ["education"],
+      missing: [],
+    })
+    enough(lib.store, started.run)
     const answered = Evidence.answer(lib.store, call("session-writer", started.run), {
       sentences: [
         { text: "Union decline explains about a fifth of the rise.", claim: claimed.claim },
         { text: "More work is needed." },
       ],
     })
+    expect(answered.markdown).toContain("## Unanswered questions")
+    // A source is named by what a reader knows it by, never by its record id: this file has no title or author.
+    expect(answered.markdown).toContain("Untitled local file (n.d.).")
+    expect(answered.markdown).not.toContain("source-")
     expect(answered.markdown).toContain(
-      "Union decline explains about a fifth of the rise. [1] More work is needed. _(unsupported)_",
+      "Union decline explains about a fifth of the rise. [1, quoted] More work is needed. [**unsupported**]",
     )
-    expect(answered.markdown).toContain("Tier: **quoted**")
+    expect(answered.markdown).toContain("Quoted. The answer cites it once.")
     expect(answered.markdown).toContain("> Union decline explains about a fifth of the rise in wage inequality.")
-    expect(answered.markdown).toContain("## Open")
+    expect(answered.markdown).toContain("## Open items")
+    expect(answered.markdown).toContain(
+      "Note 1: no critic has searched yet for sources that dispute it. **[Run Critic Now]**",
+    )
+    expect(answered.markdown).not.toContain("Next step")
+    const page = Answer.render(lib.store, answered.answer, "fragment")
+    expect(page).toContain(
+      '<button type="button" class="chip chip-action" data-action="critic" data-note="1" data-text="Union decline explains about a fifth of the rise."',
+    )
+    expect(page).toContain('data-action="gap"')
+    expect(page).toContain("Find More Sources")
+    expect(page).toContain(
+      'data-prompt="Run the critic on this claim: “Union decline explains about a fifth of the rise.” It comes from the research on “Why did wage inequality rise?” Search for sources that dispute it."',
+    )
+    expect(answered.markdown).not.toContain(claimed.claim)
     const graph = lib.store.graph()
     const artifact = graph.heads(graph.lastSeq).find((entry) => entry.revision.objectId === answered.answer)!.revision
     expect(artifact).toMatchObject({ kind: "artifact", body: { transformation: "research.answer@1" } })
-    expect(Evidence.check(lib.store, started.run)).toMatchObject({ record: { ok: true }, replay: { mismatches: 0 } })
+    expect(await Evidence.check(lib.store, started.run)).toMatchObject({
+      record: { ok: true },
+      replay: { mismatches: 0 },
+    })
   })
 })
+
+/** Records a gap for every sub-question of the run that is neither answered nor disclosed, as a reader would. */
+function disclose(store: Store.Store, run: string) {
+  const graph = store.graph()
+  const searched = graph.inRun(run).find((entry) => entry.revision.kind === "receipt")!.revision.objectId
+  for (const subquestion of Evidence.status(graph, run).account.missing)
+    Evidence.gap(store, call("session-reader", run), {
+      subquestion,
+      missing: "no stored source addresses it",
+      searched: [searched],
+      close: "add sources on it",
+    })
+}
 
 describe("a computation", () => {
   /** The stored script of the share computation. */
@@ -229,10 +504,27 @@ describe("a computation", () => {
     return { lib, started, reader, quoted }
   }
 
-  const answer = (lib: Awaited<ReturnType<typeof project>>, run: string, claim: string) =>
-    Evidence.answer(lib.store, call("session-writer", run), {
+  const answer = (lib: Awaited<ReturnType<typeof project>>, run: string, claim: string) => {
+    disclose(lib.store, run)
+    enough(lib.store, run)
+    return Evidence.answer(lib.store, call("session-writer", run), {
       sentences: [{ text: "Union density fell by about two thirds.", claim }],
     })
+  }
+
+  /** A draft citing a claim that is now unsupported is refused (integrity v3); its rendering still shows why. */
+  const refused = (lib: Awaited<ReturnType<typeof project>>, run: string, claim: string) => {
+    expect(() => answer(lib, run, claim)).toThrow(`unsupported-claim, sentence 1: claim ${claim}`)
+    const revision = lib.store.graph().latest(claim)!.revision as ResearchRecord.Revision<"claim">
+    return AnswerRender.markdown(
+      Evidence.view(lib.store, {
+        answer: "draft",
+        run,
+        sentences: [{ text: "Union density fell by about two thirds." }],
+        claims: [revision],
+      }),
+    )
+  }
 
   test("backs a claim at the computed tier, and replays to its recorded result", async () => {
     const run = await computing()
@@ -254,11 +546,13 @@ describe("a computation", () => {
       subquestion: "unions",
     })
     const answered = answer(run.lib, run.started.run, claimed.claim)
-    expect(answered.markdown).toContain("Union density fell by about two thirds. _(computed)_")
-    expect(answered.markdown).toContain("Tier: **computed**")
-    expect(answered.markdown).toContain(`computation ${computed.computation}, supports`)
+    expect(answered.markdown).toContain("Union density fell by about two thirds. [1, computed]")
+    expect(answered.markdown).toContain("Computed. The answer cites it once.")
+    expect(answered.markdown).toContain(
+      "Calculation: `(before - after) / before * 100`, with after = 11, before = 35, gives 68.57.",
+    )
     expect(answered.markdown).not.toContain("does not replay")
-    const checked = Evidence.check(run.lib.store, run.started.run)
+    const checked = await Evidence.check(run.lib.store, run.started.run)
     expect(checked).toMatchObject({ record: { ok: true }, replay: { ok: true, mismatches: 0, unverifiable: 0 } })
     expect(checked.replay.entries.filter((entry) => entry.step === "script research.compute")).toEqual([
       expect.objectContaining({ status: "match" }),
@@ -318,10 +612,10 @@ describe("a computation", () => {
       .query("UPDATE blobs SET bytes = ? WHERE digest = ?")
       .run(new TextEncoder().encode('{"expression":"1","inputs":{}}'), receipt.body.step.script.digest)
     raw.close()
-    const answered = answer(run.lib, run.started.run, claimed.claim)
-    expect(answered.markdown).toContain("Tier: **unsupported**")
-    expect(answered.markdown).toContain("the computation does not replay to its recorded result")
-    expect(Evidence.check(run.lib.store, run.started.run).replay).toMatchObject({ ok: false, mismatches: 1 })
+    const markdown = refused(run.lib, run.started.run, claimed.claim)
+    expect(markdown).toContain("Unsupported. The answer cites it once.")
+    expect(markdown).toContain("Rerunning it gives a different result from the recorded one.")
+    expect((await Evidence.check(run.lib.store, run.started.run)).replay).toMatchObject({ ok: false, mismatches: 1 })
   })
 
   test("whose recorded result is not what its script computes fails replay and stays unsupported", async () => {
@@ -356,8 +650,8 @@ describe("a computation", () => {
       text: "Union density fell by 99 percent.",
       evidence: [{ computation: artifact.objectId, role: "supports" }],
     })
-    expect(answer(run.lib, run.started.run, claimed.claim).markdown).toContain("Tier: **unsupported**")
-    expect(Evidence.check(run.lib.store, run.started.run).replay.entries).toContainEqual(
+    expect(refused(run.lib, run.started.run, claimed.claim)).toContain("Unsupported. The answer cites it once.")
+    expect((await Evidence.check(run.lib.store, run.started.run)).replay.entries).toContainEqual(
       expect.objectContaining({ step: "script research.compute", status: "mismatch" }),
     )
   })
@@ -409,5 +703,236 @@ describe("the research agents' permissions", () => {
       { action: "read", resource: "*.env.*", effect: "ask" },
       { action: "read", resource: "*.env.example", effect: "allow" },
     ])
+  })
+
+  test("Sonnet 5.5 leads, Haiku 5.5 reads and writes, and the small tier criticizes and reviews", () => {
+    const agents = new Map<string, { model?: unknown; permissions: unknown[] }>()
+    const editor = {
+      get: (id: string) => agents.get(id),
+      update: (id: string, edit: (agent: { model?: unknown; permissions: unknown[] }) => void) => {
+        const agent = agents.get(id) ?? { permissions: [] }
+        edit(agent)
+        agents.set(id, agent)
+      },
+    }
+    Agents.install(editor as never, "/work/project")
+    expect(agents.has("orchestrator")).toBe(false)
+    // Another family than the Claude tiers checks their work; core's tiers may swap it.
+    expect(agents.get("critic")?.model).toEqual({ id: "mimo-v2.6-flash", providerID: "opencode-go" })
+    expect(agents.get("reviewer")?.model).toEqual({ id: "mimo-v2.6-flash", providerID: "opencode-go" })
+    expect(agents.get("research")?.model).toEqual({ id: "claude-sonnet-5-5", providerID: "anthropic" })
+    expect(agents.get("reader")?.model).toEqual({ id: "claude-haiku-5-5", providerID: "anthropic" })
+    expect(agents.get("writer")?.model).toEqual({ id: "claude-haiku-5-5", providerID: "anthropic" })
+  })
+
+  test("make the orchestrator the lead researcher, and let readers and critics message it", () => {
+    type Agent = { system?: string; permissions: { action: string; effect: string }[] }
+    const agents = new Map<string, Agent>([["orchestrator", { permissions: [] }]])
+    const editor = {
+      get: (id: string) => agents.get(id),
+      update: (id: string, edit: (agent: Agent) => void) => {
+        const agent = agents.get(id) ?? { permissions: [] }
+        edit(agent)
+        agents.set(id, agent)
+      },
+    }
+    Agents.install(editor as never, "/work/project")
+    const lead = agents.get("orchestrator")!
+    expect(lead.system).toStartWith(Agents.LEAD)
+    expect(lead.system).toContain(agents.get("research")!.system!)
+    for (const action of ["library", "evidence", "research"])
+      expect(lead.permissions).toContainEqual({ action, resource: "*", effect: "allow" })
+    for (const id of ["reader", "critic"])
+      expect(agents.get(id)!.permissions.at(-1)).toEqual({ action: "message_parent", resource: "*", effect: "allow" })
+    expect(agents.get("writer")!.permissions).not.toContainEqual(expect.objectContaining({ action: "message_parent" }))
+  })
+
+  test("let only a lead start a run: research_protocol is hidden from the reader, critic and writer", () => {
+    type Agent = { permissions: { action: string; resource: string; effect: string }[] }
+    const agents = new Map<string, Agent>([["orchestrator", { permissions: [] }]])
+    const editor = {
+      get: (id: string) => agents.get(id),
+      update: (id: string, edit: (agent: Agent) => void) => {
+        const agent = agents.get(id) ?? { permissions: [] }
+        edit(agent)
+        agents.set(id, agent)
+      },
+    }
+    Agents.install(editor as never, "/work/project")
+    // As core decides it: the last rule whose action matches, when it is a deny of every resource, hides the tool.
+    const hidden = (id: string, action: string) => {
+      const rule = agents.get(id)!.permissions.findLast((item) => item.action === "*" || item.action === action)
+      return rule?.effect === "deny" && rule.resource === "*"
+    }
+    for (const id of ["reader", "critic", "writer"]) {
+      expect(hidden(id, Tools.PROTOCOL)).toBe(true)
+      expect(hidden(id, "research")).toBe(false)
+    }
+    for (const id of ["research", "orchestrator"]) expect(hidden(id, Tools.PROTOCOL)).toBe(false)
+  })
+})
+
+describe("the answer renderer", () => {
+  /** A run with one quoted claim on density, the education sub-question disclosed, and the answer written. */
+  async function answered(sentences: (claim: string) => Evidence.Sentence[]) {
+    const lib = await project()
+    const started = Evidence.protocol(lib.store, call("session-lead"), plan)
+    const reader = () => call("session-reader", started.run)
+    const quoted = Evidence.quote(lib.store, reader(), { address: `${lib.short}:1/p3/s1` })
+    const claimed = Evidence.claim(lib.store, reader(), {
+      text: "Union density fell from 35% to 11%.",
+      evidence: [{ fragment: quoted.fragment, role: "supports" }],
+      subquestion: "unions",
+    })
+    disclose(lib.store, started.run)
+    enough(lib.store, started.run)
+    const written = Evidence.answer(lib.store, call("session-writer", started.run), {
+      sentences: sentences(claimed.claim),
+    })
+    return { lib, started, claimed, written }
+  }
+
+  test("shows each claim's evidence once, however many sentences cite it, and links each sentence to it", async () => {
+    const run = await answered((claim) => [
+      { text: "Union density fell from 35% to 11%.", claim },
+      { text: "That is a fall of more than two thirds since 1979.", claim },
+      { text: "Unions will recover." },
+    ])
+    const view = Answer.read(run.lib.store, run.written.answer)
+    expect(view.claims).toHaveLength(1)
+    expect(view.claims[0]).toMatchObject({ number: 1, tier: "quoted", citedBy: [1, 2], superseded: false })
+    expect(view.sentences.map((sentence) => [sentence.claim, sentence.tier])).toEqual([
+      [1, "quoted"],
+      [1, "quoted"],
+      [undefined, "unsupported"],
+    ])
+    expect(run.written.markdown.match(/> Union density fell from 35% to 11% between 1979 and 2019\./g)).toHaveLength(1)
+    expect(run.written.markdown).toContain("The answer cites it twice.")
+    // The stored answer renders the same Markdown later, with no session and no model.
+    expect(AnswerRender.markdown(view)).toBe(run.written.markdown)
+
+    const html = AnswerRender.html(view)
+    expect(html.startsWith("<!DOCTYPE html>")).toBe(true)
+    expect(html.match(/<div class="note" id="note-1"/g)).toHaveLength(1)
+    expect(
+      html.match(
+        /<a class="chip chip-quoted" href="#note-1"[^>]*><span class="chip-slot">1<\/span><span class="chip-label">quoted<\/span><\/a>/g,
+      ),
+    ).toHaveLength(2)
+    expect(html).toContain(
+      '<span class="sentence sentence-unsupported" id="s-3">Unions will recover.</span> <span class="chip chip-unsupported"',
+    )
+    expect(html).toContain('<a href="#s-1">first use</a> <a href="#s-2">second use</a>')
+    expect(html).toContain('<li id="source-1">')
+    expect(html).not.toContain(`>${run.claimed.claim}<`)
+    expect(html).not.toContain("<script")
+  })
+
+  test("refuses numbers a sentence states that its evidence does not, and reads a year in context as a year", async () => {
+    // The integrity check (#63) refuses the draft; an accepted finding is marked in the render (integrity.test.ts).
+    await expect(
+      answered((claim) => [
+        { text: "Union density fell from 35% to 11% between 1979 and 2019.", claim },
+        { text: "It fell to 9% by 2020.", claim },
+      ]),
+    ).rejects.toThrow(/sentence 2: "9%" is in no quote/)
+    expect(Evidence.unbacked("about 67% of it", [0.6667])).toEqual([])
+    expect(Evidence.unbacked("1.5 points", [1.46])).toEqual([])
+    expect(Evidence.unbacked("1.5 points", [1.4])).toEqual(["1.5"])
+    expect(Evidence.unbacked("In 2020, it fell to 1,234.5.", [1234.5])).toEqual(["2020"])
+    // Only a percentage reads a fraction as a hundredth: a year is not 20%, and 35 is not 3,500.
+    expect(Evidence.unbacked("about 20% of 3,500", [2019, 35])).toEqual(["20", "3,500"])
+    expect(Evidence.unbacked("a share of 0.35", [35])).toEqual([])
+  })
+
+  test("escapes the record's text in HTML", () => {
+    const view: AnswerRender.View = {
+      answer: "artifact-1",
+      run: "run-1",
+      question: "Is <b>this</b> safe?",
+      asOfSeq: 1,
+      sentences: [
+        { text: "A <script>alert(1)</script> sentence.", claim: 1, tier: "quoted", sources: [1], unbacked: [] },
+      ],
+      claims: [
+        {
+          number: 1,
+          id: "claim-1",
+          text: "A & B",
+          tier: "quoted",
+          flags: [],
+          superseded: false,
+          critic: "none",
+          quotes: [{ source: 1, quote: '"<img src=x>"', role: "supports", detractor: false, note: "", verified: true }],
+          computations: [],
+          citedBy: [1],
+        },
+      ],
+      references: [{ number: 1, citation: "Doe (2020). <i>Title</i>." }],
+      gaps: [],
+      open: [],
+      unfinished: [],
+    }
+    const html = AnswerRender.html(view)
+    expect(html).not.toContain("<script>")
+    expect(html).not.toContain("<img")
+    expect(html).not.toContain("<i>")
+    expect(html).toContain("A &lt;script&gt;alert(1)&lt;/script&gt; sentence.")
+    expect(html).toContain("<title>Is &lt;b&gt;this&lt;/b&gt; safe?</title>")
+  })
+
+  test("a claim resting only on grade C or D sources is marked, and each source shows its grade (#59)", () => {
+    const view: AnswerRender.View = {
+      answer: "artifact-1",
+      run: "run-1",
+      asOfSeq: 1,
+      sentences: [{ text: "Unions matter.", claim: 1, tier: "quoted", sources: [1], unbacked: [], weak: true }],
+      claims: [
+        {
+          number: 1,
+          id: "claim-1",
+          text: "Unions matter.",
+          tier: "quoted",
+          flags: [],
+          superseded: false,
+          critic: "none",
+          quotes: [
+            { source: 1, quote: "Unions matter.", role: "supports", detractor: false, note: "", verified: true },
+          ],
+          computations: [],
+          citedBy: [1],
+          weak: true,
+        },
+      ],
+      references: [
+        {
+          number: 1,
+          citation: "Doe (2020). A report.",
+          grade: "C",
+          use: "evidence",
+          rating: "grade C (a report from a body the metadata does not show as governmental or academic)",
+        },
+      ],
+      gaps: [],
+      open: [],
+      unfinished: [],
+    }
+    const markdown = AnswerRender.markdown(view)
+    expect(markdown).toContain("Unions matter. [1, quoted; **grey sources only**]")
+    expect(markdown).toContain("**Every source it quotes is grade C or D, so it is not an established finding.**")
+    expect(markdown).toContain("- Doe (2020). A report. *Grade C (a report from a body")
+    const html = AnswerRender.html(view)
+    expect(html).toContain("grey sources only")
+    expect(html).toContain('<span class="grade" title="grade C (a report')
+    expect(html).toContain(">Grade C.</span>")
+  })
+
+  test("lists the record's answers by run and renders one by id", async () => {
+    const run = await answered((claim) => [{ text: "Union density fell from 35% to 11%.", claim }])
+    expect(Answer.list(run.lib.store.graph()).map((item) => item.artifact.objectId)).toEqual([run.written.answer])
+    expect(Answer.latest(run.lib.store.graph(), run.started.run)?.run).toBe(run.started.run)
+    expect(Answer.latest(run.lib.store.graph(), "run-other")).toBeUndefined()
+    expect(() => Answer.read(run.lib.store, "artifact-missing")).toThrow("no answer has the id artifact-missing")
+    expect(Answer.render(run.lib.store, run.written.answer, "fragment")).toStartWith('<article class="research-answer"')
   })
 })

@@ -11,6 +11,7 @@ export type StoreErrorCode =
   | "size-mismatch"
   | "unknown-revision"
   | "idempotency-conflict"
+  | "algorithm-mismatch"
 
 /** A refusal or failure of the store. A refused commit writes nothing and consumes no sequence number. */
 export class StoreError extends Error {

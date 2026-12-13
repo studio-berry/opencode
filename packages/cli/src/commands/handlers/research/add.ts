@@ -1,8 +1,8 @@
 import { Effect, Option } from "effect"
 import { Commands } from "../../commands"
 import { Runtime } from "../../../framework/runtime"
-import { add, researcher, terminal } from "./researcher"
-import { openWriter, print } from "./shared"
+import { add, report, researcher, terminal } from "./researcher"
+import { openWriter, print, scopedReported } from "./shared"
 
 export default Runtime.handler(
   Commands.commands.research.commands.add,
@@ -24,10 +24,6 @@ export default Runtime.handler(
       catch: (error) => (error instanceof Error ? error : new Error(String(error))),
     })
     if (added === undefined) return yield* print(["nothing was recorded"])
-    yield* print([
-      `${added.status}: source ${added.source.objectId}`,
-      added.representation === undefined ? "no text extracted" : "text extracted",
-      ...added.notes,
-    ])
-  }, Effect.scoped),
+    yield* print(report(added))
+  }, scopedReported),
 )

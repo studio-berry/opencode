@@ -13,6 +13,7 @@ from research_record.verify import VerifyError, revision_id, skill_digest, verif
 
 CANONICAL = json.loads((PACKAGE / 'test' / 'vectors' / 'canonical-json.json').read_text(encoding='utf-8'))
 REVISIONS = json.loads((PACKAGE / 'test' / 'vectors' / 'revisions.json').read_text(encoding='utf-8'))
+SHA3 = json.loads((PACKAGE / 'test' / 'vectors' / 'revisions-sha3-256.json').read_text(encoding='utf-8'))
 
 
 def double(bits):
@@ -116,6 +117,62 @@ class Skills(unittest.TestCase):
             with self.subTest(vector['name']):
                 files = {path: text.encode('utf-8') for path, text in vector['files'].items()}
                 self.assertEqual(skill_digest(files), vector['digest'])
+
+
+class Sha3Project(unittest.TestCase):
+    """The same project hashed with SHA3-256 (contract revision 3): test/vectors/revisions-sha3-256.json."""
+
+    def test_ids(self):
+        for entry in SHA3['revisions']:
+            with self.subTest(entry['name']):
+                self.assertTrue(entry['revision']['revisionId'].startswith('sha3-256:'))
+                self.assertEqual(revision_id(entry['revision']), entry['revision']['revisionId'])
+
+    def test_new_ids_hash_with_the_named_algorithm(self):
+        revision = dict(SHA3['revisions'][0]['revision'])
+        expected = revision.pop('revisionId')
+        self.assertEqual(revision_id(revision, 'sha3-256'), expected)
+        self.assertNotEqual(revision_id(revision), expected)
+
+    def test_refusals(self):
+        for vector in SHA3['refusals']:
+            with self.subTest(vector['name']):
+                with self.assertRaises(VerifyError) as refused:
+                    revision_id(vector['revision'])
+                self.assertEqual(refused.exception.code, vector['code'])
+
+    def test_fragments(self):
+        for vector in SHA3['fragments']:
+            with self.subTest(vector['name']):
+                try:
+                    verify_fragment(vector['representationDigest'], vector['selector'], vector['text'].encode('utf-8'))
+                    result = 'ok'
+                except VerifyError as refused:
+                    result = refused.code
+                self.assertEqual(result, vector['result'])
+
+    def test_skills(self):
+        for vector in SHA3['skills']:
+            with self.subTest(vector['name']):
+                files = {path: text.encode('utf-8') for path, text in vector['files'].items()}
+                self.assertEqual(skill_digest(files, 'sha3-256'), vector['digest'])
+
+    def test_a_digest_has_no_trailing_newline(self):
+        from research_record.canonical_json import algorithm_of
+        digest = SHA3['revisions'][0]['revision']['revisionId']
+        self.assertEqual(algorithm_of(digest), 'sha3-256')
+        self.assertIsNone(algorithm_of(digest + '\n'))
+
+    def test_fips_202_empty_string(self):
+        self.assertEqual(
+            canonical_digest('', 'sha3-256'),
+            'sha3-256:' + __import__('hashlib').sha3_256(b'""').hexdigest(),
+        )
+        from research_record.verify import blob_digest
+        self.assertEqual(
+            blob_digest(b'', 'sha3-256'),
+            'sha3-256:a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a',
+        )
 
 
 if __name__ == '__main__':

@@ -1,4 +1,10 @@
-import type { LocationGetOutput, ModelRef, OpenCodeClient, SessionInfo } from "@opencode/client/promise"
+import type {
+  LocationGetOutput,
+  ModelRef,
+  OpenCodeClient,
+  SessionInfo,
+  SessionMetadata,
+} from "@opencode/client/promise"
 import { Model } from "@opencode/schema/model"
 import path from "node:path"
 import { errorMessage } from "./util/error"
@@ -39,6 +45,8 @@ export async function resolveSessionTarget(input: {
   model?: ModelRef
   agent?: string
   environment?: Readonly<Record<string, string>>
+  /** Metadata for a session this call creates; a session it resumes keeps its own. */
+  metadata?: SessionMetadata
   prepare: SessionTargetPreparation
   signal?: AbortSignal
 }): Promise<SessionTarget> {
@@ -68,6 +76,7 @@ export async function resolveSessionTarget(input: {
           agent: prepared.agent,
           model: prepared.model,
           location: { directory: location.directory },
+          ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
         },
         ...requestOptions(input.signal),
       )

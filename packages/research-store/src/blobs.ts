@@ -2,7 +2,7 @@ export * as Blobs from "./blobs.js"
 
 import type { Database } from "bun:sqlite"
 import { Canonical } from "@opencode/research-record"
-import { createHash, randomBytes } from "node:crypto"
+import { randomBytes } from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import { StoreError, codeOf } from "./error.js"
@@ -74,9 +74,14 @@ const RACE_CODES = ["EEXIST", "EPERM", "EBUSY"]
  * checked, and only then linked to their name, so a blob name always holds complete bytes. Bytes already stored are
  * checked and reused, never overwritten. Staged files are named `<pid>-<random>.tmp` so that `sweep` can tell whose they are.
  */
-export function admit(layout: Layout.Layout, bytes: Uint8Array, ops: Ops = defaultOps): Admitted {
+export function admit(
+  layout: Layout.Layout,
+  bytes: Uint8Array,
+  ops: Ops = defaultOps,
+  algorithm: Canonical.Algorithm = Canonical.DEFAULT_ALGORITHM,
+): Admitted {
   if (!(bytes instanceof Uint8Array)) throw new StoreError("invalid-argument", "a blob is bytes")
-  const digest = Canonical.blobDigest(bytes)
+  const digest = Canonical.blobDigest(bytes, algorithm)
   const target = Layout.blobPath(layout, digest)
   fs.mkdirSync(layout.staging, { recursive: true })
   const staged = path.join(layout.staging, `${process.pid}-${randomBytes(8).toString("hex")}.tmp`)
@@ -101,8 +106,14 @@ export function admit(layout: Layout.Layout, bytes: Uint8Array, ops: Ops = defau
  * until a commit that needs them writes their row in its own transaction, so a refused or rolled-back commit leaves
  * no row behind. Bytes already stored, as a row or as an older record's file, are checked and reused.
  */
-export function hold(held: Map<string, Uint8Array>, found: Rows, layout: Layout.Layout, bytes: Uint8Array): Admitted {
-  const digest = Canonical.blobDigest(bytes)
+export function hold(
+  held: Map<string, Uint8Array>,
+  found: Rows,
+  layout: Layout.Layout,
+  bytes: Uint8Array,
+  algorithm: Canonical.Algorithm = Canonical.DEFAULT_ALGORITHM,
+): Admitted {
+  const digest = Canonical.blobDigest(bytes, algorithm)
   if (held.has(digest)) return { digest, existed: true }
   const stored = load(found, layout, digest)
   if (stored === "corrupt")
@@ -124,14 +135,14 @@ export function measure(file: string, digest: Canonical.Digest): { readonly chec
   if (handle === undefined) return { check: "missing", size: 0 }
   try {
     if (!fs.fstatSync(handle).isFile()) return { check: "corrupt", size: 0 }
-    const hash = createHash("sha256")
+    const hash = Canonical.hasher(Canonical.algorithmOf(digest))
     const buffer = Buffer.alloc(128 * 1024)
     let size = 0
     for (let count = fs.readSync(handle, buffer); count > 0; count = fs.readSync(handle, buffer)) {
       hash.update(buffer.subarray(0, count))
       size += count
     }
-    return { check: `sha256:${hash.digest("hex")}` === digest ? "valid" : "corrupt", size }
+    return { check: `${Canonical.algorithmOf(digest)}:${hash.digest("hex")}` === digest ? "valid" : "corrupt", size }
   } finally {
     fs.closeSync(handle)
   }
@@ -144,12 +155,12 @@ export function measure(file: string, digest: Canonical.Digest): { readonly chec
 export function measureStored(found: Rows, layout: Layout.Layout, digest: Canonical.Digest) {
   const row = found(digest)
   if (row === undefined) return measure(Layout.blobPath(layout, digest), digest)
-  return { check: Canonical.blobDigest(row) === digest ? ("valid" as const) : ("corrupt" as const), size: row.length }
+  return { check: Canonical.blobMatches(row, digest) ? ("valid" as const) : ("corrupt" as const), size: row.length }
 }
 
 /** The bytes of a stored blob, row or file, re-hashed as they are read. A flipped byte is refused. */
 export function read(found: Rows, layout: Layout.Layout, digest: string) {
-  if (!Canonical.isDigest(digest)) throw new StoreError("invalid-argument", "a blob is read by its sha256 digest")
+  if (!Canonical.isDigest(digest)) throw new StoreError("invalid-argument", "a blob is read by its digest")
   const bytes = load(found, layout, digest)
   if (bytes === "missing") throw new StoreError("blob-missing", `the blob ${digest} is missing`)
   if (bytes === "corrupt") throw new StoreError("blob-corrupt", `the blob ${digest} does not match its digest`)
@@ -164,7 +175,7 @@ export function load(
 ): Uint8Array | Exclude<Check, "valid"> {
   const bytes = found(digest) ?? readFile(Layout.blobPath(layout, digest))
   if (typeof bytes === "string") return bytes
-  return Canonical.blobDigest(bytes) === digest ? bytes : "corrupt"
+  return Canonical.blobMatches(bytes, digest) ? bytes : "corrupt"
 }
 
 /**

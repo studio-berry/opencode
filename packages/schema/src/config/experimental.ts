@@ -1,6 +1,7 @@
 export * as ConfigExperimental from "./experimental.js"
 
 import { Record, Schema } from "effect"
+import { Machine } from "../machine.js"
 import { NonNegativeInt, optional } from "../schema.js"
 import { ConfigFlag } from "./flag.js"
 import { ConfigModel } from "./model.js"
@@ -19,24 +20,25 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
   }),
   ...Record.map(ConfigFlag.registry, (description, key) =>
     Schema.Boolean.pipe(optional).annotate({
-      description: ConfigFlag.optInOnly.has(key)
-        ? description
-        : `${description} Defaults to on in local and dev builds and off in releases.`,
+      description:
+        ConfigFlag.optInOnly.has(key) || ConfigFlag.localOnly.has(key)
+          ? description
+          : `${description} Defaults to on in local and dev builds and off in releases.`,
     }),
   ),
-  // The flag also takes settings; an object turns it on.
   video_generate: Schema.Union([
     Schema.Boolean,
     Schema.Struct({
       model: ConfigModel.Selection.pipe(optional).annotate({
         description:
-          "Default model for the experimental_video_generate tool when the agent doesn't choose one, as providerID/modelID. Falls back to automatic selection when it isn't available.",
+          "Default model for the generate_video tool when the agent doesn't choose one, as providerID/modelID. Falls back to automatic selection when it isn't available.",
       }),
     }),
   ])
     .pipe(optional)
     .annotate({
-      description: `${ConfigFlag.registry.video_generate} Defaults to on in local and dev builds and off in releases. An object turns it on and sets the tool's options.`,
+      description:
+        "Settings for the generate_video tool, which is offered while a connected provider has a video model.",
     }),
   part_rows: Schema.Boolean.pipe(optional).annotate({
     description:
@@ -47,23 +49,53 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
     Schema.Struct({
       model: ConfigModel.Selection.pipe(optional).annotate({
         description:
-          "Default model for the experimental_image_generate tool when the agent doesn't choose one, as providerID/modelID. Falls back to automatic selection when it isn't available.",
+          "Default model for the generate_image tool when the agent doesn't choose one, as providerID/modelID. Falls back to automatic selection when it isn't available.",
       }),
     }),
   ])
     .pipe(optional)
     .annotate({
       description:
-        "Settings for the experimental_image_generate tool, which is offered while a connected provider has an image model.",
+        "Settings for the generate_image tool, which is offered while a connected provider has an image model.",
     }),
   subagent_depth: NonNegativeInt.pipe(optional).annotate({
     description: "Maximum subagent nesting depth. Defaults to 1.",
   }),
+  // Fork-only (studio-berry/opencode): read by core's orchestrator plugin.
+  model_tiers: Schema.Array(Schema.String).pipe(optional).annotate({
+    description:
+      'Models from the lead down, as "providerID/modelID": the orchestrator and research lead use the first, subagents such as general, critic and writer the second, and narrow subagents such as explore and reader the third (or the second when there is no third). Defaults to ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]. An agent\'s own model in config still wins.',
+  }),
+  // Fork-only (studio-berry/opencode): read by core's orchestrator plugin and the subagent tool.
+  small_model: Schema.String.pipe(optional).annotate({
+    description:
+      'The small model tier, as "providerID/modelID": a cheap model from another family that any agent can be put on with agent_tiers, and that the subagent tool\'s model takes as "small". The choices in use are "opencode-go/mimo-v2.6-flash", "opencode-go/hy4-flash" and "opencode-go/deepseek-v4.1-flash". Defaults to "opencode-go/mimo-v2.6-flash". The research critic and reviewer run on it; while its provider is not connected they run on the model of the agent that sent them.',
+  }),
+  // Fork-only (studio-berry/opencode): read by core's orchestrator plugin.
+  agent_tiers: Schema.Record(Schema.String, Schema.Union([Schema.Literals([0, 1, 2]), Schema.Literal("small")]))
+    .pipe(optional)
+    .annotate({
+      description:
+        'Which tier each agent runs on, by agent id: 0, 1 or 2 for a model_tiers entry, or "small" for small_model. Overrides the built-in assignment, such as { "critic": 1 } to keep the research critic on the subagent tier. An agent\'s own model in config still wins.',
+    }),
+  // Fork-only (studio-berry/opencode): read by core's orchestrator plugin.
+  advisor_model: Schema.Union([Schema.String, Schema.Literal(false)])
+    .pipe(optional)
+    .annotate({
+      description:
+        'The stronger model that agents consult through the Anthropic advisor tool, as "providerID/modelID". It is the only way work steps up to a bigger model. Offered only where it ranks above the model doing the work. Defaults to "anthropic/claude-opus-5-5"; false turns it off.',
+    }),
   location_idle_timeout: Schema.Union([Schema.DurationFromString, Schema.Literal(false)])
     .pipe(optional)
     .annotate({
       description:
         'How long a location can go without session activity before its services are unloaded. Running sessions and background jobs keep a location loaded. Set to false to never unload (default: "60 minutes")',
+    }),
+  machine_relays: Schema.Union([Schema.Array(Machine.RelayUrl), Schema.Literal(false)])
+    .pipe(optional)
+    .annotate({
+      description:
+        "Iroh relay server URLs (`http://` or `https://`) for machine connections. Omit to use n0's public relays, set to `false` or `[]` to disable relays (direct UDP only), or provide one or more custom relay URLs. Changes take effect on server restart.",
     }),
   policies: ConfigPolicy.Info.pipe(Schema.Array, optional).annotate({
     description: "Deprecated: use top-level policies. Ordered policies controlling access to configured resources",

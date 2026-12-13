@@ -55,6 +55,11 @@ export const Structure = Schema.Struct({
    * Markdown and plain text, so trees written before PDFs were read still decode unchanged.
    */
   layout: Schema.optionalKey(Schema.Array(Placed)),
+  /**
+   * The pages whose text OCR made, read from a scan with no text layer. Their runs in `layout` are OCR text, so its
+   * error rate can be measured apart from a text layer's. Absent when OCR did not run, so other trees are unchanged.
+   */
+  ocr: Schema.optionalKey(Schema.Array(Ordinal)),
 })
 export interface Structure extends Schema.Schema.Type<typeof Structure> {}
 
@@ -77,7 +82,7 @@ export interface Extracted {
 const encoder = new TextEncoder()
 
 /** Builds the structure tree once per copy and extractor version, so nothing later depends on re-running it. */
-export function build(blocks: readonly Block[]): Extracted {
+export function build(blocks: readonly Block[], ocr?: readonly number[]): Extracted {
   let text = ""
   const nodes: Node[] = []
   const path: string[] = []
@@ -170,6 +175,7 @@ export function build(blocks: readonly Block[]): Extracted {
       sentences,
       bytes,
       ...(layout.length > 0 ? { layout } : {}),
+      ...(ocr === undefined || ocr.length === 0 ? {} : { ocr: [...ocr] }),
     },
   }
 }

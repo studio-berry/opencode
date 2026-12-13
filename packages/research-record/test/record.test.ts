@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { Canonical, ContractError, Graph, Ref, ResearchRecord } from "../src/index"
+import { Canonical, ContractError, Graph, Ref, ResearchRecord, Tier } from "../src/index"
 
 const file: { projectId: string; revisions: { name: string; seq: number; revision: ResearchRecord.Revision }[] } =
   await Bun.file(new URL("./vectors/revisions.json", import.meta.url)).json()
@@ -205,7 +205,14 @@ describe("the graph refuses", () => {
       const before = list.filter((entry) => entry.seq < seq)
       if (outcome(() => Graph.make(file.projectId, before)) !== "ok") return []
       const graph = Graph.make(file.projectId, before)
-      return [outcome(() => Graph.extend(graph, list.filter((entry) => entry.seq >= seq)))]
+      return [
+        outcome(() =>
+          Graph.extend(
+            graph,
+            list.filter((entry) => entry.seq >= seq),
+          ),
+        ),
+      ]
     })
     expect(extended.length).toBeGreaterThan(0)
     expect(extended).toEqual(extended.map(() => whole))
@@ -325,5 +332,100 @@ describe("extending a graph", () => {
     expect(outcome(() => Graph.extend(before, late))).toBe(
       outcome(() => Graph.make(file.projectId, [...before.entries, ...late])),
     )
+  })
+})
+
+describe("the graph's indexes", () => {
+  const entries = file.revisions.map((entry) => ({ seq: entry.seq, revision: ResearchRecord.parse(entry.revision) }))
+  const seqs = [...new Set(entries.map((entry) => entry.seq))].toSorted((a, b) => a - b)
+
+  /** Each lookup, against the same question asked of the graph's entries one by one. */
+  const agrees = (graph: Graph.Graph) => {
+    const own = graph.entries
+    const objects = [...new Set(entries.map((entry) => entry.revision.objectId))]
+    objects.forEach((objectId) => {
+      expect(graph.latest(objectId)).toBe(own.findLast((entry) => entry.revision.objectId === objectId))
+      expect(graph.referrers(objectId)).toEqual(
+        own.filter((entry) =>
+          ResearchRecord.refs(entry.revision).some((dependency) => dependency.ref.objectId === objectId),
+        ),
+      )
+    })
+    ResearchRecord.Kinds.forEach((kind) =>
+      expect(graph.ofKind(kind)).toEqual(own.filter((entry) => entry.revision.kind === kind)),
+    )
+    const contexts = entries.flatMap((entry) => (entry.revision.context === "none" ? [] : [entry.revision.context]))
+    new Set(contexts.map((context) => context.session)).forEach((session) =>
+      expect(graph.inSession(session)).toEqual(
+        own.filter((entry) => entry.revision.context !== "none" && entry.revision.context.session === session),
+      ),
+    )
+    new Set(contexts.map((context) => context.run)).forEach((run) =>
+      expect(graph.inRun(run)).toEqual(
+        own.filter((entry) => entry.revision.context !== "none" && entry.revision.context.run === run),
+      ),
+    )
+    entries.forEach((entry) => {
+      const ref = ResearchRecord.refOf(entry.revision)
+      expect(graph.writers(ref)).toEqual(
+        own.filter(
+          (item) =>
+            item.revision.kind === "receipt" && item.revision.body.written.some((written) => Ref.equals(written, ref)),
+        ),
+      )
+      const held = own.includes(entry)
+      expect(graph.isHead(entry)).toBe(held && graph.heads(graph.lastSeq).includes(entry))
+      expect(refusal(() => graph.get(ref))).toBe(held ? "ok" : "dangling-ref")
+    })
+  }
+
+  test("answer as a scan of the entries would, for the newest graph and for every earlier one in its line", () => {
+    const line = seqs.reduce<Graph.Graph[]>((graphs, seq) => {
+      const added = entries.filter((entry) => entry.seq === seq)
+      const last = graphs.at(-1)
+      return [...graphs, last === undefined ? Graph.make(file.projectId, added) : Graph.extend(last, added)]
+    }, [])
+    expect(line.length).toBeGreaterThan(3)
+    line.forEach(agrees)
+    expect(line.at(-1)!.entries).toEqual(Graph.make(file.projectId, entries).entries)
+  })
+
+  test("give the heads that refer to an object at every fence, as the heads at that fence would", () => {
+    const graph = Graph.make(file.projectId, entries)
+    const objects = [...new Set(entries.map((entry) => entry.revision.objectId))]
+    ;[0, ...seqs].forEach((fence) => {
+      const heads = graph.heads(fence)
+      objects.forEach((objectId) => {
+        expect(graph.latest(objectId, fence)).toBe(heads.find((entry) => entry.revision.objectId === objectId))
+        expect(Tier.referring(graph, objectId, fence)).toEqual(
+          heads
+            .filter((entry) =>
+              ResearchRecord.refs(entry.revision).some((dependency) => dependency.ref.objectId === objectId),
+            )
+            .map((entry) => entry.revision),
+        )
+      })
+    })
+  })
+
+  test("are left as they were by a refused extension, and an earlier graph extended again starts its own line", () => {
+    const half = seqs[Math.floor(seqs.length / 2)]
+    const graph = Graph.make(
+      file.projectId,
+      entries.filter((entry) => entry.seq <= half),
+    )
+    const rest = entries.filter((entry) => entry.seq > half)
+    // The later commits with one revision accepted twice: refused after the earlier ones were already checked.
+    const doubled = [...rest, { seq: rest.at(-1)!.seq + 1, revision: rest[0].revision }]
+    expect(refusal(() => Graph.extend(graph, doubled))).toBe("invalid-history")
+    agrees(graph)
+    const whole = Graph.extend(graph, rest)
+    agrees(whole)
+    agrees(graph)
+    // `graph` is no longer the newest of its line, so extending it again builds a separate graph.
+    const again = Graph.extend(graph, rest)
+    agrees(again)
+    agrees(whole)
+    expect(again.entries).toEqual(whole.entries)
   })
 })

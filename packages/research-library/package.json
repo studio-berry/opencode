@@ -16,10 +16,14 @@
     "typecheck:tsc": "tsc --noEmit"
   },
   "dependencies": {
+    "@opencode/codemode": "workspace:*",
     "@opencode/research-record": "workspace:*",
     "@opencode/research-store": "workspace:*",
+    "@tesseract.js-data/eng": "1.0.0",
     "effect": "catalog:",
-    "pdfjs-dist": "6.4.299"
+    "pdfjs-dist": "6.4.299",
+    "playwright-core": "1.60.0",
+    "tesseract.js-core": "7.0.0"
   },
   "devDependencies": {
     "@tsconfig/bun": "catalog:",

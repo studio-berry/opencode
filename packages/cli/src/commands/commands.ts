@@ -2,7 +2,7 @@ import { Argument, Flag, GlobalFlag } from "effect/cli"
 import { Schema } from "effect"
 import { CliFlag } from "../framework/flag"
 import { Spec } from "../framework/spec"
-import { parseServerURL } from "../services/service-urls"
+import { inferServerURL, parseServerURL } from "../services/service-urls"
 import { Updater } from "../services/updater"
 
 export const PrintLogs = GlobalFlag.Setting("print-logs")({
@@ -22,6 +22,7 @@ export const Standalone = GlobalFlag.Setting("standalone")({
 export const Server = GlobalFlag.Setting("server")({
   flag: Flag.String("server").pipe(
     Flag.withDescription("Connect to a server URL instead of the background service"),
+    Flag.mapTryCatch(inferServerURL, () => "Expected an http(s) server URL or a host such as example.com"),
     Flag.optional,
   ),
 })
@@ -34,7 +35,7 @@ const ResearchDirectory = Flag.String("directory").pipe(
 )
 
 const ResearchClaim = Argument.String("claim").pipe(
-  Argument.withDescription("A claim id, such as claim-0123456789abcdef"),
+  Argument.withDescription("A claim's id as the CLI prints it, such as 3880591b (at least 4 digits, like a commit)"),
 )
 
 declare const OPENCODE_CLI_NAME: string | undefined
@@ -97,7 +98,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       Flag.withDescription("Session ID to continue, or to create if it does not exist"),
       Flag.optional,
     ),
-    prompt: Flag.String("prompt").pipe(Flag.withDescription("Prompt to use"), Flag.optional),
+    prompt: Flag.String("prompt").pipe(Flag.withAlias("p"), Flag.withDescription("Prompt to use"), Flag.optional),
   },
   commands: [
     Spec.make("upgrade", {
@@ -163,7 +164,8 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           params: { directory: ResearchDirectory },
         }),
         Spec.make("export", {
-          description: "Write the record to a new directory that node verify.mjs checks without OpenCode",
+          description:
+            "Write the record to a new directory that node verify.mjs checks without OpenCode, with each answer rendered in HTML and Markdown",
           params: {
             directory: ResearchDirectory,
             out: Argument.String("out").pipe(Argument.withDescription("A new or empty directory to write into")),
@@ -180,7 +182,9 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           description: "Print the newest revision of an object, by its id",
           params: {
             directory: ResearchDirectory,
-            id: Argument.String("id").pipe(Argument.withDescription("An object id, such as claim-0123456789abcdef")),
+            id: Argument.String("id").pipe(
+              Argument.withDescription("An object's id as the CLI prints it, such as 3880591b, or its full id"),
+            ),
           },
         }),
         Spec.make("add", {
@@ -205,6 +209,40 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
             directory: ResearchDirectory,
             claim: ResearchClaim,
             reason: Flag.String("reason").pipe(Flag.withDescription("Why you reject it"), Flag.optional),
+          },
+        }),
+        Spec.make("accept", {
+          description:
+            "Accept one integrity finding in a verdict, with a reason, confirmed at the terminal; without a number, list the open findings",
+          params: {
+            directory: ResearchDirectory,
+            verdict: Argument.String("verdict").pipe(
+              Argument.withDescription(
+                "The verdict's id, as a refused answer names it, such as artifact-0123456789abcdef",
+              ),
+            ),
+            finding: Argument.Int("finding").pipe(
+              Argument.withDescription("The open finding's number, as the list shows it"),
+              Argument.optional,
+            ),
+            reason: Flag.String("reason").pipe(Flag.withDescription("Why you accept it"), Flag.optional),
+          },
+        }),
+        Spec.make("accept-review", {
+          description:
+            "Accept one finding of an answer's independent review, with a reason, confirmed at the terminal; without a number, list the open findings",
+          params: {
+            directory: ResearchDirectory,
+            review: Argument.String("review").pipe(
+              Argument.withDescription(
+                "The review's id, as research_status names it, such as judgment-0123456789abcdef",
+              ),
+            ),
+            finding: Argument.Int("finding").pipe(
+              Argument.withDescription("The open finding's number, as the list shows it"),
+              Argument.optional,
+            ),
+            reason: Flag.String("reason").pipe(Flag.withDescription("Why you accept it"), Flag.optional),
           },
         }),
         Spec.make("run", {
@@ -485,7 +523,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           Flag.optional,
         ),
         agent: Flag.String("agent").pipe(Flag.withDescription("Agent to use"), Flag.optional),
-        prompt: Flag.String("prompt").pipe(Flag.withDescription("Prompt to use"), Flag.optional),
+        prompt: Flag.String("prompt").pipe(Flag.withAlias("p"), Flag.withDescription("Prompt to use"), Flag.optional),
         demo: Flag.Boolean("demo").pipe(Flag.withDefault(false), Flag.withHidden),
       },
     }),
@@ -661,6 +699,27 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
             name: Argument.String("name").pipe(Argument.withDescription("Name of the machine")),
           },
         }),
+        Spec.make("update", {
+          description: "Update a machine's worker",
+          params: {
+            name: Argument.String("name").pipe(Argument.withDescription("Name of the machine"), Argument.optional),
+            all: Flag.Boolean("all").pipe(Flag.withDescription("Update every online machine"), Flag.withDefault(false)),
+            to: Flag.String("to").pipe(
+              Flag.withDescription(
+                "Worker version to update to, such as 0.2.0 (default: the one this server recommends)",
+              ),
+              Flag.optional,
+            ),
+            force: Flag.Boolean("force").pipe(
+              Flag.withDescription("Stop running commands and port forwards instead of waiting for them"),
+              Flag.withDefault(false),
+            ),
+            wait: Flag.Boolean("wait").pipe(
+              Flag.withDescription("Wait until each machine reconnects on the new version"),
+              Flag.withDefault(false),
+            ),
+          },
+        }),
       ],
     }),
     Spec.make("pair", {
@@ -686,7 +745,10 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       description: "Start the v2 API and web server",
       params: {
         hostname: Flag.String("hostname").pipe(Flag.optional),
-        port: Flag.Int("port").pipe(Flag.optional),
+        port: Flag.Int("port").pipe(
+          Flag.withSchema(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 65_535 }))),
+          Flag.optional,
+        ),
         cors: Flag.String("cors").pipe(
           Flag.withSchema(Schema.NonEmptyString),
           Flag.withDescription("Additional allowed CORS origin (repeat for multiple origins)"),

@@ -69,23 +69,24 @@ if (!app && os === "win") {
 }
 
 // electron-builder writes resources/app-update.yml only for dmg, zip and nsis targets, not for --dir builds.
-// electron-updater reads its feed from that file, so write the one those targets would. A brand without an update
-// feed has no publish config: write nothing, so the updater stays off.
+// electron-updater reads its feed from that file, so write the one those targets would: every publish option, as JSON
+// scalars are valid YAML. A brand without an update feed has no publish config: write nothing, so the updater stays off.
 async function writeUpdateConfig(resources: string) {
-  const config = getConfig()
-  const publish = config.publish
-
-  if (!publish) return
+  const built = getConfig()
+  if (!built.publish) return
   // The name electron-builder's own targets use: a brand's, else package.json's.
   const name: string =
-    (config.extraMetadata as { name?: string } | undefined)?.name ?? (await Bun.file("package.json").json()).name
+    (built.extraMetadata as { name?: string } | undefined)?.name ?? (await Bun.file("package.json").json()).name
+
+  const config = {
+    ...built.publish,
+    updaterCacheDirName: `${name.replace(/[/\\:*?"<>|]/g, "").toLowerCase()}-updater`,
+  }
+
   await Bun.write(
     path.join(resources, "app-update.yml"),
-    [
-      `provider: ${publish.provider}`,
-      `url: ${publish.url}`,
-      `channel: ${publish.channel}`,
-      `updaterCacheDirName: '${name.replace(/[/\\:*?"<>|]/g, "").toLowerCase()}-updater'`,
-    ].join("\n") + "\n",
+    Object.entries(config)
+      .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
+      .join("\n") + "\n",
   )
 }

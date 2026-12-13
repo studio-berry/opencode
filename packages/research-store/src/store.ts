@@ -47,6 +47,11 @@ export interface Copy {
 /** What a reader can do. Nothing reads "latest" except `latest`, which names its object and returns an exact revision. */
 export interface Reader {
   readonly projectId: string
+  /**
+   * The record's hash algorithm, fixed when it was created. Revisions written to it are made with
+   * `ResearchRecord.create(preimage, store.algorithm)`; `admit` hashes blobs with it.
+   */
+  readonly algorithm: Canonical.Algorithm
   readonly layout: Layout.Layout
   /** The last commit, or `undefined` for an empty record. */
   head(): Head | undefined
@@ -79,6 +84,17 @@ export interface Store extends Reader {
 
 export interface Options {
   readonly projectId: string
+  /**
+   * The hash algorithm of a record created by this call; SHA-256 when left out. An existing record keeps its own, and
+   * naming another is refused with `algorithm-mismatch`.
+   */
+  readonly algorithm?: Canonical.Algorithm
+  /**
+   * The hash algorithm of a record created by this call when `algorithm` names none. Unlike `algorithm`, an existing
+   * record of another algorithm is opened as it is, not refused: the choice is made once, inside the transaction that
+   * creates the record.
+   */
+  readonly preferAlgorithm?: Canonical.Algorithm
   /** How long a commit waits for another writer before it is refused with `writer-busy`. */
   readonly busyTimeoutMs?: number
 }
@@ -90,12 +106,23 @@ const MAX_KEY_LENGTH = 256
 export function open(directory: string, options: Options): Store {
   if (!validProjectId(options.projectId))
     throw new StoreError("invalid-argument", "a project id is a non-blank string of at most 256 characters")
+  // Checked before anything is written, so a refused open leaves no directory behind.
+  for (const named of [options.algorithm, options.preferAlgorithm])
+    if (named !== undefined && !Canonical.isAlgorithm(named))
+      throw new StoreError("invalid-argument", `a record hashes with ${Canonical.ALGORITHMS.join(" or ")}`)
   const layout = Layout.of(directory)
   fs.mkdirSync(layout.root, { recursive: true })
   const swept = Blobs.sweep(layout)
   const busyTimeoutMs = options.busyTimeoutMs ?? BUSY_TIMEOUT_MS
-  const db = Tables.openWriter(layout.database, options.projectId, busyTimeoutMs)
-  const opened = read(db, layout, options.projectId)
+  const db = Tables.openWriter(
+    layout.database,
+    options.projectId,
+    busyTimeoutMs,
+    options.algorithm,
+    options.preferAlgorithm,
+  )
+  const opened = read(db, layout, options.projectId, Tables.algorithmOf(db))
+  const algorithm = opened.reader.algorithm
   // Small blobs admitted and not yet committed, by digest.
   const held = new Map<string, Uint8Array>()
   return {
@@ -104,12 +131,12 @@ export function open(directory: string, options: Options): Store {
     admit: (bytes) => {
       opened.assertOpen()
       if (!(bytes instanceof Uint8Array)) throw new StoreError("invalid-argument", "a blob is bytes")
-      if (!Blobs.inline(bytes)) return Blobs.admit(layout, bytes)
-      return Blobs.hold(held, Blobs.rows(db), layout, bytes)
+      if (!Blobs.inline(bytes)) return Blobs.admit(layout, bytes, Blobs.defaultOps, algorithm)
+      return Blobs.hold(held, Blobs.rows(db), layout, bytes, algorithm)
     },
     commit: (request) => {
       opened.assertOpen()
-      return commit(db, layout, opened.cache, held, options.projectId, busyTimeoutMs, request)
+      return commit(db, layout, opened.cache, held, options.projectId, algorithm, busyTimeoutMs, request)
     },
   }
 }
@@ -118,17 +145,19 @@ export function open(directory: string, options: Options): Store {
 export function openReadOnly(directory: string, options: { readonly busyTimeoutMs?: number } = {}): Reader {
   const layout = Layout.of(directory)
   const opened = Tables.openReader(layout.database, options.busyTimeoutMs ?? BUSY_TIMEOUT_MS)
-  return read(opened.db, layout, opened.projectId).reader
+  return read(opened.db, layout, opened.projectId, opened.algorithm).reader
 }
 
 /** Every revision the record holds, parsed once; another writer's commits are added as they are read. */
 interface Cache {
+  /** The record's hash algorithm, which every graph of it is made with. */
+  readonly algorithm: Canonical.Algorithm
   head: Head | undefined
   graph: Graph.Graph | undefined
 }
 
-function read(db: Database, layout: Layout.Layout, projectId: string) {
-  const cache: Cache = { head: undefined, graph: undefined }
+function read(db: Database, layout: Layout.Layout, projectId: string, algorithm: Canonical.Algorithm) {
+  const cache: Cache = { algorithm, head: undefined, graph: undefined }
   let closed = false
   const assertOpen = () => {
     if (closed) throw new StoreError("store-closed", "the record is closed")
@@ -139,6 +168,7 @@ function read(db: Database, layout: Layout.Layout, projectId: string) {
   }
   const reader: Reader = {
     projectId,
+    algorithm,
     layout,
     head: () => {
       assertOpen()
@@ -167,7 +197,7 @@ function read(db: Database, layout: Layout.Layout, projectId: string) {
     graph: () => current(),
     readBlob: (digest) => {
       assertOpen()
-      if (!Canonical.isDigest(digest)) throw new StoreError("invalid-argument", "a blob is read by its sha256 digest")
+      if (!Canonical.isDigest(digest)) throw new StoreError("invalid-argument", "a blob is read by its digest")
       if (db.query("SELECT 1 FROM blob_refs WHERE digest = ? LIMIT 1").get(digest) === null)
         throw new StoreError("blob-unreferenced", `no commit references the blob ${digest}`)
       return Blobs.read(Blobs.rows(db), layout, digest)
@@ -184,11 +214,11 @@ function read(db: Database, layout: Layout.Layout, projectId: string) {
     },
     verify: () => {
       assertOpen()
-      return db.transaction(() => Verify.run(db, layout, projectId)).deferred()
+      return db.transaction(() => Verify.run(db, layout, projectId, algorithm)).deferred()
     },
     exportTo: (directory) => {
       assertOpen()
-      return db.transaction(() => Bundle.write(db, layout, projectId, directory)).deferred()
+      return db.transaction(() => Bundle.write(db, layout, projectId, algorithm, directory)).deferred()
     },
     close: () => {
       if (closed) return
@@ -205,6 +235,7 @@ function commit(
   cache: Cache,
   held: Map<string, Uint8Array>,
   projectId: string,
+  algorithm: Canonical.Algorithm,
   busyTimeoutMs: number,
   request: CommitRequest,
 ): Committed {
@@ -214,11 +245,17 @@ function commit(
   const revisions = request.revisions.map((input) => {
     const revision = ResearchRecord.parse(input)
     Ref.parse(ResearchRecord.refOf(revision), projectId)
+    // `parse` already refused a revision whose digests name two algorithms; this one must name the record's.
+    if (Canonical.algorithmOf(revision.revisionId) !== algorithm)
+      throw new StoreError(
+        "algorithm-mismatch",
+        `the record hashes with ${algorithm}; revision ${revision.revisionId} was made with another algorithm`,
+      )
     return revision
   })
   const refs = revisions.map(ResearchRecord.refOf)
   const ids = revisions.map((revision) => revision.revisionId)
-  const digestOfRequest = Chain.request(ids)
+  const digestOfRequest = Chain.request(ids, algorithm)
   const required = [...new Set(revisions.flatMap(ResearchRecord.blobs))].toSorted() as Canonical.Digest[]
   // Hashing happens before the write lock, so a large file never holds it. Nothing deletes blobs, so inside the
   // lock it is enough that each is still there. A quoted text is read once, and that read is its check. Bytes this
@@ -291,8 +328,8 @@ function commit(
     )
     const insertRef = db.query("INSERT INTO blob_refs(digest, seq) VALUES (?, ?)")
     required.forEach((digest) => insertRef.run(digest, seq))
-    const prev = head?.digest ?? Chain.genesis(projectId)
-    const digest = Chain.digest({ seq, prev, key, request: digestOfRequest })
+    const prev = head?.digest ?? Chain.genesis(projectId, algorithm)
+    const digest = Chain.digest({ seq, prev, key, request: digestOfRequest }, algorithm)
     db.query("INSERT INTO commits(seq, prev, digest, key, request, revisions) VALUES (?, ?, ?, ?, ?, ?)").run(
       seq,
       prev,
@@ -368,7 +405,7 @@ function refresh(db: Database, projectId: string, cache: Cache): { graph: Graph.
     try {
       return cache.graph !== undefined && since !== undefined
         ? Graph.extend(cache.graph, since)
-        : Graph.make(projectId, entries)
+        : Graph.make(projectId, entries, cache.algorithm)
     } catch (error) {
       throw new StoreError("store-corrupt", `the stored revisions break the contract; run verify: ${messageOf(error)}`)
     }

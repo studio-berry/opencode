@@ -2,7 +2,7 @@ import { Effect, Option } from "effect"
 import { Commands } from "../../commands"
 import { Runtime } from "../../../framework/runtime"
 import { researcher, rule, terminal } from "./researcher"
-import { openWriter, print } from "./shared"
+import { openWriter, print, scopedReported, short } from "./shared"
 
 export default Runtime.handler(
   Commands.commands.research.commands.adopt,
@@ -23,6 +23,6 @@ export default Runtime.handler(
       catch: (error) => (error instanceof Error ? error : new Error(String(error))),
     })
     if (ruled === undefined) return yield* print(["nothing was recorded"])
-    yield* print([`adopted ${input.claim}: decision ${ruled.decision.objectId}`])
-  }, Effect.scoped),
+    yield* print([`adopted claim ${short(ruled.claim)}: decision ${short(ruled.decision.objectId)}`])
+  }, scopedReported),
 )

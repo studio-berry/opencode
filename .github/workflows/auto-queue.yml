@@ -1,0 +1,84 @@
+name: auto-queue
+
+# Fork-only. When a pull request into `main` has passed every check that ran on its head commit, mark it ready for
+# review if it is a draft, and turn on auto-merge, which puts it in the merge queue on `main` (merge commit, set by the
+# ruleset). Each check workflow's completion re-runs this, so the last check to finish queues the pull request.
+#
+# Skipped: the `upstream` -> `main` sync PR (its conflict table and plan need a person first), pull requests from
+# other repositories, and any pull request labelled `hold`. To take a queued pull request out, disable auto-merge on
+# it or add `hold` before its checks finish.
+on:
+  workflow_run:
+    workflows: [fork-check, check-test, check-docs, check-cli-rs, check-bot-scope]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+
+jobs:
+  queue:
+    name: auto-queue
+    if: >-
+      github.repository != 'anomalyco/opencode' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: auto-queue-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Mark ready and queue
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+            --jq "[.[] | select(.state == \"open\" and .base.ref == \"main\" and .head.sha == \"$SHA\")][0] // empty")
+          if [ -z "$pr" ]; then
+            echo "No open pull request into main has $SHA as its head"
+            exit 0
+          fi
+          number=$(jq -r .number <<<"$pr")
+          if [ "$(jq -r .head.repo.full_name <<<"$pr")" != "$REPO" ]; then
+            echo "#$number comes from another repository; leaving it alone"
+            exit 0
+          fi
+          if [ "$(jq -r .head.ref <<<"$pr")" = "upstream" ]; then
+            echo "#$number is the upstream sync PR; its conflict plan needs a person first"
+            exit 0
+          fi
+          if jq -e '.labels | any(.name == "hold")' <<<"$pr" > /dev/null; then
+            echo "#$number is labelled hold"
+            exit 0
+          fi
+
+          # Every check on the head commit must have finished, and none may have failed. fork-check must have passed.
+          runs=$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" --jq '[.check_runs[] | select(.name != "auto-queue")]')
+          pending=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
+          failed=$(jq -r '[.[] | select(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not)) | .name] | join(", ")' <<<"$runs")
+          if [ "$pending" != "0" ]; then
+            echo "#$number has $pending checks still running; the last one to finish runs this again"
+            exit 0
+          fi
+          if [ -n "$failed" ]; then
+            echo "#$number has failed checks: $failed"
+            exit 0
+          fi
+          if ! jq -e 'any(.name == "lint, typecheck and changed-package tests" and .conclusion == "success")' <<<"$runs" > /dev/null; then
+            echo "#$number has no passing fork-check run yet"
+            exit 0
+          fi
+
+          if [ "$(jq -r .draft <<<"$pr")" = "true" ]; then
+            gh pr ready "$number" --repo "$REPO"
+          fi
+          if [ -n "$(jq -r '.auto_merge // empty' <<<"$pr")" ]; then
+            echo "#$number already has auto-merge on"
+            exit 0
+          fi
+          # With a merge queue on main, the queue sets the merge method. Without one, merge commits, never squash.
+          gh pr merge "$number" --repo "$REPO" --auto || gh pr merge "$number" --repo "$REPO" --auto --merge

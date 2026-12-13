@@ -1,9 +1,13 @@
-- After changing the public Protocol or Server `HttpApi`, run `bun run generate` from `packages/client`. Do not edit generated client files directly.
+- After changing the public Protocol or Server `HttpApi`, run `bun run generate` from `packages/client` (it also regenerates the Rust client's API files in `packages/cli-rs`, which needs `rustfmt`). Do not edit generated client files directly.
+- Keep `@opencode/ai` (`packages/ai`) and `opencode-ai` (`packages/ai-rs`) in sync at all times; see `packages/ai/AGENTS.md` and `packages/ai-rs/AGENTS.md`.
 - Keep runtime dependencies directed from Schema to Core and Protocol, then from Core and Protocol to Server. Client runtime code may depend on Schema and Protocol but never Core or Server; `sdk` composes Client, Core, and Server.
 - This repository does not use Changesets. Do not add `.changeset` files; follow the existing release workflow instead.
 - The default branch is `dev`. Base branches and worktrees on `origin/dev`, target PRs at `dev`, and diff against `origin/dev` unless told otherwise.
-- In this fork (`mberrys/opencode`), the line above is overridden: the default branch is `main`. Base branches and worktrees on `origin/main`, target PRs at `main`, and diff against `origin/main`. `upstream` mirrors upstream's `dev` (`anomalyco/opencode`); the weekly `sync-upstream` workflow updates it and opens an `upstream` -> `main` PR, which must be merged with a merge commit (never squash or rebase). Never target PRs at `upstream`, whatever CONTRIBUTING.md says. studio-berry/research-assistant copies `main` into its `opencode/` folder weekly.
-- Resolving an upstream sync PR (`upstream` -> `main`) that conflicts: first fill in the PR body's *Conflicts* table and *Conflict resolution plan* (from `.github/PULL_REQUEST_TEMPLATE/upstream-sync.md`), then resolve on a branch off `main` that merges `upstream`, and record what you did under *Resolution done* and *Verification*. Take upstream for files the fork doesn't own, keep the fork's research packages and fork-only workflows, and regenerate `bun.lock` with `bun install` rather than hand-merging it.
+- In this fork (`studio-berry/opencode`), the line above is overridden: the default branch is `main`. Base branches and worktrees on `origin/main`, target PRs at `main`, and diff against `origin/main`. `upstream` mirrors upstream's `dev` (`anomalyco/opencode`); the `sync-upstream` workflow updates it daily and opens (or refreshes) an `upstream` -> `main` PR every day at 11:00 UTC, which must be merged with a merge commit (never squash or rebase). Never target PRs at `upstream`, whatever CONTRIBUTING.md says. studio-berry/research-assistant copies `main` into its `opencode/` folder weekly.
+- Resolving an upstream sync PR (`upstream` -> `main`) that conflicts: first fill in the PR body's _Conflicts_ table and _Conflict resolution plan_ (from `.github/PULL_REQUEST_TEMPLATE/upstream-sync.md`), then resolve on a branch off `main` that merges `upstream`, and record what you did under _Resolution done_ and _Verification_. Take upstream for files the fork doesn't own, keep the fork's research packages and fork-only workflows, and regenerate `bun.lock` with `bun install` rather than hand-merging it.
+- In this fork, chats open with the `orchestrator` agent, not `build` (`packages/core/src/plugin/orchestrator.ts`, fork-only). It answers quick asks itself and delegates deep work and every file change to subagents. Models come in tiers from the lead down, Sonnet 5.5 > Haiku 5.5 by default (Build and Plan are on the lead tier too), swapped with `experimental.model_tiers` (for example opus > sonnet > haiku); stepping up to a bigger model goes only through Anthropic's advisor tool (added to Anthropic requests by an `http.request` hook; Opus 5.5 by default, `experimental.advisor_model` swaps it or turns it off), never by switching a subagent's model; subagents message it mid-task with `message_parent`, and it steers them by calling `subagent` with their sessionID. Its edit deny is a permission rule, so a config-level `edit: allow` re-enables editing, as for Plan. Build is unchanged and selectable, and `default_agent` in config overrides the default. With the `research` flag on, `packages/research/src/agents.ts` makes the orchestrator the lead researcher over reader, critic, writer and reviewer. The critic and reviewer run on the `small` tier (`experimental.small_model`, MiMo 2.6 Flash by default); `experimental.agent_tiers` moves any agent to any tier.
+- In this fork, fork-only features are documented in `docs/` (index `docs/README.md`) and in the research packages' own READMEs, `CONTRACT.md`, `STORE.md` and `CLI.md`. A PR that changes a fork feature's behavior, commands, flags or config updates its page in the same PR.
+- In this fork, in a Claude Code cloud session (or anywhere `bun install` reports a `github:` package as `403 Forbidden`), run `bun script/cloud/prefetch-github-deps.ts --install` instead of a plain `bun install`. The cloud proxy blocks GitHub tarball downloads for repos outside the session, so `ghostty-web` goes missing and the pre-push hook's typecheck fails. Do not push with `--no-verify` to get around that; use it only when the hook itself is broken, say so in the PR, and get the maintainer's OK first.
 
 ## Live TUI Testing
 
@@ -42,9 +46,17 @@ Examples: `session-recovery`, `fix-scroll-state`, `regenerate-sdk`.
 
 Use conventional commit-style messages and PR titles: `type(scope): summary`.
 
-Valid types are `feat`, `fix`, `docs`, `chore`, `refactor`, and `test`. Scopes are optional; use the affected package or area when helpful, e.g. `core`, `opencode`, `tui`, `app`, `desktop`, `sdk`, or `plugin`.
+Valid types are `feat`, `fix`, `docs`, `chore`, `refactor`, and `test`. Scopes are optional and must be a single `[a-zA-Z0-9-]+` package or area name (for example `core`, `opencode`, `tui`, `app`, `desktop`, `sdk`, or `plugin`). Do not use comma-separated or multi-package scopes such as `feat(app,desktop):` — pick the primary package or omit the scope.
 
 Examples: `fix(tui): simplify thinking toggle styling`, `docs: update contributing guide`, `chore(sdk): regenerate types`.
+
+## Pull Requests
+
+- Before opening or updating a PR, load the `pull-request` skill in `.opencode/skills/pull-request`.
+- Always use `.github/pull_request_template.md` verbatim, keeping all five required `###` headings (`### Issue for this PR`, `### Type of change`, `### What does this PR do?`, `### How did you verify your code works?`, `### Checklist`), checking at least one `Type of change` box and both `Checklist` boxes. Keep the write-up brief.
+- `fix`, `chore`, and `test` PRs must reference an existing issue (`Closes #<number>` or `Fixes #<number>`) under `### Issue for this PR`; `feat`, `docs`, and `refactor` PRs are exempt.
+- Keep each PR focused on one logical change. Split large or multi-feature diffs before opening; review automation closes oversized multi-feature PRs.
+- For UI changes, include before/after screenshots or a short recording when practical.
 
 ## Style Guide
 
@@ -193,11 +205,12 @@ const table = sqliteTable("session", {
 - Avoid mocks as much as possible, you shouldn't be using globalThis.\* at all unless it's the only option.
 - Test actual implementation, do not duplicate logic into tests
 - Tests cannot run from repo root (guard: `do-not-run-tests-from-root`); run from package directories such as `packages/core`.
-- Before writing or changing tests, read the matching skill in `.opencode/skills`: `unit-tests` (bun test), `tui-tests` (OpenTUI renderer tests), `app-e2e-tests` (Playwright in `packages/app/e2e`) or `component-tests` (Playwright on stories, `packages/stories`). They cover what has made tests slow or flaky in CI.
+- Before writing or changing tests, read the matching skill in `.opencode/skills`: `unit-tests` (bun test), `tui-tests` (OpenTUI renderer tests), `app-e2e-tests` (Playwright in `packages/app/e2e`) or `component-tests` (Playwright on Lab pages, `packages/lab`). They cover what has made tests slow or flaky in CI.
 
 ## Checks
 
 - Run `bun run check` from the repository root as the canonical full lint and type-check verification.
+- When changing files in GUI packages (`packages/app`, `packages/desktop`, `packages/gui-plugins`, `packages/plugin/src/gui`, `packages/ui`, `packages/session-ui`), also run `bun run lint:changed`. `bun run check` does not run it, while CI's `typecheck` job runs `bun run lint:changed HEAD^1` and fails on warn-level `anti-slop` oxlint diagnostics.
 - During focused iteration, run `bun typecheck` from the affected package directory (for example, `packages/core`). Never run `tsc` directly.
 - Local `typecheck` scripts use `bun check`. CI and package publishing run `typecheck:tsc`, which uses the official TypeScript compiler (`@typescript/native`). When the two disagree, `tsc` is the source of truth; reproduce with `bun run typecheck:tsc` from the package directory.
 - `bun check` aims to match TypeScript 7.1, not the `7.0.2` that `process.versions.typescript` reports (oven-sh/bun#46536). When `bun check` and `tsc` from the pinned `@typescript/native` report different errors, file a minimal, dependency-free repro at https://github.com/oven-sh/bun/issues, with the output of both. `bun check` writes no declaration files, so declaration-emit errors such as TS5088 or TS2883 are expected to appear only in `tsc`; do not report those.

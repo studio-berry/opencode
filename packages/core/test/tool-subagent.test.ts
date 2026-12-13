@@ -1,7 +1,7 @@
 import { describe, expect } from "bun:test"
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Schema, Scope, Stream } from "effect"
-import { AIError, InvalidRequestError, LanguageModel, LLMEvent } from "@opencode/ai/effect"
-import { OpenAIChat } from "@opencode/ai/protocols"
+import { AIError, StreamEvent } from "@opencode/ai/effect"
+import { ChatCompletions } from "@opencode/ai/apis"
 import { TestLLM } from "@opencode/ai/testing"
 import path from "path"
 import { Money } from "@opencode/schema/money"
@@ -42,6 +42,7 @@ import { tempGlobalLayer } from "./fixture/global"
 import { offlineModels } from "./fixture/models"
 import { testEffect } from "./lib/effect"
 import { executeTool, registerToolPlugin, toolIdentity } from "./lib/tool"
+import { languageModel } from "../../ai/test/lib/model"
 
 const childText = "child final response"
 const childModel = Model.Ref.make({ id: Model.ID.make("child"), providerID: Provider.ID.make("test") })
@@ -154,7 +155,7 @@ const productionIt = testEffect(AppNodeBuilder.build(nodes, replacements))
 const it = testEffect(
   AppNodeBuilder.build(nodes, [...replacements, PluginSupervisor.node.replace(subagentPluginSupervisor)]),
 )
-const completionLLM = TestLLM.testLayer({ fallback: TestLLM.text(childText, "completion") })
+const completionLLM = TestLLM.layer({ fallback: TestLLM.text(childText, "completion") })
 const completionIt = testEffect(
   Layer.merge(
     completionLLM,
@@ -162,14 +163,18 @@ const completionIt = testEffect(
       Global.node.replace(tempGlobalLayer),
       offlineModels,
       PluginSupervisor.node.replace(subagentPluginSupervisor),
-      LayerNodePlatform.llmClient.replace(completionLLM),
+      LayerNodePlatform.aiClient.replace(completionLLM),
       SessionRunnerModel.node.replace(
         Layer.succeed(SessionRunnerModel.Service, {
           select: (session) => Effect.fail(new SessionRunnerModel.ModelNotSelectedError({ sessionID: session.id })),
           resolve: () =>
             Effect.succeed(
               SessionRunnerModel.resolved(
-                LanguageModel.make({ id: "child", provider: "test", route: OpenAIChat.route }),
+                languageModel({
+                  id: "child",
+                  provider: "test",
+                  api: ChatCompletions.with({ baseURL: "https://api.openai.com/v1", metadataKey: "openai" }),
+                }),
                 {
                   capabilities: { tools: true, input: ["text"], output: ["text"] },
                   cost: [],
@@ -193,6 +198,8 @@ const withSubagent = (location: Location.Ref) =>
           model.variants = [{ id: Model.VariantID.make("fast") }]
         })
         editor.models.update(Provider.ID.make("test"), Model.ID.make("plain"), () => {})
+        // The reviewer's own model is served, so it runs on it rather than on its parent's.
+        editor.models.update(childModel.providerID, childModel.id, () => {})
         editor.models.update(Provider.ID.make("test"), Model.ID.make("painter"), (model) => {
           model.type = "image"
         })
@@ -214,6 +221,11 @@ const withSubagent = (location: Location.Ref) =>
         })
         editor.update(Agent.ID.make("fallback"), (agent) => {
           agent.mode = "subagent"
+        })
+        // An agent defaulted to a provider that is not connected, as the research agents are without an Anthropic key.
+        editor.update(Agent.ID.make("unconnected"), (agent) => {
+          agent.mode = "subagent"
+          agent.model = { providerID: Provider.ID.make("unconnected"), id: Model.ID.make("missing") }
         })
         editor.update(Agent.ID.make("primary"), (agent) => {
           agent.mode = "primary"
@@ -476,6 +488,23 @@ describe("SubagentTool", () => {
           })
           const fallbackChild = yield* sessions.get(outputSessionID(fallback.metadata))
           expect(fallbackChild).toMatchObject({ parentID: parent.id, model: parentModel })
+
+          // An agent whose own model no connected provider serves runs on the parent's model.
+          const unconnected = yield* executeTool(registry, {
+            sessionID: parent.id,
+            ...toolIdentity,
+            call: {
+              type: "tool-call",
+              id: "call-subagent-unconnected",
+              name: SubagentTool.name,
+              input: { agent: "unconnected", description: "unconnected", prompt: "unconnected" },
+            },
+          })
+          expect(yield* sessions.get(outputSessionID(unconnected.metadata))).toMatchObject({
+            parentID: parent.id,
+            agent: "unconnected",
+            model: parentModel,
+          })
         }),
       ),
     ),
@@ -740,6 +769,75 @@ describe("SubagentTool", () => {
     ),
   )
 
+  it.live("runs a small-tier agent on tier 1 when the small model's provider is not connected", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            Bun.write(
+              path.join(dir.path, "opencode.json"),
+              JSON.stringify({
+                experimental: { small_model: "unconnected/missing", model_tiers: ["test/parent", "test/plain"] },
+              }),
+            ),
+          )
+          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+          const sessions = yield* Session.Service
+          const parent = yield* sessions.create({ location, model: parentModel })
+          yield* withSubagent(parent.location)
+          const locations = yield* LocationServiceMap.Service
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
+          // The "unconnected" agent's model is the configured small model, which no connected provider serves.
+          const spawned = yield* executeTool(registry, {
+            sessionID: parent.id,
+            ...toolIdentity,
+            call: {
+              type: "tool-call" as const,
+              id: "call-small-unconnected",
+              name: SubagentTool.name,
+              input: { agent: "unconnected", description: "critic", prompt: "check this", sessionID: "" },
+            },
+          })
+          const child = yield* sessions.get(outputSessionID(spawned.metadata))
+          expect(child.model).toMatchObject({ id: Model.ID.make("plain"), providerID: Provider.ID.make("test") })
+        }),
+      ),
+    ),
+  )
+
+  it.live('runs the child on the small tier when asked for "small"', () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            Bun.write(
+              path.join(dir.path, "opencode.json"),
+              JSON.stringify({ experimental: { small_model: "test/override" } }),
+            ),
+          )
+          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+          const sessions = yield* Session.Service
+          const parent = yield* sessions.create({ location, model: parentModel })
+          yield* withSubagent(parent.location)
+          const locations = yield* LocationServiceMap.Service
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
+          const spawned = yield* executeTool(registry, {
+            sessionID: parent.id,
+            ...toolIdentity,
+            call: {
+              type: "tool-call" as const,
+              id: "call-small",
+              name: SubagentTool.name,
+              input: { agent: "reviewer", description: "review", prompt: "review this", model: "small", sessionID: "" },
+            },
+          })
+          const child = yield* sessions.get(outputSessionID(spawned.metadata))
+          expect(child.model).toMatchObject({ id: overrideModel.id, providerID: overrideModel.providerID })
+        }),
+      ),
+    ),
+  )
+
   it.live("runs the child on an explicitly requested model", () =>
     tmpdirScoped().pipe(
       Effect.flatMap((dir) =>
@@ -917,27 +1015,6 @@ const reportingFixture = () =>
   })
 
 describe("SubagentTool reporting", () => {
-  completionIt.live("reports the child's final answer to the parent", () =>
-    Effect.gen(function* () {
-      const fixture = yield* reportingFixture()
-      const settled = yield* fixture.call("call-report")
-      const childID = outputSessionID(settled.metadata)
-
-      expect(settled).toMatchObject({
-        status: "completed",
-        output: { status: "running" },
-        metadata: { sessionID: childID, status: "running" },
-      })
-      yield* fixture.sessions.wait(childID)
-      yield* fixture.sessions.wait(fixture.parent.id)
-
-      const reports = (yield* fixture.notices).filter((notice) => notice.metadata?.["source"] === "subagent")
-      expect(reports).toHaveLength(1)
-      expect(reports[0]?.text).toContain(`<background-result kind="subagent" sessionID="${childID}" state="completed"`)
-      expect(reports[0]?.text).toContain(childText)
-    }),
-  )
-
   completionIt.live("reports only the current busy period when an idle child is continued", () =>
     Effect.gen(function* () {
       const fixture = yield* reportingFixture()
@@ -974,8 +1051,8 @@ describe("SubagentTool reporting", () => {
       const llm = yield* TestLLM.Test
       yield* llm.push(
         TestLLM.failAfter(
-          new AIError({ reason: new InvalidRequestError({ message: "provider exploded" }) }),
-          LLMEvent.textStart({ id: "failed" }),
+          new AIError({ reason: new AIError.InvalidRequest({ message: "provider exploded" }) }),
+          StreamEvent.textStart({ id: "failed" }),
         ),
       )
 

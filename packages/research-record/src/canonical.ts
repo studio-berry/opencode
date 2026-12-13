@@ -3,8 +3,25 @@ export * as Canonical from "./canonical.js"
 // node:crypto rather than Bun.CryptoHasher: the exported verifier must also run under Node, with no OpenCode or Bun.
 import { createHash } from "node:crypto"
 
-/** `sha256:` followed by 64 lowercase hex digits. */
-export type Digest = `sha256:${string}`
+/**
+ * The hash algorithms a record may use. A project uses one, fixed when its record is created and named by the prefix
+ * of every digest in it, so a later switch needs no new contract. Both are in Node's `crypto` and Python's `hashlib`.
+ */
+export const ALGORITHMS = ["sha256", "sha3-256"] as const
+export type Algorithm = (typeof ALGORITHMS)[number]
+
+/** The algorithm a project gets unless it asks for another. */
+export const DEFAULT_ALGORITHM: Algorithm = "sha256"
+
+/**
+ * The algorithm of everything made before a record could name one: a record without `hash_algorithm`, a bundle
+ * manifest without `algorithm`, and the store schema and bundle format those use. It is SHA-256 for good. Only
+ * `DEFAULT_ALGORITHM` may change (board issue #144); code that reads old records uses this, never the default.
+ */
+export const LEGACY_ALGORITHM = "sha256" satisfies Algorithm
+
+/** `<algorithm>:` followed by 64 lowercase hex digits, such as `sha256:…` or `sha3-256:…`. */
+export type Digest = `${Algorithm}:${string}`
 
 export type ErrorCode =
   | "non-finite-number"
@@ -21,6 +38,7 @@ export type ErrorCode =
   | "dangling-ref"
   | "digest-mismatch"
   | "selector-mismatch"
+  | "algorithm-mismatch"
 
 /** A refusal. `code` is part of the contract: the Python verifier reports the same codes. */
 export class ContractError extends Error {
@@ -33,13 +51,36 @@ export class ContractError extends Error {
   }
 }
 
-const DIGEST = /^sha256:[0-9a-f]{64}$/
+const DIGEST = /^(sha256|sha3-256):[0-9a-f]{64}$/
 
 // In a `u` regex a surrogate pair reads as one astral code point, so only unpaired halves match.
 const LONE_SURROGATE = /\p{Cs}/u
 
 export function isDigest(value: unknown): value is Digest {
   return typeof value === "string" && DIGEST.test(value)
+}
+
+export function isAlgorithm(value: unknown): value is Algorithm {
+  return typeof value === "string" && (ALGORITHMS as readonly string[]).includes(value)
+}
+
+/** The algorithm a digest names: the part before its colon. */
+export function algorithmOf(digest: Digest): Algorithm {
+  return digest.slice(0, digest.indexOf(":")) as Algorithm
+}
+
+/** A digest's 64 hex digits, without the algorithm. */
+export function hexOf(digest: Digest): string {
+  return digest.slice(digest.indexOf(":") + 1)
+}
+
+/** A new hash of the algorithm, for bytes read in parts. */
+export function hasher(algorithm: Algorithm) {
+  // Checked here as well as by the type: a name from outside the registry must never reach `createHash`.
+  if (!isAlgorithm(algorithm))
+    throw new ContractError("digest-mismatch", `a record hashes with ${ALGORITHMS.join(" or ")}`)
+  // Node and Python both spell these the way the record does.
+  return createHash(algorithm)
 }
 
 /**
@@ -51,14 +92,28 @@ export function json(value: unknown): string {
   return serialize(value, new Set())
 }
 
-/** SHA-256 over the UTF-8 bytes of the value's canonical JSON. */
-export function digest(value: unknown): Digest {
-  return `sha256:${createHash("sha256").update(json(value), "utf8").digest("hex")}`
+/** The hash, SHA-256 unless another algorithm is named, of the UTF-8 bytes of the value's canonical JSON. */
+export function digest(value: unknown, algorithm: Algorithm = DEFAULT_ALGORITHM): Digest {
+  return `${algorithm}:${hasher(algorithm).update(json(value), "utf8").digest("hex")}`
 }
 
-/** SHA-256 over raw bytes. A byte identity is never a JSON identity: a string's blob digest differs from its digest. */
-export function blobDigest(bytes: Uint8Array): Digest {
-  return `sha256:${createHash("sha256").update(bytes).digest("hex")}`
+/**
+ * The hash, SHA-256 unless another algorithm is named, of raw bytes. A byte identity is never a JSON identity: a
+ * string's blob digest differs from its digest.
+ */
+export function blobDigest(bytes: Uint8Array, algorithm: Algorithm = DEFAULT_ALGORITHM): Digest {
+  return `${algorithm}:${hasher(algorithm).update(bytes).digest("hex")}`
+}
+
+/** True when `expected` is the digest of the value, hashed with the algorithm `expected` names. */
+export function digestMatches(value: unknown, expected: Digest) {
+  // A string that is not a digest in the closed registry never matches: `md5:` is not hashed, nor is a bare hex.
+  return isDigest(expected) && digest(value, algorithmOf(expected)) === expected
+}
+
+/** True when `expected` is the blob digest of the bytes, hashed with the algorithm `expected` names. */
+export function blobMatches(bytes: Uint8Array, expected: Digest) {
+  return isDigest(expected) && blobDigest(bytes, algorithmOf(expected)) === expected
 }
 
 /** True for object literals and `Object.create(null)`; false for arrays and class instances. */

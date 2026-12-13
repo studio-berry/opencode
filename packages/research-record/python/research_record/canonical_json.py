@@ -13,7 +13,11 @@ import re
 from contextlib import contextmanager
 from decimal import Decimal
 
-__all__ = ['CanonicalJsonError', 'canonical_json', 'canonical_digest']
+__all__ = ['ALGORITHMS', 'CanonicalJsonError', 'algorithm_of', 'canonical_json', 'canonical_digest', 'hash_hex']
+
+# The hash algorithms a record may use, by the prefix its digests carry. A project uses one throughout.
+ALGORITHMS = {'sha256': hashlib.sha256, 'sha3-256': hashlib.sha3_256}
+_DIGEST = re.compile(r'(sha256|sha3-256):[0-9a-f]{64}')
 
 # Surrogate code points in a str are always unpaired: json.loads joins escaped pairs into one code point.
 _SURROGATE = re.compile('[' + chr(0xD800) + '-' + chr(0xDFFF) + ']')
@@ -33,9 +37,23 @@ def canonical_json(value):
     return _serialize(value, set())
 
 
-def canonical_digest(value):
-    """`sha256:` and the hex SHA-256 of the UTF-8 bytes of canonical_json(value)."""
-    return 'sha256:' + hashlib.sha256(canonical_json(value).encode('utf-8')).hexdigest()
+def algorithm_of(digest):
+    """The algorithm a digest names, or None when it is not a digest."""
+    if type(digest) is not str or not _DIGEST.fullmatch(digest):
+        return None
+    return digest.split(':', 1)[0]
+
+
+def hash_hex(data, algorithm='sha256'):
+    """`<algorithm>:` and the hex hash of raw bytes."""
+    if algorithm not in ALGORITHMS:
+        raise CanonicalJsonError('unknown-algorithm', f'{algorithm!r} is not a hash algorithm a record uses')
+    return algorithm + ':' + ALGORITHMS[algorithm](bytes(data)).hexdigest()
+
+
+def canonical_digest(value, algorithm='sha256'):
+    """`<algorithm>:` and the hex hash (SHA-256 unless named) of the UTF-8 bytes of canonical_json(value)."""
+    return hash_hex(canonical_json(value).encode('utf-8'), algorithm)
 
 
 def _serialize(value, ancestors):

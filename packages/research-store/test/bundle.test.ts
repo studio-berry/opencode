@@ -94,6 +94,8 @@ describe("an exported record", () => {
     expect(JSON.parse(fs.readFileSync(path.join(record.directory, "manifest.json"), "utf8"))).toEqual({
       format: "research-bundle@2",
       contract: "research-record@1",
+      contractRevision: 6,
+      algorithm: "sha256",
       projectId: record.store.projectId,
       headSeq: 4,
       headDigest: head.digest,
@@ -205,6 +207,78 @@ describe("a tampered bundle", () => {
     commits[3].revisions[0].body.text = "Union density rose."
     rewrite(record.directory, commits)
     expect(reasons(record.directory)).toEqual([{ reason: "revision-invalid", seq: 4 }])
+  })
+
+  // An id says nothing of a body's shape, so a body rewritten under a fresh id reaches the file and quote checks.
+  for (const [what, kind, body] of [
+    ["a source with no fields", "source", {}],
+    ["a null body", "source", null],
+    ["a receipt with no step", "receipt", {}],
+    ["a representation with no tree", "representation", { blob: Canonical.blobDigest(TEXT) }],
+    ["a copy with no blob", "copy", {}],
+  ] as const) {
+    test(`${what}, under a fresh id, is reported at its revision and not thrown`, () => {
+      const record = exported()
+      const commits = lines(record.directory)
+      const { revisionId: _revisionId, ...preimage } = commits[3].revisions[0]
+      const malformed = { ...preimage, kind, schema: `${kind}@1`, author: { voice: "program", id: "test" }, body }
+      commits[3].revisions = [{ ...malformed, revisionId: digest(malformed) }]
+      rewrite(record.directory, commits)
+      expect(reasons(record.directory)).toEqual([
+        { reason: "request-mismatch", seq: 4 },
+        { reason: "revision-invalid", seq: 4 },
+      ])
+    })
+  }
+
+  test("a kind that only reads as one is refused, so its files are not skipped", () => {
+    const record = exported()
+    const commits = lines(record.directory)
+    const { revisionId: _revisionId, ...preimage } = commits[0].revisions[1]
+    // `["copy"]` looks up and prints as `copy` but matches no kind when the copy's file is looked for.
+    const disguised = { ...preimage, kind: [preimage.kind] }
+    commits[0].revisions[1] = { ...disguised, revisionId: digest(disguised) }
+    rewrite(record.directory, commits)
+    expect(reasons(record.directory)).toEqual([
+      { reason: "request-mismatch", seq: 1 },
+      { reason: "revision-invalid", seq: 1 },
+    ])
+  })
+
+  test("a chain that states no digests does not pass by comparing nothing with nothing", () => {
+    const record = exported()
+    // An unhashable key makes each commit's digest incomputable, which once equalled a digest that was left out.
+    const commits = lines(record.directory).map(({ digest: _digest, prev: _prev, ...commit }) => ({
+      ...commit,
+      key: "\ud800",
+    }))
+    rewrite(record.directory, commits)
+    const manifest = JSON.parse(fs.readFileSync(path.join(record.directory, "manifest.json"), "utf8"))
+    delete manifest.headDigest
+    fs.writeFileSync(path.join(record.directory, "manifest.json"), JSON.stringify(manifest))
+    expect(reasons(record.directory)).toEqual([
+      ...[1, 2, 3, 4].flatMap((seq) => [
+        { reason: "prev-mismatch", seq },
+        { reason: "digest-mismatch", seq },
+      ]),
+      { reason: "head-mismatch", seq: 4 },
+    ])
+  })
+
+  test("a manifest whose project id cannot be hashed is refused and not thrown", () => {
+    const record = exported()
+    const manifest = JSON.parse(fs.readFileSync(path.join(record.directory, "manifest.json"), "utf8"))
+    fs.writeFileSync(path.join(record.directory, "manifest.json"), JSON.stringify({ ...manifest, projectId: "\ud800" }))
+    expect(reasons(record.directory)).toEqual([{ reason: "manifest-invalid", seq: undefined }])
+  })
+
+  test("a log line that is JSON but not a commit is reported and not thrown", () => {
+    const record = exported()
+    fs.appendFileSync(path.join(record.directory, "log.jsonl"), "null\n7\n")
+    expect(reasons(record.directory)).toEqual([
+      { reason: "malformed-commit", seq: undefined },
+      { reason: "malformed-commit", seq: undefined },
+    ])
   })
 
   test("a quote rewritten with a fresh id is reported at the fragment and breaks the chain", () => {

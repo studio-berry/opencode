@@ -30,18 +30,18 @@ export interface Prepared {
 }
 
 /** A skill's pin, its files as bytes and its file map as bytes. Paths are sorted, so one skill has one pin. */
-export function prepare(source: Source): Prepared {
+export function prepare(source: Source, algorithm: Canonical.Algorithm = Canonical.DEFAULT_ALGORITHM): Prepared {
   const files = Object.keys(source.files)
     .toSorted()
     .map((path) => {
       const bytes = new TextEncoder().encode(source.files[path])
-      return { path, bytes, digest: Canonical.blobDigest(bytes) }
+      return { path, bytes, digest: Canonical.blobDigest(bytes, algorithm) }
     })
   const map = Object.fromEntries(files.map((file) => [file.path, file.digest]))
   return {
     pin: {
       name: source.name,
-      digest: ResearchRecord.skillDigest(Object.fromEntries(files.map((file) => [file.path, file.bytes]))),
+      digest: ResearchRecord.skillDigest(Object.fromEntries(files.map((file) => [file.path, file.bytes])), algorithm),
     },
     files,
     map: new TextEncoder().encode(Canonical.json(map)),
@@ -66,8 +66,11 @@ export function stored(reader: Pick<Store.Reader, "graph">, digest: string) {
   const graph = reader.graph()
   const state = seen.get(reader) ?? { seq: 0, digests: new Set<string>() }
   if (graph.lastSeq > state.seq) {
-    for (const entry of graph.entries) {
-      if (entry.seq <= state.seq) continue
+    // Only the artifacts committed since the last look, read from the end of the list.
+    const artifacts = graph.ofKind("artifact")
+    let from = artifacts.length
+    while (from > 0 && artifacts[from - 1].seq > state.seq) from -= 1
+    for (const entry of artifacts.slice(from)) {
       const revision = entry.revision
       if (revision.kind === "artifact" && revision.body.transformation === SKILL)
         state.digests.add(revision.body.output.digest)

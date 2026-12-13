@@ -113,6 +113,20 @@ export function crossref(answer: string): CrossrefWork | undefined {
   }
 }
 
+/**
+ * The records of a Crossref works search (`message.items`), each as `crossref` maps one work. Records with no title
+ * are left out.
+ */
+export function crossrefItems(answer: string): CrossrefWork[] {
+  const parsed = safeParse(answer) as { message?: { items?: unknown } } | undefined
+  const items = parsed?.message?.items
+  if (!Array.isArray(items)) return []
+  return items.flatMap((item) => {
+    const work = crossref(JSON.stringify({ message: item }))
+    return work === undefined ? [] : [work]
+  })
+}
+
 /** Crossref's work types, as CSL types. */
 function cslType(type: string | undefined) {
   if (type === "journal-article") return "article-journal"
@@ -170,6 +184,8 @@ function siteOf(url: string | undefined): string | undefined {
 }
 
 function parseAuthor(value: string): Person[] {
+  // "Family, Given" as Highwire asks; many pages write "Given Family" instead.
+  if (!value.includes(",")) return splitName(value.trim())
   const [family, given] = value.split(",").map((part) => part.trim())
   if (!family) return []
   return [{ family, ...(given ? { given } : {}) }]
@@ -198,4 +214,52 @@ export function stripJats(abstract: string): string {
     .replace(/<[^>]+>/g, "")
     .replace(/\s+/g, " ")
     .trim()
+}
+
+/**
+ * A citation given as CSL-JSON, as DataCite answers for the DOIs it registers (arXiv's among them). Only the fields
+ * the library cites from are kept. Undefined when the answer is not a CSL item with a title.
+ */
+export function csl(json: string): { readonly type: string; readonly fields: Fields } | undefined {
+  const item = safeParse(json) as Record<string, unknown> | undefined
+  if (item === undefined || typeof item !== "object" || item === null) return undefined
+  const title = typeof item.title === "string" ? item.title.replace(/\s+/g, " ").trim() : undefined
+  if (!title) return undefined
+  const fields: Record<string, Fields[string]> = { title }
+  const people = Array.isArray(item.author) ? item.author : []
+  const authors = people.flatMap((person: { family?: unknown; given?: unknown; literal?: unknown }) => {
+    if (typeof person.family === "string" && person.family !== "")
+      return [
+        { family: person.family, ...(typeof person.given === "string" && person.given ? { given: person.given } : {}) },
+      ]
+    return typeof person.literal === "string" ? splitName(person.literal) : []
+  })
+  if (authors.length > 0) fields.author = authors
+  const parts = (item.issued as { "date-parts"?: unknown } | undefined)?.["date-parts"]
+  if (Array.isArray(parts) && Array.isArray(parts[0]) && parts[0].every((part) => typeof part === "number"))
+    fields.issued = { "date-parts": [parts[0] as number[]] }
+  for (const name of ["publisher", "container-title", "DOI", "number", "page", "volume", "issue"])
+    if (typeof item[name] === "string" && item[name] !== "") fields[name] = item[name] as string
+  const type = typeof item.type === "string" && item.type !== "" ? item.type : "document"
+  return { type, fields: fields as Fields }
+}
+
+function safeParse(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+/** A name written given-first: the last word is the family name, particles with it. */
+function splitName(name: string): Person[] {
+  const words = name.split(/\s+/).filter((word) => word !== "")
+  if (words.length === 0) return []
+  if (words.length === 1) return [{ family: words[0]! }]
+  // "van", "de", "von" and the like belong to the family name.
+  let start = words.length - 1
+  while (start > 1 && /^(van|von|de|der|den|del|della|di|da|du|la|le|dos|das|ter|ten|bin|al)$/i.test(words[start - 1]!))
+    start -= 1
+  return [{ family: words.slice(start).join(" "), given: words.slice(0, start).join(" ") }]
 }

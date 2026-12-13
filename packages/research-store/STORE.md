@@ -7,9 +7,13 @@ The research record on disk: content-addressed blobs and a hash-chained commit l
 ```text
 .research/
   record.db              SQLite (WAL, synchronous=FULL): meta, commits, revisions, blob_refs, blobs
-  blobs/sha256/ab/cd/<64 hex>    blobs over 100 KB
+  blobs/<algorithm>/ab/cd/<64 hex>    blobs over 100 KB: blobs/sha256/… or blobs/sha3-256/…
   staging/<pid>-<random>.tmp
 ```
+
+## Hash algorithm
+
+A record hashes with one algorithm, fixed when it is created and kept in `meta` as `hash_algorithm`: `sha256` unless `open` is given `algorithm: "sha3-256"` (the research plugin reads `OPENCODE_RESEARCH_HASH` for a new record). A record made before the choice existed names none and is SHA-256. A record that is not SHA-256 is marked schema 3, so a build from before the choice refuses it with `unsupported-schema` instead of reporting each of its ids as damaged; a SHA-256 record stays at schema 2. The two must agree: a schema 3 record that names SHA-256 or no algorithm, or a schema 1 or 2 record that names another, is refused with `store-corrupt`, so editing `meta` cannot change a record's algorithm, even while it is empty. Reopening a record names its algorithm on the handle (`store.algorithm`); asking for another with `algorithm` is refused with `algorithm-mismatch`, never converted. `preferAlgorithm` names the algorithm only for a record this open creates, inside the transaction that creates it, and opens an existing record as it is: the research plugin passes the variable this way. Revisions written to it are made with `ResearchRecord.create(preimage, store.algorithm)` and `admit` hashes blobs with it; a commit holding a revision of the other algorithm is refused with `algorithm-mismatch`. See the contract's Hash algorithm section for why and when.
 
 ## Blobs
 
@@ -44,7 +48,7 @@ A refusal writes nothing and takes no sequence number. Concurrent writers, in on
 Each commit's digest is chained:
 
 ```text
-genesis = digest({ chain: "research-commit@1", projectId })
+genesis = digest({ chain: "research-commit@1", projectId })     in the record's algorithm, which its prefix names
 request = digest([revisionId, ...])                       in commit order
 digest  = digest({ chain: "research-commit@1", seq, prev, key, request })   key is null when absent
 ```
@@ -66,6 +70,7 @@ Revision content is covered through the ids. `blob_refs` is an index derived fro
 | The blob index and every needed blob                             | `blob-refs-mismatch`, `blob-missing`, `blob-corrupt`, `size-mismatch`                 |
 | Every contract rule, located at the first commit that breaks one | `history-invalid`                                                                     |
 | Every fragment's quote against its stored text                   | `fragment-mismatch`                                                                   |
+| Every revision in the record's hash algorithm                    | `algorithm-mismatch`                                                                  |
 
 Each blob is read once, so one that changes or vanishes while verify runs is reported, not thrown. A row is hashed like a file: a missing or damaged row is `blob-missing` or `blob-corrupt`, exactly as a file would be. Quotes are checked even when a contract rule breaks elsewhere; only the check that a fragment's representation names its digest needs the whole history to hold.
 
@@ -76,7 +81,7 @@ Deleting the newest commits leaves a valid record; only `headDigest` shows it, s
 `exportTo(directory)` writes the record, in one read transaction, to a new or empty directory a reader can check with Node alone:
 
 ```text
-manifest.json   research-bundle@2: the project, and the head commit's seq and digest
+manifest.json   research-bundle@2 (research-bundle@3 when the algorithm is not SHA-256): the project, its hash algorithm (algorithm), the contract and its revision (contractRevision), and the head commit's seq and digest
 log.jsonl       one commit per line: seq, prev, digest, key, request, and its revisions in full, in commit order
 blobs/<64 hex>  every cited file over 100 KB
 packed.bin      every smaller cited file, end to end
@@ -87,15 +92,21 @@ README.txt
 
 Small files are packed for the reason the record keeps them as rows: a bundle is what gets copied, and a copy of thousands of files is slow to read once on Windows. Packing is by size, so an older record's small files are packed too. Damage is exported as it is so the reader's verifier reports it; a missing file is left out. The result also carries the store's own `verify` of what it exported.
 
-`verify.mjs` has no dependencies and shares no code with `research-record`; like the Python verifier, it is held to `research-record`'s frozen vectors. It reads `research-bundle@1` bundles too, whose files are all in `blobs/`. It checks the manifest, the chain from genesis (`seq-gap`, `prev-mismatch`, `request-mismatch`, `digest-mismatch`), each revision's id, kind, schema, voice and project (`revision-invalid`), every cited file, packed or loose (`blob-missing`, `blob-corrupt`; a packed entry whose span falls outside `packed.bin` is corrupt), each copy's size and each quote (`size-mismatch`, `fragment-mismatch`), and that the log ends at the manifest's head (`head-mismatch`). It does not check the cross-record contract rules; the store's `verify` does.
+`verify.mjs` has no dependencies and shares no code with `research-record`; like the Python verifier, it is held to `research-record`'s frozen vectors. It reads `research-bundle@1` bundles too, whose files are all in `blobs/`, and a manifest that names no `algorithm` is SHA-256. A bundle that is not SHA-256 is `research-bundle@3`, so a verifier from before the choice refuses its manifest instead of reporting every commit as damaged; a manifest whose format and algorithm disagree is `manifest-invalid`. Files are named by hex alone, since one bundle holds one algorithm. It checks the manifest, the chain from genesis (`seq-gap`, `prev-mismatch`, `request-mismatch`, `digest-mismatch`), each revision's id, kind, schema, voice and project (`revision-invalid`), every cited file, packed or loose (`blob-missing`, `blob-corrupt`, or `algorithm-mismatch` for a digest of the other algorithm; a packed entry whose span falls outside `packed.bin` is corrupt), each copy's size and each quote (`size-mismatch`, `fragment-mismatch`), and that the log ends at the manifest's head (`head-mismatch`). It does not check the cross-record contract rules; the store's `verify` does.
 
 ## Replay
 
-`Replay.run(reader, { run?, rerun? })` walks the receipts in commit order and rechecks each step:
+`Replay.run(reader, { run?, rerun?, script? })` walks the receipts in commit order and rechecks each step:
 
 - A tool recorded as `rerun` runs again through `rerun(tool, version, input)`, and its output must have the recorded digest.
 - A tool recorded as `stored`, a model call and a command are answered from their stored files, which must be intact.
-- A script cannot replay yet.
+- A script runs again through `script(step, bytes, read)` in its engine, and its result must have the recorded digest.
+  A script that called tools is answered from its call log: `read` gives each call's stored input and output, and an
+  unreadable one is a mismatch. Every artifact of the result's schema that the receipt wrote must hold the result. An
+  engine may answer `{ unverifiable }` with its reason.
+
+`Replay.runAsync` does the same with engines that may be asynchronous, such as Code Mode's (`research-library`
+`Script.replay`), and `Replay.engines(...)` tries several in turn.
 
 A step that cannot be rechecked is `unverifiable`, never a pass: `ok` needs at least one receipt, no mismatch and nothing unverifiable.
 

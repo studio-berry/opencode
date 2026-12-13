@@ -241,7 +241,7 @@ export function PreviewFindBar(props: { find: ReturnType<typeof createPreviewFin
 export function findableHtml(content: FileContent): FileContent {
   if (content.type !== "text" || content.url || content.bytes) return content
   const script = `<script>(${frameFind.toString()})(${JSON.stringify(CHANNEL)})</script>`
-  const doctype = /^(?:\s|<!--[\s\S]*?-->)*<!doctype[^>]*>/i.exec(content.content)?.[0] ?? ""
+  const doctype = /^(?:\s|<!--(?:[^-]|-(?!->))*-->)*<!doctype[^>]*>/i.exec(content.content)?.[0] ?? ""
 
   return { ...content, content: doctype + script + content.content.slice(doctype.length) }
 }

@@ -1,0 +1,2808 @@
+{
+  "description": "Frozen research-record@1 identities. Each revision's id must equal the canonical digest of its other eight fields, in TypeScript (test/vectors.test.ts) and Python (python/tests). Built once by test/vectors/build.ts; never regenerate to make a test pass.",
+  "projectId": "project-1",
+  "revisions": [
+    {
+      "name": "protocol",
+      "seq": 1,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "protocol",
+        "schema": "protocol@1",
+        "objectId": "protocol-1",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "research"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-research",
+          "message": "message-1",
+          "call": "call-protocol",
+          "initiator": {
+            "voice": "agent",
+            "id": "research"
+          }
+        },
+        "body": {
+          "question": "How much of the rise in US wage inequality since 1979 does union decline explain?",
+          "scope": {
+            "in": [
+              "United States",
+              "1979-2019"
+            ],
+            "out": [
+              "public sector"
+            ]
+          },
+          "subquestions": [
+            {
+              "id": "sq-1",
+              "text": "How far did union density fall?"
+            },
+            {
+              "id": "sq-2",
+              "text": "What share of the rise in inequality is attributed to it?"
+            }
+          ],
+          "criteria": [
+            "peer-reviewed or official statistics"
+          ],
+          "plan": "Search OpenAlex, read full text where open, quote counter-evidence.",
+          "effort": "standard",
+          "budgets": {
+            "subquestions": 2,
+            "sourcesPerSubquestion": 5,
+            "fullText": true
+          }
+        },
+        "revisionId": "sha3-256:a868f405015ded320fa1c7b028e1e013f6e8c757598bfde9845df62ca61a623f"
+      }
+    },
+    {
+      "name": "receipt search",
+      "seq": 2,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "receipt",
+        "schema": "receipt@1",
+        "objectId": "receipt-search",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-find",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "at": {
+            "started": "2026-11-15T10:01:00Z",
+            "ended": "2026-11-15T10:01:30Z"
+          },
+          "step": {
+            "kind": "tool",
+            "tool": "library.find",
+            "version": "1",
+            "replay": "stored",
+            "input": {
+              "digest": "sha3-256:2dd4a3232876e8d2469c0303a726e50a011ff0641eaf4d8cefd3bb4633713274",
+              "schema": "search-query@1"
+            },
+            "output": {
+              "digest": "sha3-256:d9d02da519cf7e4d990bb792a166f000cf2c27e5cc774bd8bd0b6d63bc063aea",
+              "schema": "search-results@1"
+            }
+          },
+          "written": [],
+          "skills": [
+            {
+              "name": "search-strategy",
+              "digest": "sha3-256:c64b9a5c009f653b818f74ed86f80c1bd873aee2f91af77835e7dba91f19404c"
+            }
+          ],
+          "lenses": [],
+          "outcome": {
+            "status": "ok"
+          }
+        },
+        "revisionId": "sha3-256:1a54cbf52ac2cc07b6f77de0834f95af9fe87348fb538f6826919a0a42f56274"
+      }
+    },
+    {
+      "name": "source",
+      "seq": 2,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "source",
+        "schema": "source@1",
+        "objectId": "source-1",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-add",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "type": "article-journal",
+          "identifiers": [
+            {
+              "scheme": "doi",
+              "value": "10.1177/0003122411414817"
+            },
+            {
+              "scheme": "openalex",
+              "value": "W1"
+            }
+          ],
+          "fields": {
+            "title": {
+              "value": "Unions, Norms, and the Rise in U.S. Wage Inequality",
+              "origin": {
+                "by": "service",
+                "service": "crossref",
+                "response": "sha3-256:0ac8f1736c3f829f81a7910d78abce94ce267b322dd0e3c7710a00f9e5023640"
+              }
+            },
+            "issued": {
+              "value": {
+                "date-parts": [
+                  [
+                    2011
+                  ]
+                ]
+              },
+              "origin": {
+                "by": "service",
+                "service": "crossref",
+                "response": "sha3-256:0ac8f1736c3f829f81a7910d78abce94ce267b322dd0e3c7710a00f9e5023640"
+              }
+            }
+          }
+        },
+        "revisionId": "sha3-256:752965809cb6efa96e19168c5363fa8c97d3077b7ead733826fe20fb60e12d83"
+      }
+    },
+    {
+      "name": "copy",
+      "seq": 2,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "copy",
+        "schema": "copy@1",
+        "objectId": "copy-1",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-add",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "source": {
+            "projectId": "project-1",
+            "objectId": "source-1",
+            "revisionId": "sha3-256:752965809cb6efa96e19168c5363fa8c97d3077b7ead733826fe20fb60e12d83"
+          },
+          "blob": "sha3-256:dff081442218eac7e29d97508f962c8c5176cb8472e972f54fbe245bbadfd930",
+          "mediaType": "application/pdf",
+          "size": 14,
+          "content": "full-text",
+          "retrieved": {
+            "from": "https://example.org/paper.pdf",
+            "at": "2026-11-15T10:02:00Z"
+          },
+          "licence": "CC-BY-4.0"
+        },
+        "revisionId": "sha3-256:ee8ff8a83d5e6131faa52a31330842ee993f5d78a89c11274262901ee5dd9678"
+      }
+    },
+    {
+      "name": "representation",
+      "seq": 2,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "representation",
+        "schema": "representation@1",
+        "objectId": "representation-1",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-add",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "copy": {
+            "projectId": "project-1",
+            "objectId": "copy-1",
+            "revisionId": "sha3-256:ee8ff8a83d5e6131faa52a31330842ee993f5d78a89c11274262901ee5dd9678"
+          },
+          "blob": "sha3-256:1b6cd51dd1edd03240f019046fb059ec98bf8c4ab922ece2ef57a1b1e18f9689",
+          "extractor": {
+            "id": "pdf-text",
+            "version": "0.4.1"
+          },
+          "tree": {
+            "digest": "sha3-256:08328a494b2f609a57574b1d9f8b9c5a3c46cfe44387c1a2131dd62ac1fba56b",
+            "schema": "structure-tree@1"
+          },
+          "ocr": false
+        },
+        "revisionId": "sha3-256:87b7d067083f32addffad3481acbea28e53694137fab81c446d9b03a64014641"
+      }
+    },
+    {
+      "name": "receipt add",
+      "seq": 2,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "receipt",
+        "schema": "receipt@1",
+        "objectId": "receipt-add",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-add",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "at": {
+            "started": "2026-11-15T10:02:00Z",
+            "ended": "2026-11-15T10:02:30Z"
+          },
+          "step": {
+            "kind": "tool",
+            "tool": "library.add",
+            "version": "1",
+            "replay": "stored",
+            "input": {
+              "digest": "sha3-256:c7216cedda7033865d4188a5b391c5e458f24c6312a05c85b49f2df4ca3fd905",
+              "schema": "none"
+            },
+            "output": {
+              "digest": "sha3-256:12e5169bc8276042ea143390d95bc06cb847f742ba390a506b66422f7e370571",
+              "schema": "none"
+            }
+          },
+          "written": [
+            {
+              "projectId": "project-1",
+              "objectId": "copy-1",
+              "revisionId": "sha3-256:ee8ff8a83d5e6131faa52a31330842ee993f5d78a89c11274262901ee5dd9678"
+            },
+            {
+              "projectId": "project-1",
+              "objectId": "representation-1",
+              "revisionId": "sha3-256:87b7d067083f32addffad3481acbea28e53694137fab81c446d9b03a64014641"
+            },
+            {
+              "projectId": "project-1",
+              "objectId": "source-1",
+              "revisionId": "sha3-256:752965809cb6efa96e19168c5363fa8c97d3077b7ead733826fe20fb60e12d83"
+            }
+          ],
+          "skills": [],
+          "lenses": [],
+          "outcome": {
+            "status": "ok"
+          }
+        },
+        "revisionId": "sha3-256:ebdde35083318df1c6880a49a6adea2691336efad9dd8e2facb81f0fa89d3c28"
+      }
+    },
+    {
+      "name": "fragment",
+      "seq": 3,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "fragment",
+        "schema": "fragment@1",
+        "objectId": "fragment-1",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-quote",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "representation": {
+            "projectId": "project-1",
+            "objectId": "representation-1",
+            "revisionId": "sha3-256:87b7d067083f32addffad3481acbea28e53694137fab81c446d9b03a64014641"
+          },
+          "representationDigest": "sha3-256:1b6cd51dd1edd03240f019046fb059ec98bf8c4ab922ece2ef57a1b1e18f9689",
+          "selector": {
+            "profile": "utf8-bytes@1",
+            "start": 0,
+            "end": 34,
+            "quote": "Union density fell from 35% to 11%"
+          },
+          "before": "",
+          "after": " between 1979 and 2019.",
+          "page": {
+            "number": 4,
+            "boxes": [
+              [
+                72,
+                540.5,
+                523,
+                552
+              ]
+            ]
+          }
+        },
+        "revisionId": "sha3-256:433102e63cfadb6f07e74380d6c16bb11a4cd5c73c3ad9e620f799dc61faec09"
+      }
+    },
+    {
+      "name": "claim",
+      "seq": 4,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "claim",
+        "schema": "claim@1",
+        "objectId": "claim-1",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reader"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-claim",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "text": "US union density fell from 35% to 11% between 1979 and 2019.",
+          "scope": "Private and public sectors combined",
+          "addresses": {
+            "protocol": {
+              "projectId": "project-1",
+              "objectId": "protocol-1",
+              "revisionId": "sha3-256:a868f405015ded320fa1c7b028e1e013f6e8c757598bfde9845df62ca61a623f"
+            },
+            "subquestion": "sq-1"
+          }
+        },
+        "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+      }
+    },
+    {
+      "name": "evidence",
+      "seq": 4,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "evidence",
+        "schema": "evidence@1",
+        "objectId": "evidence-1",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reader"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-claim",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "claim": {
+            "projectId": "project-1",
+            "objectId": "claim-1",
+            "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+          },
+          "role": "supports",
+          "basis": {
+            "kind": "quote",
+            "cited": [
+              {
+                "fragment": {
+                  "projectId": "project-1",
+                  "objectId": "fragment-1",
+                  "revisionId": "sha3-256:433102e63cfadb6f07e74380d6c16bb11a4cd5c73c3ad9e620f799dc61faec09"
+                },
+                "read": [
+                  {
+                    "start": 0,
+                    "end": 13
+                  },
+                  {
+                    "start": 19,
+                    "end": 34
+                  }
+                ],
+                "insertions": [
+                  {
+                    "at": 0,
+                    "text": "US"
+                  }
+                ],
+                "secondary": "no"
+              }
+            ]
+          },
+          "note": "The headline numbers, read from the abstract's first sentence."
+        },
+        "revisionId": "sha3-256:caee30f6ec88527168a7b76d49362523931721e506b278f29d846fa7d32065c0"
+      }
+    },
+    {
+      "name": "receipt claim",
+      "seq": 4,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "receipt",
+        "schema": "receipt@1",
+        "objectId": "receipt-claim",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-claim",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "at": {
+            "started": "2026-11-15T10:04:00Z",
+            "ended": "2026-11-15T10:04:30Z"
+          },
+          "step": {
+            "kind": "tool",
+            "tool": "evidence.claim",
+            "version": "1",
+            "replay": "rerun",
+            "input": {
+              "digest": "sha3-256:7a023ac4e15f8476df0fd52624fba15070b42e64316bae17142f5333e47a2c19",
+              "schema": "none"
+            },
+            "output": {
+              "digest": "sha3-256:679094c8084db5689ae4795513311fab1e8ab404290df62aed646345e15f35a7",
+              "schema": "none"
+            }
+          },
+          "written": [
+            {
+              "projectId": "project-1",
+              "objectId": "claim-1",
+              "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+            },
+            {
+              "projectId": "project-1",
+              "objectId": "evidence-1",
+              "revisionId": "sha3-256:caee30f6ec88527168a7b76d49362523931721e506b278f29d846fa7d32065c0"
+            }
+          ],
+          "skills": [],
+          "lenses": [],
+          "outcome": {
+            "status": "ok"
+          }
+        },
+        "revisionId": "sha3-256:91b29821450edbffdec2a3876ce44186185a4bb9e2987dae0c7cd4b5f0496372"
+      }
+    },
+    {
+      "name": "claim computed",
+      "seq": 5,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "claim",
+        "schema": "claim@1",
+        "objectId": "claim-2",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reader"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-script",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "text": "Two of the five sources report a decline of more than 20 points.",
+          "scope": "This library",
+          "addresses": "none"
+        },
+        "revisionId": "sha3-256:27c83ac5e32df0e5130c065af1abe85d896237ee8e01d992e750b0b09bdeb440"
+      }
+    },
+    {
+      "name": "artifact table",
+      "seq": 5,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "artifact",
+        "schema": "artifact@1",
+        "objectId": "artifact-table",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-script",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "inputs": [
+            {
+              "projectId": "project-1",
+              "objectId": "fragment-1",
+              "revisionId": "sha3-256:433102e63cfadb6f07e74380d6c16bb11a4cd5c73c3ad9e620f799dc61faec09"
+            },
+            {
+              "projectId": "project-1",
+              "objectId": "source-1",
+              "revisionId": "sha3-256:752965809cb6efa96e19168c5363fa8c97d3077b7ead733826fe20fb60e12d83"
+            }
+          ],
+          "output": {
+            "digest": "sha3-256:33ba10e06608ce728340cf88f354064f2568b141639e1cf992b224999a8ba66e",
+            "schema": "none",
+            "mediaType": "text/csv"
+          },
+          "transformation": "codemode.script"
+        },
+        "revisionId": "sha3-256:205c35214ee8df4027180df2bda3c271c11af163e2a400e075f4bcec3047e2b8"
+      }
+    },
+    {
+      "name": "receipt script",
+      "seq": 5,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "receipt",
+        "schema": "receipt@1",
+        "objectId": "receipt-script",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-script",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "at": {
+            "started": "2026-11-15T10:05:00Z",
+            "ended": "2026-11-15T10:05:30Z"
+          },
+          "step": {
+            "kind": "script",
+            "script": {
+              "digest": "sha3-256:b6dc1c2550dc359f2e1262794d643a749c3fcf111ff1345f514386ace243f265",
+              "schema": "codemode-script@1"
+            },
+            "engine": {
+              "id": "opencode-codemode",
+              "version": "2.3.0"
+            },
+            "clock": "2026-11-15T10:05:00Z",
+            "seed": "seed-1",
+            "calls": [
+              {
+                "tool": "library.grep",
+                "version": "1",
+                "input": {
+                  "digest": "sha3-256:f6eddb12607b4bb0e0c9533196e9a2a4c7a2ab378b691ebae7e0f6574133b4f5",
+                  "schema": "none"
+                },
+                "output": {
+                  "digest": "sha3-256:dfb5449deff1120ed458050384c6bfd21374f53d409b377c2f914f1569e321f4",
+                  "schema": "none"
+                }
+              },
+              {
+                "tool": "library.read",
+                "version": "1",
+                "input": {
+                  "digest": "sha3-256:90aa1c7afa7f7b5df38391db5e2989b43af785fba61fa4aabf34c0619e42ab1c",
+                  "schema": "none"
+                },
+                "output": {
+                  "error": "no such address"
+                }
+              }
+            ],
+            "result": {
+              "digest": "sha3-256:b1b1bd1ed240b1496c81ccf19ceccf2af6fd24fac10ae42023628abbe2687310",
+              "schema": "none"
+            }
+          },
+          "written": [
+            {
+              "projectId": "project-1",
+              "objectId": "artifact-table",
+              "revisionId": "sha3-256:205c35214ee8df4027180df2bda3c271c11af163e2a400e075f4bcec3047e2b8"
+            },
+            {
+              "projectId": "project-1",
+              "objectId": "claim-2",
+              "revisionId": "sha3-256:27c83ac5e32df0e5130c065af1abe85d896237ee8e01d992e750b0b09bdeb440"
+            }
+          ],
+          "skills": [],
+          "lenses": [],
+          "outcome": {
+            "status": "ok"
+          }
+        },
+        "revisionId": "sha3-256:ec7f01917816acbe2832e7a4aa960b80738430c2f7651fbef964f1463c3b1d30"
+      }
+    },
+    {
+      "name": "receipt model",
+      "seq": 5,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "receipt",
+        "schema": "receipt@1",
+        "objectId": "receipt-model",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "none",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "at": {
+            "started": "2026-11-15T10:06:00Z",
+            "ended": "2026-11-15T10:06:30Z"
+          },
+          "step": {
+            "kind": "model",
+            "provider": "opencode-go",
+            "model": "deepseek-v4.1-flash",
+            "request": {
+              "digest": "sha3-256:84aa43bfb30f3e7ac66c4868bd12e3c0882c502e3616bc6864ee6f27beeaca25",
+              "schema": "context-manifest@1"
+            },
+            "response": {
+              "digest": "sha3-256:a846d508b5ffcd5629242516d799ccf3b34ee30e49fd2b4f260975e11d367217",
+              "schema": "model-response@1"
+            }
+          },
+          "written": [],
+          "skills": [
+            {
+              "name": "read-and-quote",
+              "digest": "sha3-256:e64fc860f53aab20ca48163aa49dd238fb8519ac2af6fc4598b3cf9518d58802"
+            }
+          ],
+          "lenses": [],
+          "outcome": {
+            "status": "ok"
+          }
+        },
+        "revisionId": "sha3-256:1b471c25743b943721ddef1a0ba939b4d7a497c5bf1ca1b1915e5faf8117cd77"
+      }
+    },
+    {
+      "name": "evidence computed",
+      "seq": 6,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "evidence",
+        "schema": "evidence@1",
+        "objectId": "evidence-2",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reader"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-claim-2",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "claim": {
+            "projectId": "project-1",
+            "objectId": "claim-2",
+            "revisionId": "sha3-256:27c83ac5e32df0e5130c065af1abe85d896237ee8e01d992e750b0b09bdeb440"
+          },
+          "role": "supports",
+          "basis": {
+            "kind": "computation",
+            "run": {
+              "projectId": "project-1",
+              "objectId": "receipt-script",
+              "revisionId": "sha3-256:ec7f01917816acbe2832e7a4aa960b80738430c2f7651fbef964f1463c3b1d30"
+            },
+            "output": {
+              "projectId": "project-1",
+              "objectId": "artifact-table",
+              "revisionId": "sha3-256:205c35214ee8df4027180df2bda3c271c11af163e2a400e075f4bcec3047e2b8"
+            }
+          },
+          "note": ""
+        },
+        "revisionId": "sha3-256:95c0dfdcc81572ba4264cf63f324ff7153ca98ed876e403e1a7e25b82a9a298d"
+      }
+    },
+    {
+      "name": "artifact lens manifest",
+      "seq": 6,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "artifact",
+        "schema": "artifact@1",
+        "objectId": "artifact-lens",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-research",
+          "message": "message-1",
+          "call": "call-draft-lens",
+          "initiator": {
+            "voice": "agent",
+            "id": "research"
+          }
+        },
+        "body": {
+          "inputs": [
+            {
+              "projectId": "project-1",
+              "objectId": "source-1",
+              "revisionId": "sha3-256:752965809cb6efa96e19168c5363fa8c97d3077b7ead733826fe20fb60e12d83"
+            }
+          ],
+          "output": {
+            "digest": "sha3-256:8ed9f7e476693e91cafa137b2caeda07ec25d779dd7447697c10ba5e032b2496",
+            "schema": "lens-manifest@1",
+            "mediaType": "application/json"
+          },
+          "transformation": "lens.draft"
+        },
+        "revisionId": "sha3-256:d0307222089a04a046f77f64ee62ba04eda48258766caf033281c5be40446a92"
+      }
+    },
+    {
+      "name": "artifact answer",
+      "seq": 6,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "artifact",
+        "schema": "artifact@1",
+        "objectId": "artifact-answer",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-research",
+          "message": "message-1",
+          "call": "call-render",
+          "initiator": {
+            "voice": "agent",
+            "id": "research"
+          }
+        },
+        "body": {
+          "inputs": [
+            {
+              "projectId": "project-1",
+              "objectId": "claim-1",
+              "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+            }
+          ],
+          "output": {
+            "digest": "sha3-256:926c4ab1ed6483de896ddd44862764d031ed6533669042480c5f8c93ac2a62f9",
+            "schema": "answer@1",
+            "mediaType": "text/markdown"
+          },
+          "transformation": "render.answer"
+        },
+        "revisionId": "sha3-256:e38a805621f2306eebb1363b552c9d8f08833c49e22874c4104bf6a5004bec66"
+      }
+    },
+    {
+      "name": "judgment support",
+      "seq": 7,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "judgment",
+        "schema": "judgment@1",
+        "objectId": "judgment-support",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "checker"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-check",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "type": "support",
+          "reason": "The quote states the figures.",
+          "evidence": {
+            "projectId": "project-1",
+            "objectId": "evidence-1",
+            "revisionId": "sha3-256:caee30f6ec88527168a7b76d49362523931721e506b278f29d846fa7d32065c0"
+          },
+          "opinion": "supports"
+        },
+        "revisionId": "sha3-256:89b5a2d0515c180bfd06a920488a8bdeb2ec71fd2ca1ff9b74ab12918224e8e9"
+      }
+    },
+    {
+      "name": "judgment challenge",
+      "seq": 7,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "judgment",
+        "schema": "judgment@1",
+        "objectId": "judgment-challenge",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "checker"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-check",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "type": "challenge",
+          "reason": "The read spans skip 'fell'.",
+          "evidence": {
+            "projectId": "project-1",
+            "objectId": "evidence-1",
+            "revisionId": "sha3-256:caee30f6ec88527168a7b76d49362523931721e506b278f29d846fa7d32065c0"
+          },
+          "grounds": "clipped"
+        },
+        "revisionId": "sha3-256:aca9736084b9616d45ce4882c156eab799d89e469258254ebe15f18a076fc7a8"
+      }
+    },
+    {
+      "name": "judgment screening",
+      "seq": 7,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "judgment",
+        "schema": "judgment@1",
+        "objectId": "judgment-screening",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reader"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-screen",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "type": "screening",
+          "reason": "On topic and in period.",
+          "source": {
+            "projectId": "project-1",
+            "objectId": "source-1",
+            "revisionId": "sha3-256:752965809cb6efa96e19168c5363fa8c97d3077b7ead733826fe20fb60e12d83"
+          },
+          "protocol": {
+            "projectId": "project-1",
+            "objectId": "protocol-1",
+            "revisionId": "sha3-256:a868f405015ded320fa1c7b028e1e013f6e8c757598bfde9845df62ca61a623f"
+          },
+          "call": "include"
+        },
+        "revisionId": "sha3-256:68ab8d0eebc7f148b97e39221d972b8e26a07368d9ba6d005a85d6e67880d51f"
+      }
+    },
+    {
+      "name": "judgment gap",
+      "seq": 7,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "judgment",
+        "schema": "judgment@1",
+        "objectId": "judgment-gap",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reader"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-gap",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "type": "gap",
+          "reason": "No source attributes a share.",
+          "protocol": {
+            "projectId": "project-1",
+            "objectId": "protocol-1",
+            "revisionId": "sha3-256:a868f405015ded320fa1c7b028e1e013f6e8c757598bfde9845df62ca61a623f"
+          },
+          "subquestion": "sq-2",
+          "missing": "A decomposition of the inequality rise",
+          "searched": [
+            {
+              "projectId": "project-1",
+              "objectId": "receipt-search",
+              "revisionId": "sha3-256:1a54cbf52ac2cc07b6f77de0834f95af9fe87348fb538f6826919a0a42f56274"
+            }
+          ],
+          "close": "Add Western and Rosenfeld (2011) in full text."
+        },
+        "revisionId": "sha3-256:dbf2c32e20240f1d2ae28165883fb05215ff0a61ea2b8d5527ff06ecd2c6922c"
+      }
+    },
+    {
+      "name": "judgment metadata",
+      "seq": 7,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "judgment",
+        "schema": "judgment@1",
+        "objectId": "judgment-metadata",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reader"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-meta",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "type": "metadata",
+          "reason": "Printed on the first page.",
+          "source": {
+            "projectId": "project-1",
+            "objectId": "source-1",
+            "revisionId": "sha3-256:752965809cb6efa96e19168c5363fa8c97d3077b7ead733826fe20fb60e12d83"
+          },
+          "field": "publisher",
+          "value": "SAGE"
+        },
+        "revisionId": "sha3-256:ad7278c0417480c39a92f31431a268e700f1d6a46fabf592d3448d2aecf56b67"
+      }
+    },
+    {
+      "name": "judgment lens choice",
+      "seq": 7,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "judgment",
+        "schema": "judgment@1",
+        "objectId": "judgment-lens",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "research"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-research",
+          "message": "message-1",
+          "call": "call-lens",
+          "initiator": {
+            "voice": "agent",
+            "id": "research"
+          }
+        },
+        "body": {
+          "type": "lens-choice",
+          "reason": "The question is about bargaining power.",
+          "subject": [
+            {
+              "projectId": "project-1",
+              "objectId": "protocol-1",
+              "revisionId": "sha3-256:a868f405015ded320fa1c7b028e1e013f6e8c757598bfde9845df62ca61a623f"
+            }
+          ],
+          "chosen": {
+            "id": "power-resources",
+            "version": "0.1.0",
+            "digest": "sha3-256:8ed9f7e476693e91cafa137b2caeda07ec25d779dd7447697c10ba5e032b2496"
+          }
+        },
+        "revisionId": "sha3-256:1a0e43b729c8d4175f5685917d516e0c587759c13b00e0097f18ff2a981ea443"
+      }
+    },
+    {
+      "name": "judgment integrity",
+      "seq": 7,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "judgment",
+        "schema": "judgment@1",
+        "objectId": "judgment-integrity",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "checker"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-integrity",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "type": "integrity",
+          "reason": "The detractor disputes the claim as made, hedge included.",
+          "mode": "strawman",
+          "verdict": "pass",
+          "rests": [
+            {
+              "projectId": "project-1",
+              "objectId": "claim-1",
+              "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+            },
+            {
+              "projectId": "project-1",
+              "objectId": "evidence-1",
+              "revisionId": "sha3-256:caee30f6ec88527168a7b76d49362523931721e506b278f29d846fa7d32065c0"
+            }
+          ]
+        },
+        "revisionId": "sha3-256:25d54b545f8abffa64479ae904305361e9c4caac62efd06e751b99469354c6a5"
+      }
+    },
+    {
+      "name": "evidence detractor",
+      "seq": 7,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "evidence",
+        "schema": "evidence@1",
+        "objectId": "evidence-detractor",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "checker"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-dispute",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "claim": {
+            "projectId": "project-1",
+            "objectId": "claim-2",
+            "revisionId": "sha3-256:27c83ac5e32df0e5130c065af1abe85d896237ee8e01d992e750b0b09bdeb440"
+          },
+          "role": "qualifies",
+          "basis": {
+            "kind": "quote",
+            "cited": [
+              {
+                "fragment": {
+                  "projectId": "project-1",
+                  "objectId": "fragment-1",
+                  "revisionId": "sha3-256:433102e63cfadb6f07e74380d6c16bb11a4cd5c73c3ad9e620f799dc61faec09"
+                },
+                "read": [
+                  {
+                    "start": 0,
+                    "end": 34
+                  }
+                ],
+                "insertions": [],
+                "secondary": "no"
+              }
+            ]
+          },
+          "note": "The decline is in density, not in the number of sources."
+        },
+        "revisionId": "sha3-256:3c5af95331cafe2ed70bea62d79a64f9a4dff8201481584ff6f9308df0f5026c"
+      }
+    },
+    {
+      "name": "judgment disputed part",
+      "seq": 7,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "judgment",
+        "schema": "judgment@1",
+        "objectId": "judgment-disputed-part",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "checker"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-dispute",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "type": "disputed-part",
+          "reason": "The quote bears on the size of the decline.",
+          "evidence": {
+            "projectId": "project-1",
+            "objectId": "evidence-detractor",
+            "revisionId": "sha3-256:3c5af95331cafe2ed70bea62d79a64f9a4dff8201481584ff6f9308df0f5026c"
+          },
+          "part": "a decline of more than 20 points"
+        },
+        "revisionId": "sha3-256:d60e1635d328a0e82ee376f983c9826895f2d86dee5f61fe4f09299cece21db8"
+      }
+    },
+    {
+      "name": "artifact integrity verdict",
+      "seq": 7,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "artifact",
+        "schema": "artifact@1",
+        "objectId": "artifact-integrity",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-research",
+          "message": "message-1",
+          "call": "call-answer",
+          "initiator": {
+            "voice": "agent",
+            "id": "research"
+          }
+        },
+        "body": {
+          "inputs": [
+            {
+              "projectId": "project-1",
+              "objectId": "claim-1",
+              "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+            },
+            {
+              "projectId": "project-1",
+              "objectId": "evidence-1",
+              "revisionId": "sha3-256:caee30f6ec88527168a7b76d49362523931721e506b278f29d846fa7d32065c0"
+            },
+            {
+              "projectId": "project-1",
+              "objectId": "protocol-1",
+              "revisionId": "sha3-256:a868f405015ded320fa1c7b028e1e013f6e8c757598bfde9845df62ca61a623f"
+            }
+          ],
+          "output": {
+            "digest": "sha3-256:381182b54ec401d802e3196efd318955e934fdae738b1ff02c689f88f04c8bfc",
+            "schema": "research-integrity@1",
+            "mediaType": "application/json"
+          },
+          "transformation": "research.integrity@1"
+        },
+        "revisionId": "sha3-256:e017515f951c097c206066f13d8bd9679414137b4bf0149dd0804d6b0aebb9fe"
+      }
+    },
+    {
+      "name": "decision challenge ruling",
+      "seq": 8,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "decision",
+        "schema": "decision@1",
+        "objectId": "sha3-256:dcac6199a0e9632ac275de08db792f6aeeb1f3e9b199bcd00582a0f70d174e10",
+        "parent": "none",
+        "author": {
+          "voice": "researcher",
+          "id": "owner"
+        },
+        "context": "none",
+        "body": {
+          "type": "challenge-ruling",
+          "reason": "The gap is marked; nothing is clipped.",
+          "attestation": {
+            "level": "tty",
+            "surface": "cli"
+          },
+          "challenge": {
+            "projectId": "project-1",
+            "objectId": "judgment-challenge",
+            "revisionId": "sha3-256:aca9736084b9616d45ce4882c156eab799d89e469258254ebe15f18a076fc7a8"
+          },
+          "ruling": "dismissed"
+        },
+        "revisionId": "sha3-256:3f4e863ef8994b65754bfceea8f032b73dad95acd8aad499bcf6429b9fec98ce"
+      }
+    },
+    {
+      "name": "decision adoption",
+      "seq": 8,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "decision",
+        "schema": "decision@1",
+        "objectId": "sha3-256:b66b70faedb40109b87bbe072e8c9a94ed19abfcb2c01bbe03b4ba125e316670",
+        "parent": "none",
+        "author": {
+          "voice": "researcher",
+          "id": "owner"
+        },
+        "context": "none",
+        "body": {
+          "type": "adoption",
+          "reason": "",
+          "attestation": {
+            "level": "tty",
+            "surface": "cli"
+          },
+          "claim": {
+            "projectId": "project-1",
+            "objectId": "claim-1",
+            "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+          },
+          "evidence": [
+            {
+              "projectId": "project-1",
+              "objectId": "evidence-1",
+              "revisionId": "sha3-256:caee30f6ec88527168a7b76d49362523931721e506b278f29d846fa7d32065c0"
+            }
+          ],
+          "ruling": "adopt"
+        },
+        "revisionId": "sha3-256:6c6325d07c9e67771ed30e752d7bf4a437ba719dbd55c63cab857e2b13ae50da"
+      }
+    },
+    {
+      "name": "decision metadata",
+      "seq": 8,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "decision",
+        "schema": "decision@1",
+        "objectId": "sha3-256:9a2bae2e333afeb8e3ec2426bf26b8e8d27d5d11c897cfff7db8820b0574696b",
+        "parent": "none",
+        "author": {
+          "voice": "researcher",
+          "id": "owner"
+        },
+        "context": "none",
+        "body": {
+          "type": "metadata",
+          "reason": "Shorter title.",
+          "attestation": {
+            "level": "tty",
+            "surface": "cli"
+          },
+          "source": {
+            "projectId": "project-1",
+            "objectId": "source-1",
+            "revisionId": "sha3-256:752965809cb6efa96e19168c5363fa8c97d3077b7ead733826fe20fb60e12d83"
+          },
+          "field": "title",
+          "value": "Unions, Norms, and Wage Inequality"
+        },
+        "revisionId": "sha3-256:76efa9d6721d4cc89ff7423704fd18c1da98fc889c73d9ba157ca474b5d844fd"
+      }
+    },
+    {
+      "name": "decision challenge",
+      "seq": 8,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "decision",
+        "schema": "decision@1",
+        "objectId": "sha3-256:a1fbb5a4f12ef8697fb742dc1d1e84349c9f5ec1ad19b5c28fed86e550336468",
+        "parent": "none",
+        "author": {
+          "voice": "researcher",
+          "id": "owner"
+        },
+        "context": "none",
+        "body": {
+          "type": "challenge",
+          "reason": "The count includes a duplicate.",
+          "attestation": {
+            "level": "tui-gesture",
+            "surface": "tui"
+          },
+          "evidence": {
+            "projectId": "project-1",
+            "objectId": "evidence-2",
+            "revisionId": "sha3-256:95c0dfdcc81572ba4264cf63f324ff7153ca98ed876e403e1a7e25b82a9a298d"
+          },
+          "grounds": "other"
+        },
+        "revisionId": "sha3-256:3d9661c23bbd5c85089c08855fc8e22d5b21180f0ac69d0a57507c715be9d241"
+      }
+    },
+    {
+      "name": "decision lens setting",
+      "seq": 8,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "decision",
+        "schema": "decision@1",
+        "objectId": "sha3-256:c2e2082a2ac16314b9a6458cc00263b6c2724687cc843d687b2b026d9f4557b0",
+        "parent": "none",
+        "author": {
+          "voice": "researcher",
+          "id": "owner"
+        },
+        "context": "none",
+        "body": {
+          "type": "lens-setting",
+          "reason": "Keep the default reading too.",
+          "attestation": {
+            "level": "tty",
+            "surface": "cli"
+          },
+          "subject": [
+            {
+              "projectId": "project-1",
+              "objectId": "protocol-1",
+              "revisionId": "sha3-256:a868f405015ded320fa1c7b028e1e013f6e8c757598bfde9845df62ca61a623f"
+            }
+          ],
+          "lens": {
+            "id": "power-resources",
+            "version": "0.1.0",
+            "digest": "sha3-256:8ed9f7e476693e91cafa137b2caeda07ec25d779dd7447697c10ba5e032b2496"
+          },
+          "overrides": {
+            "projectId": "project-1",
+            "objectId": "judgment-lens",
+            "revisionId": "sha3-256:1a0e43b729c8d4175f5685917d516e0c587759c13b00e0097f18ff2a981ea443"
+          }
+        },
+        "revisionId": "sha3-256:f537139b9f3d86baa91cb0d74110aacb9ffff8a3c44fdaf9146434fb73eec0cb"
+      }
+    },
+    {
+      "name": "decision lens adoption",
+      "seq": 8,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "decision",
+        "schema": "decision@1",
+        "objectId": "sha3-256:01209871b3ca10f5e1fd0b01049a8e3bd81c4fe723a20bb7dc276a449c8baa0c",
+        "parent": "none",
+        "author": {
+          "voice": "researcher",
+          "id": "owner"
+        },
+        "context": "none",
+        "body": {
+          "type": "lens-adoption",
+          "reason": "",
+          "attestation": {
+            "level": "tty",
+            "surface": "cli"
+          },
+          "manifest": {
+            "projectId": "project-1",
+            "objectId": "artifact-lens",
+            "revisionId": "sha3-256:d0307222089a04a046f77f64ee62ba04eda48258766caf033281c5be40446a92"
+          },
+          "ruling": "adopt"
+        },
+        "revisionId": "sha3-256:dcd0bba389e6f3d87e9a13ab1acc0d3948a0727022c7d959b5f872bc2aecaa56"
+      }
+    },
+    {
+      "name": "decision integrity acceptance",
+      "seq": 8,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "decision",
+        "schema": "decision@1",
+        "objectId": "sha3-256:7912b49ed04e61a8fc73553b875b96aa6627a1d52306f1b742f671ccc477e33f",
+        "parent": "none",
+        "author": {
+          "voice": "researcher",
+          "id": "owner"
+        },
+        "context": "none",
+        "body": {
+          "type": "integrity-acceptance",
+          "reason": "Only the abstract is published; the finding stands as disclosed.",
+          "attestation": {
+            "level": "tty",
+            "surface": "cli"
+          },
+          "protocol": {
+            "projectId": "project-1",
+            "objectId": "protocol-1",
+            "revisionId": "sha3-256:a868f405015ded320fa1c7b028e1e013f6e8c757598bfde9845df62ca61a623f"
+          },
+          "check": "thin-evidence",
+          "finding": "subquestion:sq-1",
+          "rests": "sha3-256:bc51a814edc913266821ac205d3a594ed44bce85a1e94889f429ac83a5a7da91",
+          "verdict": {
+            "projectId": "project-1",
+            "objectId": "artifact-integrity",
+            "revisionId": "sha3-256:e017515f951c097c206066f13d8bd9679414137b4bf0149dd0804d6b0aebb9fe"
+          }
+        },
+        "revisionId": "sha3-256:c969a09d91026feb9b1dd035a0fedc6a397116de851bf56bf6ffc9d0d26b3960"
+      }
+    },
+    {
+      "name": "decision unattested",
+      "seq": 8,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "decision",
+        "schema": "decision@1",
+        "objectId": "sha3-256:f4157bb43ede5b3719d684bbecaf931ef8f181f1f89eef0c3bcb4a4bf58ce607",
+        "parent": "none",
+        "author": {
+          "voice": "researcher",
+          "id": "owner"
+        },
+        "context": "none",
+        "body": {
+          "type": "adoption",
+          "reason": "Run by a shell command.",
+          "attestation": {
+            "level": "unattested",
+            "surface": "shell"
+          },
+          "claim": {
+            "projectId": "project-1",
+            "objectId": "claim-2",
+            "revisionId": "sha3-256:27c83ac5e32df0e5130c065af1abe85d896237ee8e01d992e750b0b09bdeb440"
+          },
+          "evidence": [
+            {
+              "projectId": "project-1",
+              "objectId": "evidence-2",
+              "revisionId": "sha3-256:95c0dfdcc81572ba4264cf63f324ff7153ca98ed876e403e1a7e25b82a9a298d"
+            }
+          ],
+          "ruling": "adopt"
+        },
+        "revisionId": "sha3-256:bc3303bead9e724ddb713f3a75e7f72b2cfafe6140deb4c3187294f73c973fa1"
+      }
+    },
+    {
+      "name": "representation newer",
+      "seq": 9,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "representation",
+        "schema": "representation@1",
+        "objectId": "representation-2",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-add-2",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "copy": {
+            "projectId": "project-1",
+            "objectId": "copy-1",
+            "revisionId": "sha3-256:ee8ff8a83d5e6131faa52a31330842ee993f5d78a89c11274262901ee5dd9678"
+          },
+          "blob": "sha3-256:3a3647a35928dbfd2d98d4980fb2d89e5dc28b550e9d41dfbfb69b5bed57fe31",
+          "extractor": {
+            "id": "pdf-text",
+            "version": "0.5.0"
+          },
+          "tree": {
+            "digest": "sha3-256:721894ea0af66a285926dd13c2bc5f73fbec3c866be652c1a371e663106284ee",
+            "schema": "structure-tree@1"
+          },
+          "ocr": true
+        },
+        "revisionId": "sha3-256:452dad5f5c007af8c36a54995f7a7636354ded480a4285a8e532fa58b4255e60"
+      }
+    },
+    {
+      "name": "refused lens works missing",
+      "seq": 9,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "receipt",
+        "schema": "receipt@1",
+        "objectId": "receipt-refused-lens-works-missing",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-10",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "at": {
+            "started": "2026-11-15T10:10:00Z",
+            "ended": "2026-11-15T10:10:30Z"
+          },
+          "step": {
+            "kind": "tool",
+            "tool": "evidence.quote",
+            "version": "1",
+            "replay": "rerun",
+            "input": {
+              "digest": "sha3-256:5580f369b0bfeafd79ff0b2b1f60d3058e6980f2b239475aa08066e76ea8c110",
+              "schema": "none"
+            },
+            "output": "none"
+          },
+          "written": [],
+          "skills": [],
+          "lenses": [
+            {
+              "id": "power-resources",
+              "version": "0.1.0",
+              "digest": "sha3-256:8ed9f7e476693e91cafa137b2caeda07ec25d779dd7447697c10ba5e032b2496"
+            }
+          ],
+          "outcome": {
+            "status": "refused",
+            "refusal": {
+              "code": "lens-works-missing",
+              "missing": [
+                "sha3-256:80084bf2fba02475726feb2cab2d8215eab14bc6bdd8bfb2c8151257032ecd8b",
+                "sha3-256:b039179a8a4ce2c252aa6f2f25798251c19b75fc1508d9d511a191e0487d64a7"
+              ]
+            }
+          }
+        },
+        "revisionId": "sha3-256:0a13ff174d7bcd20b8999cbdf504003524c161e1c3b222fc91be6128aeb8b245"
+      }
+    },
+    {
+      "name": "refused not shown",
+      "seq": 9,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "receipt",
+        "schema": "receipt@1",
+        "objectId": "receipt-refused-not-shown",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-11",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "at": {
+            "started": "2026-11-15T10:11:00Z",
+            "ended": "2026-11-15T10:11:30Z"
+          },
+          "step": {
+            "kind": "tool",
+            "tool": "evidence.quote",
+            "version": "1",
+            "replay": "rerun",
+            "input": {
+              "digest": "sha3-256:c11e8356712c8a74dc0371a59f523ec5e63b6782dbae422fac21fcdb2905a3cd",
+              "schema": "none"
+            },
+            "output": "none"
+          },
+          "written": [],
+          "skills": [],
+          "lenses": [],
+          "outcome": {
+            "status": "refused",
+            "refusal": {
+              "code": "not-shown",
+              "fragment": {
+                "projectId": "project-1",
+                "objectId": "fragment-1",
+                "revisionId": "sha3-256:433102e63cfadb6f07e74380d6c16bb11a4cd5c73c3ad9e620f799dc61faec09"
+              }
+            }
+          }
+        },
+        "revisionId": "sha3-256:cd0f039ad2eba7dfa69bd27b7f22b723d67430aeef3f7c3f11a23793a733a570"
+      }
+    },
+    {
+      "name": "refused no match",
+      "seq": 9,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "receipt",
+        "schema": "receipt@1",
+        "objectId": "receipt-refused-no-match",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-12",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "at": {
+            "started": "2026-11-15T10:12:00Z",
+            "ended": "2026-11-15T10:12:30Z"
+          },
+          "step": {
+            "kind": "tool",
+            "tool": "evidence.quote",
+            "version": "1",
+            "replay": "rerun",
+            "input": {
+              "digest": "sha3-256:0cd6d5ed16a7dae1ba5c600ffd5467b959f48940f2dd89b6aa9be5101bed0b33",
+              "schema": "none"
+            },
+            "output": "none"
+          },
+          "written": [],
+          "skills": [],
+          "lenses": [],
+          "outcome": {
+            "status": "refused",
+            "refusal": {
+              "code": "no-match"
+            }
+          }
+        },
+        "revisionId": "sha3-256:cd7c5d930e4e017f4543b0768289b8b8a9a4330419224016859a088c8e26f6a0"
+      }
+    },
+    {
+      "name": "refused ambiguous match",
+      "seq": 9,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "receipt",
+        "schema": "receipt@1",
+        "objectId": "receipt-refused-ambiguous-match",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-13",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "at": {
+            "started": "2026-11-15T10:13:00Z",
+            "ended": "2026-11-15T10:13:30Z"
+          },
+          "step": {
+            "kind": "tool",
+            "tool": "evidence.quote",
+            "version": "1",
+            "replay": "rerun",
+            "input": {
+              "digest": "sha3-256:fb5138eb4eaab70d8e518f38194f5b4d9535dcf435ec8891c7a1db1106b1ba61",
+              "schema": "none"
+            },
+            "output": "none"
+          },
+          "written": [],
+          "skills": [],
+          "lenses": [],
+          "outcome": {
+            "status": "refused",
+            "refusal": {
+              "code": "ambiguous-match"
+            }
+          }
+        },
+        "revisionId": "sha3-256:a79e8fcc24fd89f66f007ecd2e01dea09a784be31eecb515028dfacc8085a57a"
+      }
+    },
+    {
+      "name": "refused refind unresolved",
+      "seq": 9,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "receipt",
+        "schema": "receipt@1",
+        "objectId": "receipt-refused-refind-unresolved",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-14",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "at": {
+            "started": "2026-11-15T10:14:00Z",
+            "ended": "2026-11-15T10:14:30Z"
+          },
+          "step": {
+            "kind": "tool",
+            "tool": "evidence.quote",
+            "version": "1",
+            "replay": "rerun",
+            "input": {
+              "digest": "sha3-256:619316fff1b150424450c0ed176452492fda344d862a577315cceb48906e8b17",
+              "schema": "none"
+            },
+            "output": "none"
+          },
+          "written": [],
+          "skills": [],
+          "lenses": [],
+          "outcome": {
+            "status": "refused",
+            "refusal": {
+              "code": "refind-unresolved",
+              "fragment": {
+                "projectId": "project-1",
+                "objectId": "fragment-1",
+                "revisionId": "sha3-256:433102e63cfadb6f07e74380d6c16bb11a4cd5c73c3ad9e620f799dc61faec09"
+              },
+              "against": {
+                "projectId": "project-1",
+                "objectId": "representation-2",
+                "revisionId": "sha3-256:452dad5f5c007af8c36a54995f7a7636354ded480a4285a8e532fa58b4255e60"
+              }
+            }
+          }
+        },
+        "revisionId": "sha3-256:f5ca0795dfd98d776f142dd4cfefa610baab4daa1a68af4e79a64af6883499ab"
+      }
+    },
+    {
+      "name": "refused refind ambiguous",
+      "seq": 9,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "receipt",
+        "schema": "receipt@1",
+        "objectId": "receipt-refused-refind-ambiguous",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-15",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "at": {
+            "started": "2026-11-15T10:15:00Z",
+            "ended": "2026-11-15T10:15:30Z"
+          },
+          "step": {
+            "kind": "tool",
+            "tool": "evidence.quote",
+            "version": "1",
+            "replay": "rerun",
+            "input": {
+              "digest": "sha3-256:ae62cf121178945c641735c669b4b77fb418b07464e950af3cd0e29fa1c6dd98",
+              "schema": "none"
+            },
+            "output": "none"
+          },
+          "written": [],
+          "skills": [],
+          "lenses": [],
+          "outcome": {
+            "status": "refused",
+            "refusal": {
+              "code": "refind-ambiguous",
+              "fragment": {
+                "projectId": "project-1",
+                "objectId": "fragment-1",
+                "revisionId": "sha3-256:433102e63cfadb6f07e74380d6c16bb11a4cd5c73c3ad9e620f799dc61faec09"
+              },
+              "against": {
+                "projectId": "project-1",
+                "objectId": "representation-2",
+                "revisionId": "sha3-256:452dad5f5c007af8c36a54995f7a7636354ded480a4285a8e532fa58b4255e60"
+              }
+            }
+          }
+        },
+        "revisionId": "sha3-256:0278ad5ed98a2ab96a36af3bc58330ef3465e5ea338a0e23aa0a1e3a74f02171"
+      }
+    },
+    {
+      "name": "failed",
+      "seq": 9,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "receipt",
+        "schema": "receipt@1",
+        "objectId": "receipt-failed",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-16",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "at": {
+            "started": "2026-11-15T10:16:00Z",
+            "ended": "2026-11-15T10:16:30Z"
+          },
+          "step": {
+            "kind": "tool",
+            "tool": "evidence.quote",
+            "version": "1",
+            "replay": "rerun",
+            "input": {
+              "digest": "sha3-256:5c1c07933a0b464acc3d49ec62682dbccdb80aba315ec2f34814ae1f951fd359",
+              "schema": "none"
+            },
+            "output": "none"
+          },
+          "written": [],
+          "skills": [],
+          "lenses": [],
+          "outcome": {
+            "status": "failed",
+            "error": "extractor crashed"
+          }
+        },
+        "revisionId": "sha3-256:db7ab747e978ebe7795b502da1452e550b0413af54c17c9e52feeb5c174a3e63"
+      }
+    },
+    {
+      "name": "receipt command",
+      "seq": 9,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "receipt",
+        "schema": "receipt@1",
+        "objectId": "receipt-command",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": "none",
+        "body": {
+          "at": {
+            "started": "2026-11-15T10:17:00Z",
+            "ended": "2026-11-15T10:17:30Z"
+          },
+          "step": {
+            "kind": "command",
+            "command": "research adopt",
+            "input": {
+              "digest": "sha3-256:b866fa150b0c1d70134347870b88db65890dc3a14ea9f4f483576f59aec71473",
+              "schema": "none"
+            }
+          },
+          "written": [],
+          "skills": [],
+          "lenses": [],
+          "outcome": {
+            "status": "ok"
+          }
+        },
+        "revisionId": "sha3-256:874f36e3146d0c23ca295bd1dc35005a08bf6fd8f3e65372f8c6075512399824"
+      }
+    },
+    {
+      "name": "fragment refound",
+      "seq": 10,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "fragment",
+        "schema": "fragment@1",
+        "objectId": "fragment-1",
+        "parent": {
+          "projectId": "project-1",
+          "objectId": "fragment-1",
+          "revisionId": "sha3-256:433102e63cfadb6f07e74380d6c16bb11a4cd5c73c3ad9e620f799dc61faec09"
+        },
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-refind",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "representation": {
+            "projectId": "project-1",
+            "objectId": "representation-2",
+            "revisionId": "sha3-256:452dad5f5c007af8c36a54995f7a7636354ded480a4285a8e532fa58b4255e60"
+          },
+          "representationDigest": "sha3-256:3a3647a35928dbfd2d98d4980fb2d89e5dc28b550e9d41dfbfb69b5bed57fe31",
+          "selector": {
+            "profile": "utf8-bytes@1",
+            "start": 0,
+            "end": 34,
+            "quote": "Union density fell from 35% to 11%"
+          },
+          "before": "",
+          "after": " between 1979 and 2019.",
+          "page": "none"
+        },
+        "revisionId": "sha3-256:e5c238775b62037cab36e76c1d696af0dd29326c9c0c597fcfe4ed0db9f86ee5"
+      }
+    },
+    {
+      "name": "snapshot",
+      "seq": 11,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "snapshot",
+        "schema": "snapshot@1",
+        "objectId": "snapshot-1",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-research",
+          "message": "message-1",
+          "call": "call-export",
+          "initiator": {
+            "voice": "researcher",
+            "id": "owner"
+          }
+        },
+        "body": {
+          "basisRule": "claim-basis@1",
+          "output": {
+            "projectId": "project-1",
+            "objectId": "artifact-answer",
+            "revisionId": "sha3-256:e38a805621f2306eebb1363b552c9d8f08833c49e22874c4104bf6a5004bec66"
+          },
+          "selected": [
+            {
+              "projectId": "project-1",
+              "objectId": "claim-1",
+              "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+            }
+          ],
+          "asOfSeq": 10,
+          "members": {
+            "basis": [
+              {
+                "projectId": "project-1",
+                "objectId": "claim-1",
+                "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "evidence-1",
+                "revisionId": "sha3-256:caee30f6ec88527168a7b76d49362523931721e506b278f29d846fa7d32065c0"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "judgment-challenge",
+                "revisionId": "sha3-256:aca9736084b9616d45ce4882c156eab799d89e469258254ebe15f18a076fc7a8"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "judgment-metadata",
+                "revisionId": "sha3-256:ad7278c0417480c39a92f31431a268e700f1d6a46fabf592d3448d2aecf56b67"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "judgment-support",
+                "revisionId": "sha3-256:89b5a2d0515c180bfd06a920488a8bdeb2ec71fd2ca1ff9b74ab12918224e8e9"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "receipt-claim",
+                "revisionId": "sha3-256:91b29821450edbffdec2a3876ce44186185a4bb9e2987dae0c7cd4b5f0496372"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "sha3-256:9a2bae2e333afeb8e3ec2426bf26b8e8d27d5d11c897cfff7db8820b0574696b",
+                "revisionId": "sha3-256:76efa9d6721d4cc89ff7423704fd18c1da98fc889c73d9ba157ca474b5d844fd"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "sha3-256:b66b70faedb40109b87bbe072e8c9a94ed19abfcb2c01bbe03b4ba125e316670",
+                "revisionId": "sha3-256:6c6325d07c9e67771ed30e752d7bf4a437ba719dbd55c63cab857e2b13ae50da"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "sha3-256:dcac6199a0e9632ac275de08db792f6aeeb1f3e9b199bcd00582a0f70d174e10",
+                "revisionId": "sha3-256:3f4e863ef8994b65754bfceea8f032b73dad95acd8aad499bcf6429b9fec98ce"
+              }
+            ],
+            "closureCount": 14
+          }
+        },
+        "revisionId": "sha3-256:1ccd61a149a5b21d662dbcdf07ec299e29d9813269be32bbc8f686abe2606e44"
+      }
+    },
+    {
+      "name": "snapshot carried",
+      "seq": 11,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "snapshot",
+        "schema": "snapshot@1",
+        "objectId": "snapshot-2",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research@2.3.0"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-research",
+          "message": "message-1",
+          "call": "call-export",
+          "initiator": {
+            "voice": "researcher",
+            "id": "owner"
+          }
+        },
+        "body": {
+          "basisRule": "claim-basis@2",
+          "output": {
+            "projectId": "project-1",
+            "objectId": "artifact-answer",
+            "revisionId": "sha3-256:e38a805621f2306eebb1363b552c9d8f08833c49e22874c4104bf6a5004bec66"
+          },
+          "selected": [
+            {
+              "projectId": "project-1",
+              "objectId": "claim-1",
+              "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+            }
+          ],
+          "asOfSeq": 10,
+          "members": {
+            "basis": [
+              {
+                "projectId": "project-1",
+                "objectId": "claim-1",
+                "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "evidence-1",
+                "revisionId": "sha3-256:caee30f6ec88527168a7b76d49362523931721e506b278f29d846fa7d32065c0"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "judgment-challenge",
+                "revisionId": "sha3-256:aca9736084b9616d45ce4882c156eab799d89e469258254ebe15f18a076fc7a8"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "judgment-metadata",
+                "revisionId": "sha3-256:ad7278c0417480c39a92f31431a268e700f1d6a46fabf592d3448d2aecf56b67"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "judgment-support",
+                "revisionId": "sha3-256:89b5a2d0515c180bfd06a920488a8bdeb2ec71fd2ca1ff9b74ab12918224e8e9"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "receipt-claim",
+                "revisionId": "sha3-256:91b29821450edbffdec2a3876ce44186185a4bb9e2987dae0c7cd4b5f0496372"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "receipt-refused-refind-unresolved",
+                "revisionId": "sha3-256:f5ca0795dfd98d776f142dd4cfefa610baab4daa1a68af4e79a64af6883499ab"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "sha3-256:9a2bae2e333afeb8e3ec2426bf26b8e8d27d5d11c897cfff7db8820b0574696b",
+                "revisionId": "sha3-256:76efa9d6721d4cc89ff7423704fd18c1da98fc889c73d9ba157ca474b5d844fd"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "sha3-256:b66b70faedb40109b87bbe072e8c9a94ed19abfcb2c01bbe03b4ba125e316670",
+                "revisionId": "sha3-256:6c6325d07c9e67771ed30e752d7bf4a437ba719dbd55c63cab857e2b13ae50da"
+              },
+              {
+                "projectId": "project-1",
+                "objectId": "sha3-256:dcac6199a0e9632ac275de08db792f6aeeb1f3e9b199bcd00582a0f70d174e10",
+                "revisionId": "sha3-256:3f4e863ef8994b65754bfceea8f032b73dad95acd8aad499bcf6429b9fec98ce"
+              }
+            ],
+            "closureCount": 17
+          }
+        },
+        "revisionId": "sha3-256:c71510faa39caf66087c4058f7545a41f94db4ca194b6758f322bc2eb2ecd9bf"
+      }
+    },
+    {
+      "name": "judgment review",
+      "seq": 12,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "judgment",
+        "schema": "judgment@1",
+        "objectId": "judgment-review",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reviewer"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reviewer-1",
+          "message": "message-1",
+          "call": "call-review",
+          "initiator": {
+            "voice": "agent",
+            "id": "reviewer"
+          }
+        },
+        "body": {
+          "type": "review",
+          "reason": "The density figures match their quote.",
+          "answer": {
+            "projectId": "project-1",
+            "objectId": "artifact-answer",
+            "revisionId": "sha3-256:e38a805621f2306eebb1363b552c9d8f08833c49e22874c4104bf6a5004bec66"
+          },
+          "focus": "statistics",
+          "models": {
+            "reviewer": "opencode-go/mimo-v2.6-flash",
+            "writer": "anthropic/claude-haiku-5-5"
+          },
+          "findings": [
+            {
+              "sentence": 1,
+              "issue": "The sentence gives the fall in points without the years it spans.",
+              "basis": {
+                "projectId": "project-1",
+                "objectId": "claim-1",
+                "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+              },
+              "change": "Say the fall ran from 1979 to 2019."
+            },
+            {
+              "sentence": 2,
+              "issue": "The computed share rests on one table.",
+              "basis": {
+                "projectId": "project-1",
+                "objectId": "evidence-2",
+                "revisionId": "sha3-256:95c0dfdcc81572ba4264cf63f324ff7153ca98ed876e403e1a7e25b82a9a298d"
+              },
+              "change": "Name the table the share is computed from."
+            }
+          ]
+        },
+        "revisionId": "sha3-256:07766b693557383c1b3685169d179214e2bb80182dce9a3ce9475a181a7706e8"
+      }
+    },
+    {
+      "name": "decision review acceptance",
+      "seq": 13,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "decision",
+        "schema": "decision@1",
+        "objectId": "sha3-256:fae4d47071326946e7e10387e73856013f138609411ad1625a0acca0fea81210",
+        "parent": "none",
+        "author": {
+          "voice": "researcher",
+          "id": "owner"
+        },
+        "context": "none",
+        "body": {
+          "type": "review-acceptance",
+          "reason": "The years belong in the sentence.",
+          "attestation": {
+            "level": "tty",
+            "surface": "cli"
+          },
+          "review": {
+            "projectId": "project-1",
+            "objectId": "judgment-review",
+            "revisionId": "sha3-256:07766b693557383c1b3685169d179214e2bb80182dce9a3ce9475a181a7706e8"
+          },
+          "finding": 1,
+          "answer": {
+            "projectId": "project-1",
+            "objectId": "artifact-answer",
+            "revisionId": "sha3-256:e38a805621f2306eebb1363b552c9d8f08833c49e22874c4104bf6a5004bec66"
+          },
+          "rests": "sha3-256:8945b91e0e2430f7c5dbf8b2792d74f1b7dda66ccf44e74eedd9a0c6174a6649"
+        },
+        "revisionId": "sha3-256:4e0e0e64b978e0c593c37e3084b3b3083ddd454cef3b9ea7c0565b182db4c343"
+      }
+    }
+  ],
+  "fragments": [
+    {
+      "name": "the cited quote",
+      "text": "Union density fell from 35% to 11% between 1979 and 2019. Wage inequality rose — façade naïveté ✓.",
+      "representationDigest": "sha3-256:1b6cd51dd1edd03240f019046fb059ec98bf8c4ab922ece2ef57a1b1e18f9689",
+      "selector": {
+        "profile": "utf8-bytes@1",
+        "start": 0,
+        "end": 34,
+        "quote": "Union density fell from 35% to 11%"
+      },
+      "result": "ok"
+    },
+    {
+      "name": "a multibyte quote",
+      "text": "Union density fell from 35% to 11% between 1979 and 2019. Wage inequality rose — façade naïveté ✓.",
+      "representationDigest": "sha3-256:1b6cd51dd1edd03240f019046fb059ec98bf8c4ab922ece2ef57a1b1e18f9689",
+      "selector": {
+        "profile": "utf8-bytes@1",
+        "start": 83,
+        "end": 104,
+        "quote": "façade naïveté ✓"
+      },
+      "result": "ok"
+    },
+    {
+      "name": "one byte off",
+      "text": "Union density fell from 35% to 11% between 1979 and 2019. Wage inequality rose — façade naïveté ✓.",
+      "representationDigest": "sha3-256:1b6cd51dd1edd03240f019046fb059ec98bf8c4ab922ece2ef57a1b1e18f9689",
+      "selector": {
+        "profile": "utf8-bytes@1",
+        "start": 1,
+        "end": 35,
+        "quote": "Union density fell from 35% to 11%"
+      },
+      "result": "selector-mismatch"
+    },
+    {
+      "name": "inside a code point",
+      "text": "Union density fell from 35% to 11% between 1979 and 2019. Wage inequality rose — façade naïveté ✓.",
+      "representationDigest": "sha3-256:1b6cd51dd1edd03240f019046fb059ec98bf8c4ab922ece2ef57a1b1e18f9689",
+      "selector": {
+        "profile": "utf8-bytes@1",
+        "start": 86,
+        "end": 87,
+        "quote": "a"
+      },
+      "result": "selector-mismatch"
+    },
+    {
+      "name": "a normalized quote is not the stored bytes",
+      "text": "Union density fell from 35% to 11% between 1979 and 2019. Wage inequality rose — façade naïveté ✓.",
+      "representationDigest": "sha3-256:1b6cd51dd1edd03240f019046fb059ec98bf8c4ab922ece2ef57a1b1e18f9689",
+      "selector": {
+        "profile": "utf8-bytes@1",
+        "start": 83,
+        "end": 104,
+        "quote": "facade naivete ✓"
+      },
+      "result": "selector-mismatch"
+    },
+    {
+      "name": "the wrong text",
+      "text": "Union density fell from 35% to 11% between 1979 and 2019.\nWage inequality rose.",
+      "representationDigest": "sha3-256:1b6cd51dd1edd03240f019046fb059ec98bf8c4ab922ece2ef57a1b1e18f9689",
+      "selector": {
+        "profile": "utf8-bytes@1",
+        "start": 0,
+        "end": 34,
+        "quote": "Union density fell from 35% to 11%"
+      },
+      "result": "digest-mismatch"
+    },
+    {
+      "name": "another profile",
+      "text": "Union density fell from 35% to 11% between 1979 and 2019. Wage inequality rose — façade naïveté ✓.",
+      "representationDigest": "sha3-256:1b6cd51dd1edd03240f019046fb059ec98bf8c4ab922ece2ef57a1b1e18f9689",
+      "selector": {
+        "profile": "utf16@1",
+        "start": 0,
+        "end": 34,
+        "quote": "Union density fell from 35% to 11%"
+      },
+      "result": "selector-mismatch"
+    },
+    {
+      "name": "a negative offset",
+      "text": "Union density fell from 35% to 11% between 1979 and 2019. Wage inequality rose — façade naïveté ✓.",
+      "representationDigest": "sha3-256:1b6cd51dd1edd03240f019046fb059ec98bf8c4ab922ece2ef57a1b1e18f9689",
+      "selector": {
+        "profile": "utf8-bytes@1",
+        "start": -1,
+        "end": 34,
+        "quote": "Union density fell from 35% to 11%"
+      },
+      "result": "selector-mismatch"
+    },
+    {
+      "name": "a fractional offset",
+      "text": "Union density fell from 35% to 11% between 1979 and 2019. Wage inequality rose — façade naïveté ✓.",
+      "representationDigest": "sha3-256:1b6cd51dd1edd03240f019046fb059ec98bf8c4ab922ece2ef57a1b1e18f9689",
+      "selector": {
+        "profile": "utf8-bytes@1",
+        "start": 0,
+        "end": 33.5,
+        "quote": "Union density fell from 35% to 11%"
+      },
+      "result": "selector-mismatch"
+    },
+    {
+      "name": "a lone surrogate in the quote",
+      "text": "Union density fell from 35% to 11% between 1979 and 2019. Wage inequality rose — façade naïveté ✓.",
+      "representationDigest": "sha3-256:1b6cd51dd1edd03240f019046fb059ec98bf8c4ab922ece2ef57a1b1e18f9689",
+      "selector": {
+        "profile": "utf8-bytes@1",
+        "start": 0,
+        "end": 3,
+        "quote": "\ud800"
+      },
+      "result": "selector-mismatch"
+    },
+    {
+      "name": "an extra selector field",
+      "text": "Union density fell from 35% to 11% between 1979 and 2019. Wage inequality rose — façade naïveté ✓.",
+      "representationDigest": "sha3-256:1b6cd51dd1edd03240f019046fb059ec98bf8c4ab922ece2ef57a1b1e18f9689",
+      "selector": {
+        "profile": "utf8-bytes@1",
+        "start": 0,
+        "end": 34,
+        "quote": "Union density fell from 35% to 11%",
+        "page": 1
+      },
+      "result": "selector-mismatch"
+    }
+  ],
+  "refusals": [
+    {
+      "name": "an edited body under the old id",
+      "revision": {
+        "projectId": "project-1",
+        "kind": "claim",
+        "schema": "claim@1",
+        "objectId": "claim-1",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reader"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-claim",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "text": "Edited.",
+          "scope": "Private and public sectors combined",
+          "addresses": {
+            "protocol": {
+              "projectId": "project-1",
+              "objectId": "protocol-1",
+              "revisionId": "sha3-256:a868f405015ded320fa1c7b028e1e013f6e8c757598bfde9845df62ca61a623f"
+            },
+            "subquestion": "sq-1"
+          }
+        },
+        "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+      },
+      "code": "digest-mismatch"
+    },
+    {
+      "name": "an extra envelope field",
+      "revision": {
+        "projectId": "project-1",
+        "kind": "claim",
+        "schema": "claim@1",
+        "objectId": "claim-1",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reader"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-claim",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "text": "US union density fell from 35% to 11% between 1979 and 2019.",
+          "scope": "Private and public sectors combined",
+          "addresses": {
+            "protocol": {
+              "projectId": "project-1",
+              "objectId": "protocol-1",
+              "revisionId": "sha3-256:a868f405015ded320fa1c7b028e1e013f6e8c757598bfde9845df62ca61a623f"
+            },
+            "subquestion": "sq-1"
+          }
+        },
+        "extra": 1,
+        "revisionId": "sha3-256:f598204cddcf9089527a3fe7f95ef6729176b98c891cac6ce66721430b7c27e5"
+      },
+      "code": "invalid-record"
+    },
+    {
+      "name": "an unknown kind",
+      "revision": {
+        "projectId": "project-1",
+        "kind": "statement",
+        "schema": "statement@1",
+        "objectId": "claim-1",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reader"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-claim",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "text": "US union density fell from 35% to 11% between 1979 and 2019.",
+          "scope": "Private and public sectors combined",
+          "addresses": {
+            "protocol": {
+              "projectId": "project-1",
+              "objectId": "protocol-1",
+              "revisionId": "sha3-256:a868f405015ded320fa1c7b028e1e013f6e8c757598bfde9845df62ca61a623f"
+            },
+            "subquestion": "sq-1"
+          }
+        },
+        "revisionId": "sha3-256:42250115d2cefd6d0e0542893ff32079829d982fea4e90ddb1ff7566fd3ba24b"
+      },
+      "code": "invalid-record"
+    },
+    {
+      "name": "a later schema",
+      "revision": {
+        "projectId": "project-1",
+        "kind": "claim",
+        "schema": "claim@2",
+        "objectId": "claim-1",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reader"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-claim",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "text": "US union density fell from 35% to 11% between 1979 and 2019.",
+          "scope": "Private and public sectors combined",
+          "addresses": {
+            "protocol": {
+              "projectId": "project-1",
+              "objectId": "protocol-1",
+              "revisionId": "sha3-256:a868f405015ded320fa1c7b028e1e013f6e8c757598bfde9845df62ca61a623f"
+            },
+            "subquestion": "sq-1"
+          }
+        },
+        "revisionId": "sha3-256:394a3cfcac38f96295648e4e7fbf2217b62c4a91131de27c5cd73aaa7c45acfd"
+      },
+      "code": "unsupported-schema"
+    },
+    {
+      "name": "a program claim",
+      "revision": {
+        "projectId": "project-1",
+        "kind": "claim",
+        "schema": "claim@1",
+        "objectId": "claim-1",
+        "parent": "none",
+        "author": {
+          "voice": "program",
+          "id": "research"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reader-1",
+          "message": "message-1",
+          "call": "call-claim",
+          "initiator": {
+            "voice": "agent",
+            "id": "reader"
+          }
+        },
+        "body": {
+          "text": "US union density fell from 35% to 11% between 1979 and 2019.",
+          "scope": "Private and public sectors combined",
+          "addresses": {
+            "protocol": {
+              "projectId": "project-1",
+              "objectId": "protocol-1",
+              "revisionId": "sha3-256:a868f405015ded320fa1c7b028e1e013f6e8c757598bfde9845df62ca61a623f"
+            },
+            "subquestion": "sq-1"
+          }
+        },
+        "revisionId": "sha3-256:601e57c3807441fc79d7beca6b8a9fb86dabaf714327896f8cdc0e750ffed9f1"
+      },
+      "code": "invalid-author"
+    },
+    {
+      "name": "an agent's decision",
+      "revision": {
+        "projectId": "project-1",
+        "kind": "decision",
+        "schema": "decision@1",
+        "objectId": "sha3-256:b66b70faedb40109b87bbe072e8c9a94ed19abfcb2c01bbe03b4ba125e316670",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reader"
+        },
+        "context": "none",
+        "body": {
+          "type": "adoption",
+          "reason": "",
+          "attestation": {
+            "level": "tty",
+            "surface": "cli"
+          },
+          "claim": {
+            "projectId": "project-1",
+            "objectId": "claim-1",
+            "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+          },
+          "evidence": [
+            {
+              "projectId": "project-1",
+              "objectId": "evidence-1",
+              "revisionId": "sha3-256:caee30f6ec88527168a7b76d49362523931721e506b278f29d846fa7d32065c0"
+            }
+          ],
+          "ruling": "adopt"
+        },
+        "revisionId": "sha3-256:c1b30944814a2bd1ec10877e0b81694db32ea630371d70f79ce798825fb3915d"
+      },
+      "code": "invalid-author"
+    }
+  ],
+  "skills": [
+    {
+      "name": "one file",
+      "files": {
+        "SKILL.md": "# search-strategy\n"
+      },
+      "digest": "sha3-256:c64b9a5c009f653b818f74ed86f80c1bd873aee2f91af77835e7dba91f19404c"
+    },
+    {
+      "name": "two files",
+      "files": {
+        "SKILL.md": "# read-and-quote\n",
+        "examples.md": "example\n"
+      },
+      "digest": "sha3-256:e64fc860f53aab20ca48163aa49dd238fb8519ac2af6fc4598b3cf9518d58802"
+    }
+  ]
+}

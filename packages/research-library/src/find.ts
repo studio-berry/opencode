@@ -38,8 +38,7 @@ export function outline(reader: Store.Reader, source: string | Ref.Exact): Outli
   const entry = entryOf(graph, source)
   const located = Workspace.locate(reader, graph, entry)
   const base = { source: ResearchRecord.refOf(entry.source), short: entry.short, title: entry.title }
-  if (located === undefined)
-    return { ...base, representation: undefined, sections: [], note: "no text has been extracted for this work yet" }
+  if (located === undefined) return { ...base, representation: undefined, sections: [], note: noText(entry) }
   const sections = Map.groupBy(located.tree.nodes, (node) => node.section)
   return {
     ...base,
@@ -53,7 +52,7 @@ export function outline(reader: Store.Reader, source: string | Ref.Exact): Outli
       ).size,
       sentences: nodes.filter((node) => node.kind === "sentence").length,
     })),
-    note: abstractNote(located),
+    note: copyNote(located),
   }
 }
 
@@ -67,7 +66,12 @@ export interface Read {
   readonly note: string
 }
 
-/** Reads from an address onwards within its section, or a whole section. Every sentence carries its address. */
+/**
+ * Reads from an address onwards within its section, or a whole section. Every sentence carries its address. A work
+ * named without a section is read from its first section that holds sentences, and a whole section that holds none,
+ * such as a heading-only line a PDF's extraction made a section of, reads on from the next section that does: an
+ * empty answer there reads as an unreadable work (#56 live check: arXiv's license line and side stamp).
+ */
 export function read(
   reader: Store.Reader,
   input: { readonly address: string; readonly section?: number; readonly limit?: number },
@@ -75,7 +79,28 @@ export function read(
   const graph = reader.graph()
   const position = Workspace.parseAddress(input.address)
   const located = textOf(reader, graph, entryOf(graph, position.short))
-  const section = position.section ?? input.section ?? located.tree.nodes[0]?.section ?? 1
+  const withText = [
+    ...new Set(located.tree.nodes.filter((node) => node.kind === "sentence").map((node) => node.section)),
+  ].toSorted((a, b) => a - b)
+  const asked = position.section ?? input.section
+  const section =
+    asked === undefined
+      ? (withText[0] ?? located.tree.nodes[0]?.section ?? 1)
+      : position.paragraph === undefined && !withText.includes(asked)
+        ? (withText.find((item) => item > asked) ?? asked)
+        : asked
+  const exists = located.tree.nodes.some((node) => node.section === asked)
+  const onward = section === asked ? "" : `, so this reads on from section ${section}`
+  const moved =
+    asked === undefined
+      ? ""
+      : !exists
+        ? `the work has no section ${asked}${onward}`
+        : onward !== ""
+          ? `section ${asked} holds a heading only${onward}`
+          : !withText.includes(asked) && position.paragraph === undefined
+            ? `section ${asked} holds a heading only, and no later section has text`
+            : ""
   const sentences = located.tree.nodes.filter((node) => node.kind === "sentence" && node.section === section)
   const found = sentences.findIndex(
     (node) =>
@@ -83,8 +108,15 @@ export function read(
       (node.paragraph === position.paragraph && (node.sentence ?? 0) >= (position.sentence ?? 0)),
   )
   const from = found === -1 ? sentences.length : found
-  const limit = Math.min(input.limit ?? 12, 200)
+  const limit = Math.max(1, Math.min(input.limit ?? 12, 200))
   const selected = sentences.slice(from, from + limit).map((node) => view(located, node))
+  // Where to read on once this section is done: a read that stops at a section's end is not truncated.
+  const ended = () => {
+    if (from + selected.length < sentences.length) return ""
+    const next = withText.find((item) => item > section)
+    if (next !== undefined) return `section ${section} ends here; the next with text is section ${next}`
+    return withText.includes(section) || selected.length > 0 ? "this is the end of the work's text" : ""
+  }
   return {
     source: ResearchRecord.refOf(located.entry.source),
     short: located.entry.short,
@@ -92,7 +124,7 @@ export function read(
     address: input.address,
     sentences: selected,
     truncated: from + selected.length < sentences.length,
-    note: abstractNote(located),
+    note: [moved, ended(), copyNote(located)].filter((line) => line !== "").join("; "),
   }
 }
 
@@ -108,6 +140,35 @@ export interface Grep {
   readonly searched: number
 }
 
+/**
+ * A model's pattern as a JavaScript regular expression. Models write Python's and PCRE's syntax too: leading inline
+ * flags (`(?i)`), which JavaScript rejects, become flags, and `(?P<name>` becomes `(?<name>`. A pattern still not
+ * valid fails with what to write instead, not the engine's bare message.
+ */
+export function pattern(source: string, ignoreCase: boolean) {
+  const inline = /^\(\?([imsx]+)\)/.exec(source)
+  const flags = new Set(inline?.[1] ?? "")
+  if (ignoreCase) flags.add("i")
+  // `(?P<` only where its `(` is not escaped: after an even number of backslashes, or none.
+  const body = (inline === null ? source : source.slice(inline[0].length)).replace(
+    /(^|[^\\])((?:\\\\)*)\(\?P</g,
+    "$1$2(?<",
+  )
+  const refuse = (why: string) =>
+    new Error(
+      `${source} is not a JavaScript regular expression (${why}): use JavaScript syntax with no inline flags (matching ignores case unless ignoreCase is false), and escape ( ) [ ] . ? * + | \\ when you mean them literally`,
+    )
+  // Verbose mode (`x`) reads whitespace and `#` comments differently; JavaScript has none, so the pattern would
+  // silently match something else.
+  if (flags.has("x"))
+    throw refuse("the verbose flag x has no JavaScript equivalent; write the pattern without spaces or comments")
+  try {
+    return new RegExp(body, [...flags].join(""))
+  } catch (error) {
+    throw refuse(error instanceof Error ? error.message : String(error))
+  }
+}
+
 /** Sentences matching a regular expression, case-insensitive unless asked otherwise. */
 export function grep(
   reader: Store.Reader,
@@ -118,24 +179,26 @@ export function grep(
     readonly limit?: number
   },
 ): Grep {
-  const expression = new RegExp(input.pattern, input.ignoreCase === false ? "" : "i")
-  const sentences = texts(reader, input.source).flatMap((located) =>
-    located.tree.nodes.flatMap((node) => (node.kind === "sentence" ? [{ located, node }] : [])),
-  )
-  const hits = sentences.flatMap((item) =>
-    expression.test(item.node.text)
-      ? [
-          {
-            ...view(item.located, item.node),
-            source: ResearchRecord.refOf(item.located.entry.source),
-            short: item.located.entry.short,
-            title: item.located.entry.title,
-          },
-        ]
-      : [],
-  )
+  const expression = pattern(input.pattern, input.ignoreCase !== false)
   const limit = Math.min(input.limit ?? 20, 200)
-  return { hits: hits.slice(0, limit), truncated: hits.length > limit, searched: sentences.length }
+  const hits: Hit[] = []
+  let matched = 0
+  let searched = 0
+  for (const located of texts(reader, input.source)) {
+    const { sentences } = indexOf(located.tree)
+    searched += sentences.length
+    for (const node of sentences) {
+      if (!expression.test(node.text)) continue
+      if (matched++ >= limit) continue
+      hits.push({
+        ...view(located, node),
+        source: ResearchRecord.refOf(located.entry.source),
+        short: located.entry.short,
+        title: located.entry.title,
+      })
+    }
+  }
+  return { hits, truncated: matched > limit, searched }
 }
 
 export interface Ranked {
@@ -165,36 +228,60 @@ export function search(
   const terms = [...new Set(input.query.toLowerCase().match(/[a-z0-9][a-z0-9'-]{2,}/g) ?? [])]
   if (terms.length === 0) return { hits: [], truncated: false, searched: 0 }
   const paragraphs = texts(reader, input.source).flatMap((located) =>
-    located.tree.nodes
-      .filter((node) => node.kind === "paragraph" || node.kind === "list-item" || node.kind === "quote")
-      .map((node) => ({ located, node, lowered: node.text.toLowerCase() })),
+    indexOf(located.tree).paragraphs.map((paragraph) => ({ located, ...paragraph })),
   )
-  const frequency = new Map(
-    terms.map((term) => [term, paragraphs.filter((paragraph) => paragraph.lowered.includes(term)).length]),
+  // One pass counts every term in every paragraph; the weights need the counts of the whole library first.
+  const counts = paragraphs.map((paragraph) => terms.map((term) => occurrences(paragraph.lowered, term)))
+  const weights = terms.map((_, index) =>
+    Math.log(
+      1 +
+        paragraphs.length /
+          Math.max(
+            counts.reduce((total, row) => total + (row[index] > 0 ? 1 : 0), 0),
+            1,
+          ),
+    ),
   )
-  const scored = paragraphs.flatMap((paragraph) => {
-    const score = terms.reduce((total, term) => {
-      const count = paragraph.lowered.split(term).length - 1
-      if (count === 0) return total
-      return total + count * Math.log(1 + paragraphs.length / Math.max(frequency.get(term) ?? 0, 1))
-    }, 0)
+  const scored = paragraphs.flatMap((paragraph, row) => {
+    const score = terms.reduce((total, _, index) => total + counts[row][index] * weights[index], 0)
     if (score <= 0) return []
-    const entry = paragraph.located.entry
     return [
       {
-        address: Workspace.addressOf(entry, paragraph.node),
-        text: paragraph.node.text,
-        source: ResearchRecord.refOf(entry.source),
-        short: entry.short,
-        title: entry.title,
+        paragraph,
         score: Number(score.toFixed(6)),
-        ...pageOf(paragraph.located, paragraph.node),
+        address: Workspace.addressOf(paragraph.located.entry, paragraph.node),
       },
     ]
   })
   const ranked = scored.toSorted((a, b) => b.score - a.score || a.address.localeCompare(b.address))
   const limit = Math.min(input.limit ?? 10, 100)
-  return { hits: ranked.slice(0, limit), truncated: ranked.length > limit, searched: paragraphs.length }
+  // Only the hits returned are written out: a title is read from the record, which costs too much for every match.
+  const hits = ranked.slice(0, limit).map(({ paragraph, score, address }) => {
+    const entry = paragraph.located.entry
+    return {
+      address,
+      text: paragraph.node.text,
+      source: ResearchRecord.refOf(entry.source),
+      short: entry.short,
+      title: entry.title,
+      score,
+      ...pageOf(paragraph.located, paragraph.node),
+    }
+  })
+  return { hits, truncated: ranked.length > limit, searched: paragraphs.length }
+}
+
+/**
+ * Decodes every work's text and readies it for grep and search, a work at a time, yielding between works so a server
+ * stays responsive. Run when a record is opened, it makes the first search or grep as fast as later ones.
+ */
+export async function warm(reader: Store.Reader) {
+  const graph = reader.graph()
+  for (const entry of Workspace.entries(graph)) {
+    const located = Workspace.locate(reader, graph, entry)
+    if (located !== undefined) indexOf(located.tree)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
 }
 
 export interface Cites {
@@ -217,6 +304,67 @@ export function cites(reader: Store.Reader, source: string | Ref.Exact): Cites {
   }
 }
 
+interface Index {
+  readonly sentences: readonly Tree.Node[]
+  readonly paragraphs: readonly { readonly node: Tree.Node; readonly lowered: string }[]
+}
+
+// What grep and search scan in a tree, kept as long as the tree is: decoded trees are cached by digest.
+const indexes = new WeakMap<Tree.Structure, Index>()
+
+function indexOf(tree: Tree.Structure): Index {
+  const cached = indexes.get(tree)
+  if (cached !== undefined) return cached
+  const index: Index = {
+    sentences: tree.nodes.filter((node) => node.kind === "sentence"),
+    paragraphs: tree.nodes
+      .filter((node) => node.kind === "paragraph" || node.kind === "list-item" || node.kind === "quote")
+      .map((node) => ({ node, lowered: node.text.toLowerCase() })),
+  }
+  indexes.set(tree, index)
+  return index
+}
+
+/** Non-overlapping occurrences of a term, as `split(term).length - 1` counts them. */
+function occurrences(text: string, term: string) {
+  let count = 0
+  for (let at = text.indexOf(term); at !== -1; at = text.indexOf(term, at + term.length)) count++
+  return count
+}
+
+// Each tree's whole text, lower case, for `mentions`: kept as long as the tree is.
+const lowered = new WeakMap<Tree.Structure, string>()
+
+/**
+ * True when any work in the library prints `needle` as a whole token (compared in lower case; trailing punctuation
+ * aside), in any node: body, notes or reference list. Used to tell a DOI the library has seen from one a model made up.
+ */
+export function mentions(reader: Store.Reader, needle: string) {
+  const wanted = needle.toLowerCase()
+  if (wanted === "") return false
+  return texts(reader, undefined).some((located) => {
+    const tree = located.tree
+    const text =
+      lowered.get(tree) ??
+      lowered
+        .set(
+          tree,
+          tree.nodes
+            .map((node) => node.text)
+            .join("\n")
+            .toLowerCase(),
+        )
+        .get(tree)!
+    for (let index = text.indexOf(wanted); index !== -1; index = text.indexOf(wanted, index + 1))
+      if (
+        !/[a-z0-9._-]/.test(text[index - 1] ?? "") &&
+        /^[.,;:)\]}]*([\s"'<>\\]|$)/.test(text.slice(index + wanted.length))
+      )
+        return true
+    return false
+  })
+}
+
 function texts(reader: Store.Reader, source: string | Ref.Exact | undefined) {
   const graph = reader.graph()
   const chosen = source === undefined ? Workspace.entries(graph) : [entryOf(graph, source)]
@@ -233,9 +381,19 @@ function entryOf(graph: Graph.Graph, source: string | Ref.Exact) {
   return entry
 }
 
+/**
+ * Why a work has no text to read. A work added from its metadata alone has no copy, and none will appear: saying "yet"
+ * only invites the same call again.
+ */
+export function noText(entry: Workspace.Entry) {
+  return entry.copies.length === 0
+    ? `${entry.short} is held as metadata only: no copy of its text was found when it was added, so there is nothing to read. Quote another work, or record what is missing as a gap`
+    : `no text has been extracted for ${entry.short} yet`
+}
+
 function textOf(reader: Store.Reader, graph: Graph.Graph, entry: Workspace.Entry) {
   const located = Workspace.locate(reader, graph, entry)
-  if (located === undefined) throw new Error(`no text has been extracted for ${entry.short} yet`)
+  if (located === undefined) throw new Error(noText(entry))
   return located
 }
 
@@ -254,8 +412,18 @@ function pageOf(located: Workspace.Located, node: Tree.Node) {
   return page === undefined ? {} : { page }
 }
 
-function abstractNote(located: Workspace.Located) {
-  return located.copy.body.content === "abstract"
-    ? "this copy is an abstract only; every quote from it is flagged abstract-only"
-    : ""
+function copyNote(located: Workspace.Located) {
+  const unverified = located.entry.source.body.identifiers
+    .filter((each) => each.scheme === "doi-unverified")
+    .map((each) => each.value)
+  return [
+    located.copy.body.content === "abstract"
+      ? "this copy is an abstract only; every quote from it is flagged abstract-only"
+      : "",
+    unverified.length === 0
+      ? ""
+      : `the DOI given for this work (${unverified.join(", ")}) did not match this copy or could not be checked; the source needs review before it is cited by that DOI`,
+  ]
+    .filter((line) => line !== "")
+    .join("; ")
 }

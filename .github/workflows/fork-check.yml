@@ -7,6 +7,9 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
+  # A merge queue on `main` checks each queued group again before it merges. Make this job's check required in the
+  # ruleset, or the queue merges without waiting for it.
+  merge_group:
   workflow_dispatch:
 
 concurrency:
@@ -19,7 +22,8 @@ permissions:
 jobs:
   check:
     name: lint, typecheck and changed-package tests
-    if: ${{ github.repository == 'mberrys/opencode' && !github.event.pull_request.draft }}
+    # Drafts run too: auto-queue marks a draft ready once its checks pass.
+    if: ${{ github.repository != 'anomalyco/opencode' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -49,17 +53,37 @@ jobs:
 
       # Tests cannot run from the repository root, so each changed package runs its own `test` script. A changed file
       # belongs to the nearest directory above it with a package.json, so nested workspaces such as packages/plugins/*
-      # are found too. A manual run has no pull request to compare against and tests nothing.
+      # are found too. A merge queue group compares against the queue's base, since a group can hold several pull
+      # requests. A manual run has nothing to compare against and tests nothing.
       - name: Test changed packages
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
-          packages=$(git diff --name-only HEAD^1 HEAD | while read -r file; do
+          base=HEAD^1
+          if [ -n "$BASE_SHA" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+            base=$BASE_SHA
+          fi
+          packages=$(git diff --name-only "$base" HEAD | while read -r file; do
             directory=$(dirname "$file")
             while [ "$directory" != "." ] && [ ! -f "$directory/package.json" ]; do directory=$(dirname "$directory"); done
             if [ "$directory" != "." ]; then echo "$directory"; fi
           done | sort -u)
+          # The research packages depend on each other (record <- store <- library <- research), so a change to one
+          # tests all four: a record change can break library's tests without touching library.
+          if echo "$packages" | grep -q '^packages/research'; then
+            packages=$(printf '%s\n' $packages packages/research packages/research-library packages/research-record \
+              packages/research-store | sort -u)
+          fi
           for package in $packages; do
+            # A package with its own bun.lock (sdks/vscode) is outside the root workspace, so the root install leaves it
+            # without dependencies, and upstream's CI does not run its tests either.
+            if [ -f "$package/bun.lock" ]; then
+              echo "Skipping $package: it has its own bun.lock, outside the root workspace"
+              continue
+            fi
             if [ -f "$package/package.json" ] && jq -e '.scripts.test' "$package/package.json" > /dev/null; then
               echo "::group::$package"
               (cd "$package" && bun run test)

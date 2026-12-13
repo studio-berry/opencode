@@ -1,11 +1,11 @@
+import { TestAI } from "@opencode/ai/testing"
 import { describe, expect } from "bun:test"
-import { LanguageModel, LLMClient, LLMEvent } from "@opencode/ai/effect"
-import { OpenAIChat } from "@opencode/ai/protocols"
+import { StreamEvent } from "@opencode/ai/effect"
+import { ChatCompletions } from "@opencode/ai/apis"
 import { Bus } from "@opencode/core/bus"
 import { Config } from "@opencode/core/config"
-import { ConfigCompactionPlugin } from "@opencode/core/config/plugin/compaction"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { llmClient } from "@opencode/core/effect/app-node-platform"
+import { aiClient } from "@opencode/core/effect/app-node-platform"
 import { Flag } from "@opencode/core/flag"
 import { SessionCompaction } from "@opencode/core/session/compaction"
 import { SessionEvent } from "@opencode/core/session/event"
@@ -17,6 +17,7 @@ import { Agent } from "@opencode/core/agent"
 import { Location } from "@opencode/core/location"
 import { Project } from "@opencode/core/project"
 import { AbsolutePath } from "@opencode/core/schema"
+import { ConfigObservers } from "@opencode/core/config/plugin/observers"
 import { ConfigCompaction } from "@opencode/schema/config/compaction"
 import { Document, Event, Info } from "@opencode/schema/config"
 import { Money } from "@opencode/schema/money"
@@ -24,11 +25,12 @@ import { LayerNode } from "@opencode/util/effect/layer-node"
 import { DateTime, Effect, Fiber, Layer, Option, Schema, Stream } from "effect"
 import { testEffect } from "../lib/effect"
 import { host } from "../plugin/host"
+import { languageModel } from "../../../ai/test/lib/model"
 
-const model = LanguageModel.make({
+const model = languageModel({
   id: "test-model",
   provider: "test-provider",
-  route: OpenAIChat.route,
+  api: ChatCompletions.with({ baseURL: "https://api.openai.com/v1", metadataKey: "openai" }),
 })
 const limit = { context: 100_000, output: 1_000 }
 const resolved = SessionRunnerModel.resolved(model, {
@@ -43,9 +45,9 @@ const it = testEffect(
     AppNodeBuilder.build(
       LayerNode.group([SessionCompaction.node, SessionModelRequest.node, Config.node, Flag.node, Bus.node]),
       [
-        llmClient.replace(
-          Layer.mock(LLMClient.Service)({
-            stream: () => Stream.make(LLMEvent.textDelta({ id: "summary", text: "## Objective\n- summary" })),
+        aiClient.replace(
+          TestAI.layer({
+            stream: () => Stream.make(StreamEvent.textDelta({ id: "summary", text: "## Objective\n- summary" })),
           }),
         ),
         Config.node.replace(config),
@@ -54,7 +56,7 @@ const it = testEffect(
     ),
   ),
 )
-describe("ConfigCompactionPlugin.Plugin", () => {
+describe("ConfigObservers.compaction", () => {
   it.live("merges settings and reloads changed config", () =>
     Effect.gen(function* () {
       const compaction = yield* SessionCompaction.Service
@@ -80,7 +82,7 @@ describe("ConfigCompactionPlugin.Plugin", () => {
           }),
         }),
       ])
-      yield* ConfigCompactionPlugin.Plugin.effect(host({ event: { subscribe: () => bus.subscribe(Event.Updated) } }))
+      yield* ConfigObservers.compaction.effect(host({ event: { subscribe: () => bus.subscribe(Event.Updated) } }))
 
       expect(yield* due(nearInput)).toBe(false)
       const ended = yield* bus
@@ -107,7 +109,8 @@ describe("ConfigCompactionPlugin.Plugin", () => {
           inputID: SessionMessage.ID.make("msg_compaction_manual"),
         }),
       ).toEqual({ status: "completed" })
-      expect(Option.getOrThrow(yield* Fiber.join(ended)).metadata?.keepID).toBe(messages[1].id)
+      // `keep: 0` retains nothing; the default would keep the latest exchange.
+      expect(Option.getOrThrow(yield* Fiber.join(ended)).metadata?.keepID).toBeUndefined()
 
       yield* config.setEntries([
         new Document({
@@ -141,6 +144,54 @@ describe("ConfigCompactionPlugin.Plugin", () => {
         yield* Effect.sleep("10 millis")
       }
       yield* Effect.die(new Error("Timed out waiting for compaction config reload"))
+    }),
+  )
+})
+
+describe("SessionCompaction per-agent buffer", () => {
+  it.live("an agent's own buffer replaces the global one for that agent's sessions only", () =>
+    Effect.gen(function* () {
+      const compaction = yield* SessionCompaction.Service
+      yield* compaction.transform((editor) => editor.configure({ agents: { reader: { buffer: 50_000 } } }))
+      const reader = Agent.ID.make("reader")
+      const as = (input: typeof nearInput, agent: Agent.ID) => ({
+        ...input.context,
+        agent: { id: agent, info: Agent.Info.default(agent) },
+      })
+      const due = (context: ReturnType<typeof as>) =>
+        compaction.compact({ reason: "auto", context }).pipe(Effect.map((outcome) => outcome.status !== "skipped"))
+      // 60k of a 100k window: past the reader's 50k ceiling, short of the default one.
+      expect(yield* due(as(input(60_000), Agent.defaultID))).toBe(false)
+      expect(yield* due(as(input(40_000), reader))).toBe(false)
+      expect(yield* due(as(input(60_000), reader))).toBe(true)
+    }),
+  )
+
+  it.live("an agent's `at` compacts at that many tokens whatever the window, and never later than the buffer", () =>
+    Effect.gen(function* () {
+      const compaction = yield* SessionCompaction.Service
+      yield* compaction.transform((editor) => editor.configure({ agents: { reader: { at: 30_000 } } }))
+      const reader = Agent.ID.make("reader")
+      const as = (input: typeof nearInput, agent: Agent.ID) => ({
+        ...input.context,
+        agent: { id: agent, info: Agent.Info.default(agent) },
+      })
+      const due = (context: ReturnType<typeof as>) =>
+        compaction.compact({ reason: "auto", context }).pipe(Effect.map((outcome) => outcome.status !== "skipped"))
+      expect(yield* due(as(input(25_000), reader))).toBe(false)
+      expect(yield* due(as(input(35_000), reader))).toBe(true)
+      expect(yield* due(as(input(35_000), Agent.defaultID))).toBe(false)
+      // Above the window's own ceiling `at` changes nothing: the lower of the two wins.
+      yield* compaction.transform((editor) => editor.configure({ agents: { reader: { at: 1_000_000 } } }))
+      expect(yield* due(as(input(60_000), reader))).toBe(false)
+      // With no known window `at` is the only ceiling there is.
+      yield* compaction.transform((editor) => editor.configure({ agents: { reader: { at: 30_000 } } }))
+      const unknown = (context: ReturnType<typeof as>) => ({
+        ...context,
+        model: { ...context.model, limit: { ...context.model.limit, context: 0, input: undefined } },
+      })
+      expect(yield* due(unknown(as(input(35_000), reader)))).toBe(true)
+      expect(yield* due(unknown(as(input(35_000), Agent.defaultID)))).toBe(false)
     }),
   )
 })

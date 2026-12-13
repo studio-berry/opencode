@@ -1,5 +1,5 @@
 <!-- Upstream sync: merge anomalyco/opencode dev (the `upstream` branch) into `main`.
-     The weekly sync-upstream workflow opens these with this body. If you open one by
+     The daily sync-upstream workflow opens these with this body. If you open one by
      hand, use ?template=upstream-sync.md. Merge with a merge commit, never squash or rebase. -->
 
 ### Upstream range

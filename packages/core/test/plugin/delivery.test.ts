@@ -13,6 +13,7 @@ import { DeliveryPlugin } from "@opencode/core/plugin/delivery"
 import { execute } from "@opencode/core/tool/runtime"
 import { Session } from "@opencode/core/session"
 import { it } from "../lib/effect"
+import { noToolCalls } from "../lib/tool"
 import { host } from "./host"
 
 const sessionID = Session.ID.make("ses_delivery")
@@ -59,6 +60,7 @@ const toolContext: Tool.Context = {
   messageID: SessionMessage.ID.make("msg_delivery_tool"),
   id: Tool.CallID.make("call_delivery"),
   progress: () => Effect.void,
+  tool: noToolCalls,
 }
 
 interface Sent {

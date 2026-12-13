@@ -29,7 +29,7 @@ export function verify(
     "graph" in input
       ? inGraph(input.graph, input.fragment)
       : { representationDigest: input.representationDigest, selector: ResearchRecord.parseSelector(input.selector) }
-  if (Canonical.blobDigest(input.bytes) !== target.representationDigest)
+  if (!Canonical.blobMatches(input.bytes, target.representationDigest))
     throw new ContractError("digest-mismatch", "the representation's bytes do not match its digest")
   const bytes = input.bytes
   const selector = target.selector
@@ -50,7 +50,7 @@ export function verify(
     throw new ContractError("selector-mismatch", "the quote does not equal the stored bytes")
   return {
     quote: selector.quote,
-    quoteDigest: Canonical.blobDigest(span),
+    quoteDigest: Canonical.blobDigest(span, Canonical.algorithmOf(target.representationDigest)),
     representationDigest: target.representationDigest,
   }
 }

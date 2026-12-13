@@ -7,7 +7,16 @@
   "type": "module",
   "license": "MIT",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./arm": "./src/arm.ts",
+    "./answer": "./src/answer.ts",
+    "./answer-render": "./src/answer-render.ts",
+    "./evidence": "./src/evidence.ts",
+    "./integrity": "./src/integrity.ts",
+    "./ratings": "./src/ratings.ts",
+    "./record": "./src/record.ts",
+    "./review": "./src/review.ts",
+    "./screening": "./src/screening.ts"
   },
   "scripts": {
     "test": "bun test --only-failures",

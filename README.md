@@ -1,3 +1,8 @@
+> [!NOTE]
+> **This is studio-berry/opencode, a fork.** It is the CLI harness of the research assistant: an orchestrator as the default
+> agent, loop mode, and a research harness behind the `research` flag. See [docs/](docs/README.md) for what the fork
+> adds. Everything below is upstream's README.
+
 <p align="center">
   <a href="https://opencode.ai">
     <picture>

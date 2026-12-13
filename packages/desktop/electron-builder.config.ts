@@ -8,6 +8,7 @@ import { DESKTOP_NATIVE_ENGLISH } from "@opencode/app/i18n/desktop-native"
 import { CLI_BINARIES, getCurrentCli, nodePtyPackage } from "./script/utils"
 import { previewBinding, verifyPreviewBinding } from "./script/preview-binding"
 import { type Brand, isOpenCode, loadBrand } from "./brand"
+import { setMachOUuid } from "./script/macho-uuid"
 
 const packageDir = path.dirname(fileURLToPath(import.meta.url))
 
@@ -44,10 +45,16 @@ function resolveChannel() {
 
 // OpenCode's own builds keep updating from opencode.ai. A brand without a feed for the channel gets no publish config,
 // so electron-builder writes no app-update.yml and the updater plugin stays off.
+//
+// The update service answers a multi-range request that carries electron-updater's `Cache-Control: no-cache` with the
+// whole file instead of `multipart/byteranges`, so every differential download failed and fell back to the full
+// installer. One range per request keeps it differential. A brand's own feed keeps electron-updater's default.
 function publishFor(brand: Brand, channel: "dev" | "beta" | "prod") {
   const url = brand.updates?.[channel]
+  if (!url) return null
 
-  return url ? { provider: "generic" as const, url, channel: "latest" } : null
+  const feed = { provider: "generic" as const, url, channel: "latest" }
+  return isOpenCode(brand) ? { ...feed, useMultipleRangeRequest: false } : feed
 }
 
 // libappimage (used by AppImageLauncher) resolves the .desktop entry inside an
@@ -179,8 +186,16 @@ const getBase = (brand: Brand, channel: "dev" | "beta" | "prod", appId: string):
 
       // With an Icon Composer mac.icon, electron-builder bundles the ICNS that actool generates as the pre-macOS 26
       // fallback. That one tops out at 256px and draws a light ring around the squircle, so ship ours instead.
-      if (context.electronPlatformName === "darwin")
+      if (context.electronPlatformName === "darwin") {
         await copyFile(path.join(packageDir, "resources/icons/icon.icns"), path.join(resources, "icon.icns"))
+        // Give the main executable its own LC_UUID instead of stock Electron's, which macOS Local Network privacy
+        // would otherwise share with every app on the same Electron version (#65751). Signing runs after this hook.
+        const app = context.packager.appInfo
+        await setMachOUuid(
+          path.join(context.appOutDir, `${app.productFilename}.app`, "Contents", "MacOS", app.productFilename),
+          `${appId} ${app.version} ${arch}`,
+        )
+      }
 
       if (context.electronPlatformName !== "win32") return
 
@@ -214,6 +229,8 @@ const getBase = (brand: Brand, channel: "dev" | "beta" | "prod", appId: string):
         NSMicrophoneUsageDescription: DESKTOP_NATIVE_ENGLISH["desktop.microphoneUsage"],
         // Sites in the browser pane may ask for the camera; without this key macOS ends the app when it asks.
         NSCameraUsageDescription: DESKTOP_NATIVE_ENGLISH["desktop.cameraUsage"],
+        // Without it the Local Network prompt shows macOS's generic text instead of what OpenCode uses it for (#65751).
+        NSLocalNetworkUsageDescription: DESKTOP_NATIVE_ENGLISH["desktop.localNetworkUsage"],
         // The CLI server and its terminals run as children of the app, so macOS asks for their access to
         // these protected locations in the app's name. The prompt shows the description (#56479).
         NSDocumentsFolderUsageDescription: DESKTOP_NATIVE_ENGLISH["desktop.documentsFolderUsage"],

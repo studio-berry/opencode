@@ -23,6 +23,12 @@ const context = (call: string) => ({
 const made: string[] = []
 const opened: { close(): void }[] = []
 
+/** The hash algorithm the helpers below make revisions and digests with; `cleanup` sets it back to SHA-256. */
+let algorithm: Canonical.Algorithm = "sha256"
+export function useAlgorithm(next: Canonical.Algorithm) {
+  algorithm = next
+}
+
 /** A fresh project directory, removed by `cleanup`. */
 export function project() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "research-store-"))
@@ -32,12 +38,14 @@ export function project() {
 
 /** Closes every store a test opened, since Windows will not remove a directory with an open database in it. */
 export function cleanup() {
+  algorithm = "sha256"
   opened.splice(0).forEach((store) => store.close())
   made.splice(0).forEach((directory) => fs.rmSync(directory, { recursive: true, force: true }))
 }
 
 export function open(directory = project(), options: Partial<Store.Options> = {}) {
-  return track(Store.open(directory, { projectId: PROJECT, ...options }))
+  const chosen = algorithm === "sha256" ? {} : { algorithm }
+  return track(Store.open(directory, { projectId: PROJECT, ...chosen, ...options }))
 }
 
 export function track<T extends { close(): void }>(store: T) {
@@ -53,16 +61,19 @@ const revision = (
   body: unknown,
   parent: unknown = "none",
 ) =>
-  ResearchRecord.create({
-    projectId: PROJECT,
-    kind,
-    schema: `${kind}@1`,
-    objectId,
-    parent,
-    author,
-    context: context(call),
-    body,
-  })
+  ResearchRecord.create(
+    {
+      projectId: PROJECT,
+      kind,
+      schema: `${kind}@1`,
+      objectId,
+      parent,
+      author,
+      context: context(call),
+      body,
+    },
+    algorithm,
+  )
 
 /** A source and the copy that holds `bytes`, which must already be admitted. */
 export function acquired(name: string, bytes: Uint8Array) {
@@ -73,7 +84,7 @@ export function acquired(name: string, bytes: Uint8Array) {
   })
   const copy = revision("copy", `copy-${name}`, program, `call-${name}`, {
     source: ResearchRecord.refOf(source),
-    blob: Canonical.blobDigest(bytes),
+    blob: Canonical.blobDigest(bytes, algorithm),
     mediaType: "application/pdf",
     size: bytes.length,
     content: "full-text",
@@ -87,9 +98,9 @@ export function acquired(name: string, bytes: Uint8Array) {
 export function extracted(copy: ResearchRecord.Revision, text: Uint8Array, tree: Uint8Array) {
   return revision("representation", `representation-${copy.objectId}`, program, "call-extract", {
     copy: ResearchRecord.refOf(copy),
-    blob: Canonical.blobDigest(text),
+    blob: Canonical.blobDigest(text, algorithm),
     extractor: { id: "plain-text", version: "1" },
-    tree: { digest: Canonical.blobDigest(tree), schema: "none" },
+    tree: { digest: Canonical.blobDigest(tree, algorithm), schema: "none" },
     ocr: false,
   })
 }
@@ -104,7 +115,7 @@ export function quoted(
 ) {
   return revision("fragment", `fragment-${start}-${end}`, program, "call-quote", {
     representation: ResearchRecord.refOf(representation),
-    representationDigest: Canonical.blobDigest(text),
+    representationDigest: Canonical.blobDigest(text, algorithm),
     selector: { profile: "utf8-bytes@1", start, end, quote },
     before: "",
     after: "",

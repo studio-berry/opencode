@@ -123,8 +123,10 @@ describe("opencode research adopt and reject", () => {
       adopting.prompt,
     )
     expect(adopting.shown).toHaveLength(1)
-    expect(adopting.shown[0]).toContain(lib.claim.revisionId)
-    expect(adopting.shown[0]).toContain(`supports evidence-1: "${QUOTE}"`)
+    expect(adopting.shown[0]).toContain(`(revision ${lib.claim.revisionId.replace(/^sha256:/, "").slice(0, 8)})`)
+    // Ids are internal names: the prompt shows the claim's words and each quote, not the evidence's id.
+    expect(adopting.shown[0]).toContain(`- supports: "${QUOTE}"`)
+    expect(adopting.shown[0]).not.toContain("evidence-1")
     expect(adopting.shown[0]).toContain("Reason: matches the series")
     const decision = lib.store.graph().get(adopted!.decision, "decision")
     expect(decision).toMatchObject({

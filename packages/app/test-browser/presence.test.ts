@@ -198,6 +198,8 @@ describe("createPresence", () => {
     view.element.append(child)
     view.element.style.transitionProperty = "opacity"
     view.element.style.transitionDuration = "200ms"
+    // happy-dom has getAnimations() but never starts CSS transitions, so report the running one a browser would.
+    view.element.getAnimations = () => [Object.assign(new Animation(), { transitionProperty: "opacity" })]
 
     view.setShow(false)
     expect(view.presence.state()).toBe("hiding")
@@ -210,6 +212,15 @@ describe("createPresence", () => {
     view.setShow(false)
     expect(view.presence.state()).toBe("hiding")
     view.element.dispatchEvent(new TransitionEvent("transitioncancel", { propertyName: "opacity" }))
+    expect(view.presence.state()).toBe("hidden")
+  })
+
+  test("hides at once when the transition rule is idle", () => {
+    const view = setup({ show: true })
+    view.element.style.transitionProperty = "color"
+    view.element.style.transitionDuration = "150ms"
+
+    view.setShow(false)
     expect(view.presence.state()).toBe("hidden")
   })
 
