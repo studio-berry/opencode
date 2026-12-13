@@ -11,10 +11,10 @@ So both are frozen, in the way a pre-registered study freezes its measures. A ve
 inputs to outputs. Anything that changes the output is a new version, decided in the open and recorded with its reason.
 Results under different versions are reported as such and never pooled.
 
-| Instrument       | Frozen version                                       | Code                                     | What pins it                                                                             |
-| ---------------- | ---------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Authority rubric | `authority-rubric` v1 (frozen 2026-12-11)            | `src/rating.ts`                          | 30 cases, the source digest, the parameter digest and skill pin                          |
-| PDF extractor    | `research-pdf` `3+pdfjs-6.4.299` (frozen 2026-12-11) | `src/pdf.ts`, `src/ocr.ts`, `pdfjs-dist` | the source digests, the exact pdf.js version, a fixture digest, and the C3 corpus record |
+| Instrument       | Frozen version                                       | Code                                     | What pins it                                                                            |
+| ---------------- | ---------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------- |
+| Authority rubric | `authority-rubric` v1 (frozen 2026-12-11)            | `src/rating.ts`                          | 30 cases, the source digest, the parameter digest and skill pin                         |
+| PDF extractor    | `research-pdf` `4+pdfjs-6.4.299` (frozen 2026-12-12) | `src/pdf.ts`, `src/ocr.ts`, `pdfjs-dist` | the source digests, the exact pdf.js version, fixture digests, and the C3 corpus record |
 
 [`frozen.json`](frozen.json) holds every pin. [`test/freeze/freeze.test.ts`](test/freeze/freeze.test.ts) checks them
 all, and fork-check runs it on every pull request that touches a research package.
@@ -75,17 +75,26 @@ measure.
 5. Report results under v1 and v2 separately. To compare them, rerun the old answers under v2 from the record and
    report both.
 
-### PDF extractor 3 to 4
+### PDF extractor N to N+1
 
-1. Change the heuristics, and set `VERSION` in `pdf.ts` to `4+pdfjs-<version>`. A pdf.js upgrade alone also needs a new
-   version string, since `PDFJS` is part of it.
+1. Change the heuristics, and set `VERSION` in `pdf.ts` to `<N+1>+pdfjs-<version>`. A pdf.js upgrade alone also needs
+   a new version string, since `PDFJS` is part of it.
 2. Replace the `research-pdf` entry's pins with the new version's: sources, pdf.js and fixtures. The old extractor's
    code is not kept. Stored representations keep their text and their `extractor.version`, so nothing needs it to run
    again.
 3. In research-assistant, run `bun freeze-extractor.ts <this checkout> <corpus> --write`. It writes a new record next
    to the old one and refuses to overwrite a frozen record. Score C3 again under its protocol, with the hand check,
-   before you rely on the new version. Never set a version 4 score against a version 3 score without naming both.
+   before you rely on the new version, unless the new record shows the corpus reads exactly as before. Never set a
+   score under one version against a score under another without naming both.
 4. A store can hold text from both versions. Each representation names its version, so the two can be told apart.
+
+### Bump record
+
+| From | To  | Date       | Reason                                                                                                                                                                                                                     | Corpus                                                                                                                                              |
+| ---- | --- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3    | 4   | 2026-12-12 | Type 3 bitmap fonts (old dvips output): OT1 ligature slots read as their letters, a space drawn back over a ligature is not a word gap, and a control character in a non-text font reads as U+FFFD instead of being stored | All 48 corpus files read to the same blocks and text as under 3 (the truncated extra is refused by both), so C3 scores under 3 hold for 4 unchanged |
+
+The `TYPE3` fixture pins the new behaviour; `PAPER` reads the same under both versions.
 
 ## Known limits
 

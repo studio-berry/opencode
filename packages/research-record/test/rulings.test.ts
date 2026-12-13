@@ -167,6 +167,48 @@ describe("agent citation amendments: the latest commit wins", () => {
   })
 })
 
+describe("agent citation amendments: a tie within one commit", () => {
+  const metadata = named("judgment metadata")
+  const { revisionId: _, ...preimage } = metadata
+  const field = (metadata.body as { field: string }).field
+  const amend = (objectId: string, value: string) =>
+    ResearchRecord.create({ ...preimage, objectId, body: { ...preimage.body, value } })
+  const a = amend("judgment-metadata-a", "Value A")
+  const b = amend("judgment-metadata-b", "Value B")
+  const winner = [a, b].toSorted((x, y) => (x.revisionId < y.revisionId ? -1 : 1)).at(-1)!
+
+  test("the greater revision id wins, whichever entry the graph was given last", () => {
+    for (const order of [
+      [a, b],
+      [b, a],
+    ]) {
+      const graph = graphWith(...order.map((revision) => ({ seq: 12, revision })))
+      expect(Tier.citation(graph, refOf("source"), graph.lastSeq)[field]).toEqual({
+        value: (winner.body as { value: string }).value,
+        from: "agent",
+      })
+    }
+  })
+
+  test("every source reads the same fields for any order of the entries within each commit", () => {
+    const entries = [...base, { seq: 12, revision: a }, { seq: 12, revision: b }]
+    const sources = entries.filter((entry) => entry.revision.kind === "source").map((entry) => entry.revision)
+    const read = (graph: Graph.Graph) =>
+      sources.map((source) => Tier.citation(graph, ResearchRecord.refOf(source), graph.lastSeq))
+    const expected = read(Graph.make(file.projectId, entries))
+    // A seeded shuffle, so a failure reproduces.
+    let state = 157
+    const random = () => (state = (state * 1103515245 + 12345) % 2 ** 31) / 2 ** 31
+    for (let round = 0; round < 50; round++) {
+      const shuffled = entries
+        .map((entry) => ({ entry, key: random() }))
+        .toSorted((x, y) => x.key - y.key)
+        .map((item) => item.entry)
+      expect(read(Graph.make(file.projectId, shuffled))).toEqual(expected)
+    }
+  })
+})
+
 describe("claim-basis", () => {
   test("a snapshot of a corrected claim carries the history it needs to load", () => {
     const claim = named("claim")

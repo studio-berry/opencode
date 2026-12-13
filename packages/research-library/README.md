@@ -103,7 +103,7 @@ Measured with `bench/title-eval.ts` and `bench/title-search-eval.ts` (Dec 2026):
 
 On the corpus PDFs with known DOIs (40), the search found the right DOI for 16 and a wrong one for none. Known limits: a
 bilingual paper's first title may be the one not registered; the layout rule can run a title into an author line set
-in the same large type; a TeX ligature or split glyph survives into the title; OCR'd scans and cover sheets in
+in the same large type; a word that an old TeX bitmap font's spacing splits ("memb ership") stays split in the title; OCR'd scans and cover sheets in
 body type (NBER's, a repository's) get no title.
 
 ### A source's standing (`standing.ts`, #59)
@@ -216,14 +216,18 @@ most 5), and bodies are capped at 50 MiB.
   `Add.Options.ocr` swaps the engine, or turns OCR off; `Pdf.Options.forceOcr` reads a page's scan even when it has a
   text layer, for measuring OCR on scans that already carry one.
 - OCR text is marked three ways: the representation's `ocr` is true (claims citing it carry the `ocr` tier flag), the
-  extractor's version names the engine (`3+pdfjs-6.4.299+ocr-tesseract-5.4.0.20240606-eng`, or
+  extractor's version names the engine (`4+pdfjs-6.4.299+ocr-tesseract-5.4.0.20240606-eng`, or
   `...+ocr-tesseract-wasm-5.1.0-288-g2a9c1+core-7.0.0-simd+model-4.0.0-best-int-eng` for the carried one), and the tree lists the
   pages OCR read (`ocr`), so its error rate can be measured apart from text layers'. A PDF with a text layer on every
   page extracts exactly as before.
 - The extractor's version names pdf.js too, since another pdf.js can lay the same bytes out differently.
+- A glyph whose Unicode decodes to a control character is never stored raw. In an old TeX Type 3 bitmap font, whose
+  glyphs are named by their codes, OT1's ligature codes 11 to 15 read as ff, fi, fl, ffi and ffl inside the word they
+  print in (pdf.js alone gives "di erent" and "We nd"); any other control character reads as U+FFFD. A space drawn back
+  over a ligature, as some typesetters do for every ligature ("fi ndings"), is not read as a word gap.
 - The structure tree (`research-tree@1`) is built once per copy and extractor version and stored, so nothing later
   depends on re-running extraction.
-- Extractor `3+pdfjs-6.4.299` is frozen (2026-12-11): `pdf.ts`, `ocr.ts` and the pdf.js version are pinned, so a
+- Extractor `4+pdfjs-6.4.299` is frozen (2026-12-12; version 3 reads the test corpus identically): `pdf.ts`, `ocr.ts` and the pdf.js version are pinned, so a
   heuristic change fails the freeze test until `VERSION` is bumped. See [FREEZE.md](FREEZE.md).
 
 Known limits: reading order follows the PDF's content stream, which is wrong for some two-column layouts and tables;

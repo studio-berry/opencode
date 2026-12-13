@@ -176,7 +176,7 @@ A test walks every vector body and fails on a digest that is neither listed nor 
 
 ### Effective citation
 
-A source's citation fields come from its program revision, overridden by attested researcher `metadata` decisions, then by agent `metadata` judgments where neither has the field. Within one voice the latest commit wins. A field from a judgment carries the `agent-metadata` flag.
+A source's citation fields come from its program revision, overridden by attested researcher `metadata` decisions, then by agent `metadata` judgments where neither has the field. Within one voice the latest commit wins. Two agent judgments on the same field of one source in the same commit are ordered by revision id, and the greater wins, so every reader of the same revisions and sequences reads the same field; a researcher decision cannot tie, because its object id is derived from the source and field and one object has at most one revision in a commit. A field from a judgment carries the `agent-metadata` flag.
 
 ### Standing rulings
 
@@ -234,9 +234,7 @@ What a `claim-basis@2` snapshot promises, given the same facts (`verified`, `sho
 - The rule run on that graph returns the same basis and members.
 - An earlier snapshot among the members, under either rule, still checks there.
 
-The members are worked out from the selected claims, not from the snapshot, so the snapshot's own `output` artifact is not among them. A reader who loads the snapshot revision beside its members adds that artifact and what it refers to.
-
-One thing is outside the promise under either rule. When two agents amend the same field of one source in the same commit, `citation` takes whichever the graph was given last. A store keeps its order, but a reader who rebuilds a graph from members and sequences alone may see the other value.
+The members are worked out from the selected claims, not from the snapshot, so the snapshot's own `output` artifact is not among them. What travels with a snapshot revision (`Basis.carried`) is the snapshot, its members, and what the snapshot reaches under rules 1 and 2 at its fence: its output artifact, what that artifact refers to, and the head at the fence of each object met that is not a member. Under `claim-basis@2` that set loads as a graph, the snapshot checks there, and each selected claim reads the tier and flags its members give it. An exporter of a snapshot writes that set.
 
 The cost is size. One receipt brings everything written beside a basis revision, and an earlier snapshot used as an input brings its whole basis. On the frozen vectors the same output has 14 members under `claim-basis@1` and 17 under `claim-basis@2`.
 
