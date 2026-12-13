@@ -179,7 +179,7 @@ system prompt, and every receipt pins the skills it worked under.
 
 A run chooses its method skills in its protocol, before the first search: `research_protocol` takes `skills`, a list of
 skill ids. Leaving it out chooses the defaults (`scope-question`, `search-strategy`, `read-and-quote`,
-`find-detractors`, `write-from-claims`), the skills every run worked under before runs could choose. Each skill serves
+`find-detractors`, `write-from-claims`, `review-answer`), the skills every run worked under before runs could choose. Each skill serves
 one or more roles, and an agent gets the chosen skills of its role, in the order the protocol names them. The build also
 ships `scoping-review`, a lead skill for mapping questions (what has been studied, how and where), which a protocol can
 choose in place of `scope-question`.
