@@ -3,11 +3,12 @@ import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Effect, Fiber, Layer, Queue, Stream } from "effect"
-import { AIError, InvalidRequestError } from "@opencode/ai/effect"
+import { AIError } from "@opencode/ai/effect"
 import type { Tool } from "@opencode/schema/tool"
 import { Agent } from "@opencode/core/agent"
 import { Bus } from "@opencode/core/bus"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
+import { Flag } from "@opencode/core/flag"
 import { Location } from "@opencode/core/location"
 import { Permission } from "@opencode/core/permission"
 import { AgentPlugin } from "@opencode/core/plugin/agent"
@@ -26,14 +27,18 @@ import { testEffect } from "../lib/effect"
 import { agentHost, host } from "./host"
 
 const it = testEffect(
-  AppNodeBuilder.build(LayerNode.group([Agent.node, Bus.node, Location.node, AppProcess.node, ShellSelect.node]), [
-    Global.node.replace(
-      Layer.succeed(Global.Service, Global.Service.of(Global.make({ data: "/d", config: "/c", tmp: "/t" }))),
-    ),
-    Location.node.replace(
-      Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make("/project") }))),
-    ),
-  ]) as unknown as Layer.Layer<unknown, never>,
+  AppNodeBuilder.build(
+    LayerNode.group([Agent.node, Bus.node, Location.node, AppProcess.node, ShellSelect.node, Flag.node]),
+    [
+      Flag.node.replace(Flag.testLayer()),
+      Global.node.replace(
+        Layer.succeed(Global.Service, Global.Service.of(Global.make({ data: "/d", config: "/c", tmp: "/t" }))),
+      ),
+      Location.node.replace(
+        Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make("/project") }))),
+      ),
+    ],
+  ) as unknown as Layer.Layer<unknown, never>,
 )
 
 const lead = Session.ID.make("ses_loop_lead")
@@ -142,7 +147,7 @@ const install = Effect.fnUntraced(function* (
           if (text === "OVERFLOW")
             return yield* Effect.fail(
               new AIError({
-                reason: new InvalidRequestError({ message: "Too long", classification: "context-overflow" }),
+                reason: new AIError.ContextOverflow({ message: "Too long" }),
               }),
             )
           return { text }

@@ -101,6 +101,8 @@ export type SessionInboxCompactionPayload = {}
 
 export type ShellID = string
 
+export type CredentialID = string
+
 export type SessionMessageNative = { [x: string]: JsonValue }
 
 export type SessionMessageToolStateStreaming = { status: "streaming"; input: string }
@@ -155,6 +157,43 @@ export type SessionStatsToolUsage = {
 
 export type SessionStatsActivity = { date: string; steps: number }
 
+export type SessionContextUsageCacheTokens = { input: number; cacheRead: number; cacheWrite: number }
+
+export type SessionContextUsageMediaDim = { width: number; height: number; mime: string }
+
+export type SessionContextUsagePromptSource = "live" | "estimated"
+
+export type SessionContextUsagePromptPart = {
+  label: string
+  source: string
+  chars: number
+  tokens: number
+  text?: string
+}
+
+export type SessionContextUsageBucketID =
+  | "codemode"
+  | "files"
+  | "shell"
+  | "agents"
+  | "media"
+  | "compaction"
+  | "notices"
+  | "skills"
+  | "agents_global"
+  | "agents_local"
+  | "mcp"
+  | "cm_catalog"
+  | "baseline"
+  | "reasoning"
+  | "chat"
+
+export type SessionContextUsageItemRefKind = "system" | "tools" | "instruction" | "message" | "part" | "compaction"
+
+export type SessionContextUsageRawSlot = "system" | "tools" | "messages"
+
+export type SessionContextUsageRawRole = "system" | "tools" | "user" | "assistant" | "tool"
+
 export type InstructionEntryKey = string
 
 export type EventID = string
@@ -188,6 +227,7 @@ export type ModelType =
   | "realtime"
   | "embedding"
   | "transcription"
+  | "speech"
   | (string & {})
 
 export type ModelReasoningField = "reasoning" | "reasoning_content" | "reasoning_text" | (string & {})
@@ -199,6 +239,10 @@ export type ModelCacheFormat = "anthropic" | "alibaba"
 export type ModelMediaInput = "assets" | "state" | "root"
 
 export type ToolFreeformFormat = "text" | "regex" | "lark"
+
+export type ModelSpeed = { base: string; id: string; faster: boolean }
+
+export type ModelPromotion = { factor: number; until: string }
 
 export type MoneyUSDPerMillionTokens = number
 
@@ -243,8 +287,6 @@ export type IntegrationID = string
 export type IntegrationMethodID = string
 
 export type IntegrationEnvMethod = { type: "env"; names: Array<string> }
-
-export type CredentialID = string
 
 export type ConnectionStatus = { status: "needs_auth"; message: string; url?: string }
 
@@ -296,6 +338,17 @@ export type McpResourceTemplate = {
   mimeType?: string
 }
 
+export type McpResourceContentPart =
+  | { type: "text"; uri: string; text: string; mimeType?: string; _meta?: { [x: string]: JsonValue } }
+  | { type: "blob"; uri: string; blob: string; mimeType?: string; _meta?: { [x: string]: JsonValue } }
+
+export type McpAppCallResult = {
+  isError: boolean
+  content: Array<{ [x: string]: JsonValue }>
+  structuredContent?: JsonValue
+  _meta?: { [x: string]: JsonValue }
+}
+
 export type PtyTicketConnectToken = { ticket: string; expires_in: number }
 
 export type CredentialKey = { type: "key"; key: string; metadata?: { [x: string]: JsonValue } }
@@ -331,6 +384,10 @@ export type FormMetadata1 = { [x: string]: any }
 export type FormWhen1 = { key: string; op: "eq" | "neq"; value: string | number | boolean }
 
 export type FormValue1 = string | number | boolean | Array<string>
+
+export type EnvSecretName = string
+
+export type EnvSecretScope = "global" | "project"
 
 export type SessionStatus =
   | { type: "idle" }
@@ -388,6 +445,8 @@ export type ArtifactVisibility = "local" | "private" | "public"
 export type ArtifactID = string
 
 export type ArtifactTime = { created: number; updated: number }
+
+export type EnvSecretID = string
 
 export type MachineTransport =
   | { type: "websocket" }
@@ -451,6 +510,8 @@ export type ConfigWorktree = { directory: string }
 export type ConfigModelReasoning =
   | { supported: false }
   | { supported: true; toggle?: boolean; effort?: Array<string>; budget?: { min?: number; max?: number } }
+
+export type ConfigIdentityToken = "access" | "id"
 
 export type ConfigShellOption = { path: string; name: string; acceptable: boolean }
 
@@ -746,6 +807,44 @@ export type SessionStatsTools =
   | { mode: "summary"; totals: SessionStatsToolTotals }
   | { mode: "detail"; totals: SessionStatsToolTotals; usage: Array<SessionStatsToolUsage> }
 
+export type SessionContextUsageCache = {
+  last: SessionContextUsageCacheTokens
+  session: SessionContextUsageCacheTokens
+  misses: number
+}
+
+export type SessionContextUsageMedia = { count: number; bytes: number; dims?: Array<SessionContextUsageMediaDim> }
+
+export type SessionContextUsagePrompt = {
+  source: SessionContextUsagePromptSource
+  system: Array<SessionContextUsagePromptPart>
+  tools: Array<SessionContextUsagePromptPart>
+}
+
+export type SessionContextUsageStep = {
+  seq: number
+  messageID: SessionMessageID
+  prompt: number
+  input: number
+  output: number
+  reasoning: number
+  cacheRead: number
+  cacheWrite: number
+  delta: number
+  primary?: SessionContextUsageBucketID
+  label: string
+}
+
+export type SessionContextUsageItemRef = {
+  kind: SessionContextUsageItemRefKind
+  source?: string
+  messageID?: SessionMessageID
+  partID?: string
+  index?: number
+  name?: string
+  toolName?: string
+}
+
 export type InstructionEntryInfo = { key: InstructionEntryKey; value: JsonValue }
 
 export type InstructionEntrySnapshot = Array<{ key: InstructionEntryKey; value: JsonValue; removed: boolean }>
@@ -807,6 +906,15 @@ export type ModelCost = {
   input: MoneyUSDPerMillionTokens
   output: MoneyUSDPerMillionTokens
   cache: { read: MoneyUSDPerMillionTokens; write: MoneyUSDPerMillionTokens }
+}
+
+export type GenerateTranscriptionResult = {
+  text: string
+  language?: string
+  duration?: number
+  cost?: MoneyUSD
+  tokens?: GenerateUsage
+  native?: GenerateNative
 }
 
 export type GenerateVideoRunning = { id: GenerateVideoID; status: "running" }
@@ -913,6 +1021,7 @@ export type ConnectionCredentialInfo = {
   label: string
   method: "key" | "oauth" | "external"
   status?: ConnectionStatus
+  experimental?: { identity?: string }
 }
 
 export type ConnectionEnvInfo = { type: "env"; name: string; status?: ConnectionStatus }
@@ -923,6 +1032,7 @@ export type IntegrationAttempt = {
   instructions: string
   mode: "auto" | "code"
   paste?: true
+  notice?: string
   time: { created: number; expires: number }
 }
 
@@ -936,6 +1046,8 @@ export type McpServer = {
 }
 
 export type McpResourceCatalog = { resources: Array<McpResource>; templates: Array<McpResourceTemplate> }
+
+export type McpResourceContent = { server: string; uri: string; contents: Array<McpResourceContentPart> }
 
 export type Project = {
   id: ProjectID
@@ -1151,6 +1263,15 @@ export type ArtifactInfo = {
   time: ArtifactTime
 }
 
+export type EnvSecretSummary = {
+  id: EnvSecretID
+  name: EnvSecretName
+  scope: EnvSecretScope
+  projectID?: ProjectID
+  timeCreated: number
+  timeUpdated: number
+}
+
 export type MachineStatus =
   | { type: "unpaired" }
   | { type: "offline" }
@@ -1242,6 +1363,7 @@ export type SessionMessageCompactionCompleted = {
   status: "completed"
   reason: "auto" | "manual"
   model?: ModelRef
+  credentialID?: CredentialID
   native?: SessionMessageNative
   summary: string
   cost?: MoneyUSD
@@ -1249,6 +1371,16 @@ export type SessionMessageCompactionCompleted = {
 }
 
 export type SessionStatsModelUsage = { model: ModelRef; steps: number; tokens: TokenUsageInfo; cost: MoneyUSD }
+
+export type SessionContextUsageWindow = {
+  measured: number
+  limit: number
+  compactionTrigger?: number
+  reserve?: number
+  lastOutput: number
+  lastReasoning: number
+  model?: ModelRef
+}
 
 export type ProviderSettings = {
   timeout?: number | false
@@ -1313,6 +1445,7 @@ export type GenerateImageResult = {
   cost?: MoneyUSD
   tokens?: GenerateUsage
   native?: GenerateNative
+  warnings?: Array<string>
 }
 
 export type SessionInboxUserPayload = {
@@ -1369,6 +1502,31 @@ export type FormState =
   | { status: "pending" }
   | { status: "answered"; answer: FormAnswer }
   | { status: "cancelled"; message?: string }
+
+export type SessionContextUsageBucketItem = {
+  id: string
+  label: string
+  tokens: number
+  chars: number
+  ref?: SessionContextUsageItemRef
+  inTok?: number
+  outTok?: number
+}
+
+export type SessionContextUsageRawPart = {
+  index: number
+  slot: SessionContextUsageRawSlot
+  wire: string
+  role: SessionContextUsageRawRole
+  category: SessionContextUsageBucketID
+  title: string
+  chars: number
+  tokens: number
+  offsetTokens: number
+  meta?: string
+  ref?: SessionContextUsageItemRef
+  text?: string
+}
 
 export type SessionAgentSelected = {
   id: EventID
@@ -1614,6 +1772,7 @@ export type SessionStepStarted = {
     assistantMessageID: SessionMessageID
     agent: AgentID
     model: ModelRef
+    credentialID?: CredentialID
     snapshot?: SnapshotID
     started: number
   }
@@ -1816,6 +1975,7 @@ export type SessionCompactionEnded = {
     sessionID: SessionID
     reason: "auto" | "manual"
     model?: ModelRef
+    credentialID?: CredentialID
     native?: SessionMessageNative1
     text: string
     cost?: MoneyUSD
@@ -2214,6 +2374,15 @@ export type ArtifactUpdated = {
   data: {}
 }
 
+export type EnvSecretUpdated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "env_secret.updated"
+  location?: LocationRef
+  data: { name: EnvSecretName; scope: EnvSecretScope; projectID?: ProjectID }
+}
+
 export type SessionStatusUpdated = {
   id: EventID
   created: number
@@ -2434,6 +2603,8 @@ export type SessionMessageToolStateError1 = {
   metadata?: { [x: string]: JsonValue }
 }
 
+export type GenerateTranscriptionResponse = { data: GenerateTranscriptionResult }
+
 export type GenerateVideoCreateResponse = { data: GenerateVideoRunning }
 
 export type BlobInfo = BlobImage | BlobVideo | BlobAudio | BlobFile
@@ -2615,6 +2786,7 @@ export type ProviderInfo = {
   settings?: ProviderSettings
   headers?: { [x: string]: string }
   body?: { [x: string]: any }
+  experimental?: { identity?: string }
 }
 
 export type ModelInfo = {
@@ -2632,6 +2804,7 @@ export type ModelInfo = {
   body?: { [x: string]: any }
   capabilities: ModelCapabilities
   variants: Array<ModelVariant>
+  experimental?: { speed?: ModelSpeed; promotion?: ModelPromotion }
   time: { released: number }
   cost: Array<ModelCost>
   status: "alpha" | "beta" | "deprecated" | "active"
@@ -2795,6 +2968,7 @@ export type ConfigEntry =
                         auth_server_metadata_url?: string
                       }
                     | false
+                  identity?: string
                   disabled?: boolean
                   codemode?: boolean
                   timeout?: { startup?: number; catalog?: number; execution?: number }
@@ -2841,6 +3015,7 @@ export type ConfigEntry =
             settings?: ConfigProviderSettings
             headers?: { [x: string]: string }
             body?: { [x: string]: JsonValue }
+            identity?: string
             models?: {
               [x: string]: {
                 modelID?: string
@@ -2879,6 +3054,21 @@ export type ConfigEntry =
             }
           }
         }
+        identities?: {
+          [x: string]:
+            | {
+                type: "oidc"
+                name: string
+                issuer: string
+                client_id: string
+                client_secret?: string
+                scope?: string
+                token?: ConfigIdentityToken
+                callback_port?: number
+                redirect_uri?: string
+              }
+            | { type: "command"; name: string; command: Array<string> }
+        }
         experimental?: {
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
@@ -2887,21 +3077,27 @@ export type ConfigEntry =
           media_blob?: boolean
           artifacts?: boolean
           console_watches?: boolean
+          model_promotions?: boolean
+          model_speeds?: boolean
           full_codemode?: boolean
           codemode_repl?: boolean
+          codemode_shell_timeout?: boolean
           codemode_agents?: boolean
           machines?: boolean
           home_memory?: boolean
           project_overlay?: boolean
           opencode_api?: boolean
-          mcp_skills?: boolean
           compaction_jobs?: boolean
+          session_tools?: boolean
           sqlite_fts?: boolean
-          google_ai_plan?: boolean
+          portkey?: boolean
           browser_stream_tunnel?: boolean
           rich_media?: boolean
           research?: boolean
           live_delivery?: boolean
+          mcp_apps?: boolean
+          sidebar_multi_select?: boolean
+          env_secrets?: boolean
           video_generate?:
             | boolean
             | { model?: ConfigModelShort | { providerID: string; model: string; variant?: string } }
@@ -2969,6 +3165,24 @@ export type SessionMessageAssistantTool = {
 }
 
 export type FormFields = [FormField, ...Array<FormField>]
+
+export type SessionContextUsageBucket = {
+  id: SessionContextUsageBucketID
+  tokens: number
+  count: number
+  items: Array<SessionContextUsageBucketItem>
+  inTok?: number
+  outTok?: number
+}
+
+export type SessionContextUsageRawInfo = {
+  sessionID: SessionID
+  throughSeq: number
+  source: SessionContextUsagePromptSource
+  model?: ModelRef
+  measuredPrompt: number
+  parts: Array<SessionContextUsageRawPart>
+}
 
 export type SessionInboxItem =
   | { type: "user"; payload: SessionInboxUserPayload1; delivery: SessionInboxDelivery }
@@ -3063,6 +3277,7 @@ export type AutomationInfo = {
   lastRunAt?: number
   lastOutcome?: AutomationOutcome
   lastOutput?: string
+  timeout?: AutomationDuration
   running?: boolean
   state?: JsonValue
   time: { created: number; updated: number }
@@ -3077,6 +3292,7 @@ export type SessionMessageAssistant = {
   type: "assistant"
   agent: AgentID
   model: ModelRef
+  credentialID?: CredentialID
   content: Array<SessionMessageAssistantText | SessionMessageAssistantReasoning | SessionMessageAssistantTool>
   snapshot?: { start?: SnapshotID; end?: SnapshotID; files?: Array<RelativePath> }
   finish?: "stop" | "length" | "tool-calls" | "content-filter" | "error" | "unknown"
@@ -3104,6 +3320,20 @@ export type IntegrationOAuthMethod = { id: IntegrationMethodID; type: "oauth"; l
 export type IntegrationKeyMethod = { type: "key"; label?: string; form?: FormFields }
 
 export type IntegrationExternalMethod = { id: IntegrationMethodID; type: "external"; label: string; form?: FormFields }
+
+export type SessionContextUsageInfo = {
+  sessionID: SessionID
+  throughSeq: number
+  compacted: boolean
+  compactionCount: number
+  estimatedTotal: number
+  window: SessionContextUsageWindow
+  cache: SessionContextUsageCache
+  media: SessionContextUsageMedia
+  prompt: SessionContextUsagePrompt
+  buckets: Array<SessionContextUsageBucket>
+  steps: Array<SessionContextUsageStep>
+}
 
 export type SessionInboxEnqueued = {
   id: EventID
@@ -3323,6 +3553,7 @@ export type V2Event =
   | WebsearchUpdated
   | ExperimentalPushUpdated
   | ArtifactUpdated
+  | EnvSecretUpdated
   | SessionStatusUpdated
   | SessionIdle
   | TuiPromptAppend
@@ -4305,6 +4536,21 @@ export type ExperimentalSessionWaitInput = { readonly sessionID: string }
 
 export type ExperimentalSessionWaitOutput = void
 
+export type ExperimentalSessionContextUsageInput = {
+  readonly sessionID: string
+  readonly topItems?: number | undefined
+  readonly includeText?: boolean | undefined
+}
+
+export type ExperimentalSessionContextUsageOutput = { data: SessionContextUsageInfo }["data"]
+
+export type ExperimentalSessionContextRawInput = {
+  readonly sessionID: string
+  readonly includePrompt?: boolean | undefined
+}
+
+export type ExperimentalSessionContextRawOutput = { data: SessionContextUsageRawInfo }["data"]
+
 export type ExperimentalSessionInstructionsEntryListInput = { readonly sessionID: string }
 
 export type ExperimentalSessionInstructionsEntryListOutput = { data: Array<InstructionEntryInfo> }["data"]
@@ -4355,7 +4601,7 @@ export type ModelListInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly types?:
     | ReadonlyArray<
-        "chat" | "decision" | "image" | "video" | "realtime" | "embedding" | "transcription" | (string & {})
+        "chat" | "decision" | "image" | "video" | "realtime" | "embedding" | "transcription" | "speech" | (string & {})
       >
     | undefined
 }
@@ -4383,6 +4629,27 @@ export type ExperimentalGenerateImageInput = {
 }
 
 export type ExperimentalGenerateImageOutput = GenerateImageResponse["data"]
+
+export type ExperimentalGenerateSpeechInput = {
+  readonly model: { readonly id: string; readonly providerID: string; readonly variant?: string }
+  readonly text: string
+  readonly voice?: string | undefined
+  readonly format?: string | undefined
+  readonly speed?: number | undefined
+  readonly language?: string | undefined
+  readonly instructions?: string | undefined
+}
+
+export type ExperimentalGenerateSpeechOutput = globalThis.Uint8Array
+
+export type ExperimentalGenerateTranscriptionInput = {
+  readonly model: { readonly id: string; readonly providerID: string; readonly variant?: string }
+  readonly audio: { readonly data: string; readonly mime: string; readonly name?: string }
+  readonly language?: string | undefined
+  readonly prompt?: string | undefined
+}
+
+export type ExperimentalGenerateTranscriptionOutput = GenerateTranscriptionResponse["data"]
 
 export type ExperimentalGenerateVideoCreateInput = {
   readonly model: { readonly id: string; readonly providerID: string; readonly variant?: string }
@@ -4593,6 +4860,7 @@ export type ExperimentalMcpAddInput = {
               readonly auth_server_metadata_url?: string
             }
           | false
+        readonly identity?: string
         readonly disabled?: boolean
         readonly codemode?: boolean
         readonly timeout?: { readonly startup?: number; readonly catalog?: number; readonly execution?: number }
@@ -4623,6 +4891,25 @@ export type ExperimentalMcpDisconnectInput = {
 }
 
 export type ExperimentalMcpDisconnectOutput = void
+
+export type ExperimentalMcpAppResourceInput = {
+  readonly server: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly sessionID: string
+  readonly uri: string
+}
+
+export type ExperimentalMcpAppResourceOutput = { location: LocationPublicRef; data: McpResourceContent }
+
+export type ExperimentalMcpAppCallInput = {
+  readonly server: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly sessionID: string
+  readonly name: string
+  readonly arguments?: { readonly [x: string]: unknown } | undefined
+}
+
+export type ExperimentalMcpAppCallOutput = { location: LocationPublicRef; data: McpAppCallResult }
 
 export type ExperimentalMcpClientTokenInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
@@ -4896,6 +5183,7 @@ export type EventSubscribeInput = {
         | "websearch.updated"
         | "experimental.push.updated"
         | "artifact.updated"
+        | "env_secret.updated"
         | "session.status"
         | "session.idle"
         | "tui.prompt.append"
@@ -5081,6 +5369,8 @@ export type ExperimentalAutomationCreateInput = {
     | { readonly type: "code"; readonly code: string; readonly args?: JsonValue }
     | { readonly type: "shell"; readonly command: string }
   readonly expires?: string | undefined
+  readonly timeout?: string | undefined
+  readonly state?: JsonValue | undefined
 }
 
 export type ExperimentalAutomationCreateOutput = { data: AutomationInfo }["data"]
@@ -5095,6 +5385,42 @@ export type ExperimentalAutomationListOutput = { data: Array<AutomationInfo> }["
 export type ExperimentalAutomationGetInput = { readonly automationID: string }
 
 export type ExperimentalAutomationGetOutput = { data: AutomationInfo }["data"]
+
+export type ExperimentalAutomationUpdateInput = {
+  readonly automationID: string
+  readonly name?: string | undefined
+  readonly trigger?:
+    | (
+        | { readonly type: "at"; readonly at: string; readonly tz?: string }
+        | { readonly type: "every"; readonly every: string; readonly tz?: string }
+        | { readonly type: "cron"; readonly cron: string; readonly tz?: string }
+        | {
+            readonly type: "event"
+            readonly server: string
+            readonly event: string
+            readonly args?: { readonly [x: string]: JsonValue }
+          }
+      )
+    | undefined
+  readonly action?:
+    | (
+        | {
+            readonly type: "prompt"
+            readonly prompt: string
+            readonly to?:
+              | { readonly session: string; readonly subagent?: never; readonly model?: never }
+              | { readonly subagent: string; readonly session?: never; readonly model?: string }
+          }
+        | { readonly type: "code"; readonly code: string; readonly args?: JsonValue }
+        | { readonly type: "shell"; readonly command: string }
+      )
+    | undefined
+  readonly expires?: string | false | undefined
+  readonly timeout?: string | false | undefined
+  readonly state?: JsonValue | undefined
+}
+
+export type ExperimentalAutomationUpdateOutput = { data: AutomationInfo }["data"]
 
 export type ExperimentalAutomationPauseInput = { readonly automationID: string }
 
@@ -5170,6 +5496,30 @@ export type ExperimentalArtifactsViewInput = {
 }
 
 export type ExperimentalArtifactsViewOutput = globalThis.Uint8Array
+
+export type ExperimentalSecretListInput = {
+  readonly projectID?: string | undefined
+  readonly scope?: ("global" | "project") | undefined
+}
+
+export type ExperimentalSecretListOutput = { data: Array<EnvSecretSummary> }["data"]
+
+export type ExperimentalSecretSetInput = {
+  readonly name: string
+  readonly value: string
+  readonly scope: "global" | "project"
+  readonly projectID?: string | undefined
+}
+
+export type ExperimentalSecretSetOutput = { data: EnvSecretSummary }["data"]
+
+export type ExperimentalSecretRemoveInput = {
+  readonly name: string
+  readonly scope: "global" | "project"
+  readonly projectID?: string | undefined
+}
+
+export type ExperimentalSecretRemoveOutput = void
 
 export type ExperimentalJobListInput = {
   readonly sessionID?: string | undefined
@@ -5455,7 +5805,8 @@ export type ConfigShellsOutput = Array<ConfigShellOption>
 
 export type ExperimentalConfigUpdateInput = {
   readonly shell?: string | null | undefined
-  readonly agents?: { readonly title?: { readonly model?: string | null } } | undefined
+  readonly agents?: { readonly [x: string]: { readonly model?: string | null } } | undefined
+  readonly experimental?: { readonly mcp_apps?: boolean | null; readonly env_secrets?: boolean | null } | undefined
 }
 
 export type ExperimentalConfigUpdateOutput = void

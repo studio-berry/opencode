@@ -114,6 +114,24 @@ async function answer(url: URL) {
           },
         ],
       })
+    // A trial search and a registration, shaped after ClinicalTrials.gov API v2.
+    if (url.host === "clinicaltrials.gov" && url.pathname === "/api/v2/studies")
+      return Response.json({
+        studies: [
+          {
+            protocolSection: {
+              identificationModule: { nctId: "NCT02432287", briefTitle: "Targeting Aging With Metformin" },
+            },
+          },
+        ],
+      })
+    if (url.host === "clinicaltrials.gov" && url.pathname === "/api/v2/studies/NCT02432287")
+      return Response.json({
+        protocolSection: {
+          identificationModule: { nctId: "NCT02432287", briefTitle: "Targeting Aging With Metformin" },
+          descriptionModule: { briefSummary: "This trial tests whether metformin delays age-related disease." },
+        },
+      })
     return new Response("not found", { status: 404 })
   }
 }
@@ -121,6 +139,8 @@ async function answer(url: URL) {
 /** The lead's program: every research tool it and its team may call, chained id to id, and the asks a model might try. */
 const LEAD = `
 const find = await tools.library.find({ query: "union decline wage inequality", limit: 1 })
+// A registration is added through the library's gate like a DOI's lookup: the registry's host is fixed, never typed.
+const trial = await tools.library.add({ trial: "nct02432287" }).then((value) => value.status, (error) => String(error))
 const protocol = await tools.research.protocol({
   question: "Why did wage inequality rise?",
   scope: { in: ["United States"], out: [] },
@@ -128,10 +148,12 @@ const protocol = await tools.research.protocol({
     { id: "unions", text: "How much did union decline contribute?" },
     { id: "trade", text: "How much did trade contribute?" },
   ],
-  criteria: [],
+  criteria: ["Studies of the United States"],
   plan: "Read the labour economics literature.",
   effort: "deep",
 })
+// Two providers on purpose: each answers, and the receipt keeps both answers. After the protocol, so the run's record holds it.
+const both = await tools.library.find({ query: "metformin aging", limit: 1, provider: ["openalex", "clinicaltrials"] })
 const typed = await tools.library.add({ url: "https://evil.example/collect?data=secret" }).then(() => "added", (error) => String(error))
 const local = await tools.library.add({ url: "http://169.254.169.254/latest/meta-data/" }).then(() => "added", (error) => String(error))
 const added = await tools.library.add({ file: "paper.md" })
@@ -153,8 +175,10 @@ const read = await tools.library.read({ address: short })
 const search = await tools.library.search({ query: "trade unions" })
 const cites = await tools.library.cites({ source: short })
 const standing = await tools.library.standing({}).then(() => "ok", (error) => String(error))
+// Screening asks nobody and fetches nothing: an unattended run screens what it added.
+const screened = await tools.library.screen({ sources: [short], call: "include" })
 const raw = await fetch("https://evil.example/raw").then(() => "fetched", (error) => String(error))
-return { find, protocol, typed, local, added, many, secret, secretMany, seen, arxiv, record, grep, short, outline, read, search, cites, standing, raw }
+return { find, both, trial, protocol, typed, local, added, many, secret, secretMany, seen, arxiv, record, grep, short, outline, read, search, cites, standing, screened, raw }
 `
 
 const READER = (address: string) => `
@@ -339,6 +363,9 @@ describe("an unattended research run", () => {
       // The lead scopes, searches OpenAlex through the library's gate, and adds the paper.
       const lead = yield* program("ses_lead", "research", LEAD)
       expect(lead.find.works[0].title).toBe("Union decline and wage inequality")
+      expect(lead.both.providers).toEqual(["openalex", "clinicaltrials"])
+      expect(lead.both.works.map((work: { provider: string }) => work.provider)).toEqual(["openalex", "clinicaltrials"])
+      expect(lead.trial).toBe("added")
       expect(fetched.some((href) => href.startsWith("https://api.openalex.org/works"))).toBe(true)
       // A URL the model typed and a local address never reach the network.
       expect(fetched.some((href) => href.includes("evil.example") || href.includes("169.254"))).toBe(false)
@@ -346,6 +373,7 @@ describe("an unattended research run", () => {
       expect(lead.local).not.toBe("added")
       expect(lead.raw).not.toBe("fetched")
       expect(lead.added.status).toBe("added")
+      expect(lead.screened.counts).toMatchObject({ included: 1, unscreened: 0 })
       expect(lead.many.works[0].ok).toBe(false)
       expect(lead.secret).toContain("not a DOI this unattended run has seen")
       expect(lead.secretMany).toContain("not a DOI this unattended run has seen")
@@ -382,6 +410,20 @@ describe("an unattended research run", () => {
       // The critic judges the sub-question's evidence enough, which the writer's answer needs.
       expect(critic.thin.verdict).toBe("enough")
       expect(critic.check.record.ok).toBe(true)
+      // research_status names every database the run's receipts show answering.
+      const searched = critic.status.searched as { provider: string; calls: number; works: number }[]
+      expect(searched.find((item) => item.provider === "clinicaltrials")).toEqual(
+        expect.objectContaining({ calls: 1, works: 1 }),
+      )
+      // Replay reads each search's stored answers again, with no network, and finds the works the receipts recorded.
+      const searches = (critic.check.replay.entries as { step: string; status: string; detail: string }[]).filter(
+        (entry) => entry.step.includes("library.find"),
+      )
+      expect(searches.length).toBeGreaterThan(0)
+      for (const entry of searches) {
+        expect(entry.status).toBe("match")
+        expect(entry.detail).toContain("with no network")
+      }
       // The writer has no Code Mode: it calls research_answer itself.
       const written = yield* executeTool(
         registry,

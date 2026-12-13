@@ -2,7 +2,7 @@ export * as Arm from "./arm.js"
 
 /**
  * Which instructions the research agents get: the full workflow prompts with their skills pasted in, or the lean ones
- * (Freehand A/B, thread "Test lean prompts against current harness", 2026-12-07). Lean prompts describe what the
+ * (an A/B comparison of prompt styles). Lean prompts describe what the
  * runtime does and what an accepted answer must hold, and nothing about how to work: no order of steps, no tactics.
  * Tools, permissions, budgets and integrity checks are the same in both arms, so the prompts are the only difference.
  *

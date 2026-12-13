@@ -3,7 +3,7 @@ export * as Attribution from "./attribution.js"
 import { Tier, type Graph, type Ref } from "@opencode/research-record"
 
 /**
- * Who a sentence says a finding is from, read without a model (integrity version 5; C8 run C1-Q2-r1, where quotes from
+ * Who a sentence says a finding is from, read without a model (integrity version 5; an evaluation run, where quotes from
  * a 2024 paper were attributed to "Ranehill et al." at the quoted tier and every check passed). A sentence that names
  * an author or a year as a citation ("Ranehill et al.", "Western (2011)", "(Western and Rosenfeld, 2011)") is held to
  * the stored metadata of the sources its claim's quotes come from.
@@ -206,7 +206,7 @@ export interface Context {
    */
   readonly library: () => readonly Cited[]
   /**
-   * Version 6 (Michael, 2026-12-07): true when the sentence says its finding is reported ("as reported in",
+   * Version 6: true when the sentence says its finding is reported ("as reported in",
    * "according to", "cited by"), in its own words or, for a follow-on sentence, in the words of the sentence before it
    * on the same source. A name none of the cited sources' authors bears then passes when the claim's quotes contain it.
    */
@@ -247,7 +247,7 @@ export function reports(sentence: string) {
  * author is within `YEARS` of it.
  *
  * A single name before a year is read as an author's when the library holds a work by that name, or when the claim's
- * quotes name it and the sentence names no author of the cited sources: the C8 case in its one-author form,
+ * quotes name it and the sentence names no author of the cited sources: that case in its one-author form,
  * "Ranehill (2015)" credited with what a 2024 paper reports. Otherwise "Brexit (2016)" and "the United States (2019)"
  * are left alone.
  */

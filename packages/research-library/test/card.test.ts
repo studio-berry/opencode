@@ -12,7 +12,7 @@ import { PAPER as PDF_PAPER } from "./fixture/pdf.js"
 setDefaultTimeout(30_000)
 
 /**
- * Local fixtures only, shaped as the live answers were on 2026-12-07 (checked on Michael's PC against Crossref and
+ * Local fixtures only, shaped as the live answers were on 2026-12-07 (checked live against Crossref and
  * OpenAlex): OpenAlex lowercases a work's DOI URL, gives `citation_normalized_percentile` and `fwci` as null for a
  * preprint, and names the venue by id in `primary_location.source`, whose own record is at `/sources/<id>`.
  */

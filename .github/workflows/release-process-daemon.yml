@@ -89,7 +89,8 @@ jobs:
             target: x86_64-apple-darwin
           - runner: blacksmith-6vcpu-macos-15
             target: aarch64-apple-darwin
-    runs-on: ${{ matrix.runner }}
+    # Forks have no Blacksmith runners; use the GitHub-hosted arm64 macOS image there.
+    runs-on: ${{ github.repository != 'anomalyco/opencode' && matrix.runner == 'blacksmith-6vcpu-macos-15' && 'macos-15' || matrix.runner }}
     env:
       PROTOCOL_VERSION: ${{ needs.checks.outputs.protocol }}
       MACOSX_DEPLOYMENT_TARGET: "11.0"

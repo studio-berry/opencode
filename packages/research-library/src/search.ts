@@ -4,13 +4,13 @@ import { Option, Schema } from "effect"
 import { Fetch } from "./fetch.js"
 
 /**
- * Scholarly search with a second source (thread "Add a second paper search source", 2026-12-10).
+ * Scholarly search with a second source.
  *
  * OpenAlex charges for search: $0.001 a query, out of $1 a day with a free key ($0.10 without one), reset at 00:00 UTC.
  * Its single-work lookups (DOI, open-access copies, standing, cards) cost nothing, so only search needs a second
  * source. Crossref is the second: free, no key, and already the library's citation service. Semantic Scholar is the
  * third: free, better ranking for a topic query, but about one request a second (with `S2_API_KEY`) or
- * a shared unkeyed pool without one. Michael chose this order (2026-12-10).
+ * a shared unkeyed pool without one.
  *
  * The two indexes rank differently and hold different works, so a search's results depend on which one answered. That
  * makes the source a variable of any comparison between runs: every result names the source that served it and the
@@ -18,12 +18,42 @@ import { Fetch } from "./fetch.js"
  * cell mixes them unawares. Pinned, a source that cannot answer is an error, never a quiet switch.
  */
 
-export type Source = "openalex" | "crossref" | "semanticscholar"
+/**
+ * The providers a search can ask. The first three are general scholarly indexes and form the `auto` chain
+ * (`SOURCES`). Europe PMC indexes the life sciences (PubMed, PMC, preprints, patents and guidelines), and
+ * ClinicalTrials.gov registers trials, which journal indexes miss when a trial is unpublished or still running. No
+ * single database retrieves every included reference of a review (Bramer et al. 2017, doi:10.1186/s13643-017-0644-y),
+ * so a run may ask several on purpose (`findAll`), and the record shows each one's answer.
+ *
+ * Licensed databases (Scopus, Web of Science, Embase) stay out until a licence exists; a provider is a name, an
+ * endpoint and a function from the raw answer to works, so one slots in here.
+ */
+export type Provider = "openalex" | "crossref" | "semanticscholar" | "europepmc" | "clinicaltrials"
 
-/** `auto`: OpenAlex, then Crossref, then Semantic Scholar, the first that answers. A source name: that source alone. */
-export type Mode = "auto" | Source
+/** A provider. The name from before the registry, kept for callers that read it. */
+export type Source = Provider
 
-export const SOURCES: readonly Source[] = ["openalex", "crossref", "semanticscholar"]
+/** `auto`: OpenAlex, then Crossref, then Semantic Scholar, the first that answers. A provider's name: it alone. */
+export type Mode = "auto" | Provider
+
+/** Every provider, in the order a listing shows them. */
+export const PROVIDERS: readonly Provider[] = ["openalex", "crossref", "semanticscholar", "europepmc", "clinicaltrials"]
+
+/** The `auto` chain: general indexes only. A biomedical or trial search is asked for by name, never fallen into. */
+export const SOURCES: readonly Provider[] = ["openalex", "crossref", "semanticscholar"]
+
+/** How a provider is named to a reader, in a method sentence and in a tool's text. */
+export const NAME: Record<Provider, string> = {
+  openalex: "OpenAlex",
+  crossref: "Crossref",
+  semanticscholar: "Semantic Scholar",
+  europepmc: "Europe PMC",
+  clinicaltrials: "ClinicalTrials.gov",
+}
+
+/** True for a provider's name. */
+export const isProvider = (value: unknown): value is Provider =>
+  typeof value === "string" && (PROVIDERS as readonly string[]).includes(value)
 
 /**
  * Set in the environment of the server and of `opencode research run`, like `OPENCODE_RESEARCH_PROMPTS`: a runner
@@ -34,33 +64,69 @@ export const VARIABLE = "OPENCODE_RESEARCH_SEARCH"
 export const OPENALEX = "https://api.openalex.org/works"
 export const CROSSREF = "https://api.crossref.org/works"
 export const SEMANTIC_SCHOLAR = "https://api.semanticscholar.org/graph/v1/paper/search"
+export const EUROPE_PMC = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+export const CLINICAL_TRIALS = "https://clinicaltrials.gov/api/v2/studies"
 
-/** The search mode `env` asks for: a source's name, or `auto` for anything else (unset included). */
+/** The search mode `env` asks for: a provider's name, or `auto` for anything else (unset included). */
 export function mode(env: Record<string, string | undefined> = process.env): Mode {
   const value = env[VARIABLE]?.trim().toLowerCase()
-  return (SOURCES as readonly string[]).includes(value ?? "") ? (value as Source) : "auto"
+  return isProvider(value) ? value : "auto"
 }
 
 export interface Work {
   readonly title: string
   readonly doi?: string
   readonly year?: number
+  /** A ClinicalTrials.gov registration, `NCT` and eight digits: what `library_add` takes as `trial`. */
+  readonly trial?: string
+  /** The PubMed id Europe PMC gave, when it gave one. */
+  readonly pmid?: string
+}
+
+/** A ClinicalTrials.gov id in its one spelling (`NCT01234567`), or undefined when `value` is not one. */
+export function trialId(value: string) {
+  const id = value.trim().toUpperCase()
+  return /^NCT\d{8}$/.test(id) ? id : undefined
+}
+
+/** The ClinicalTrials.gov ids printed in `text`, in their one spelling. */
+export function trialsIn(text: string) {
+  return [...text.matchAll(/\bNCT\d{8}\b/gi)].map((match) => match[0].toUpperCase())
+}
+
+/**
+ * A provider's answer as it came over the wire: its bytes and the request that drew them. The caller stores the bytes,
+ * so a recheck reads the stored answer and needs no network. The URL never carries a credential (keys go in headers)
+ * or the Crossref polite-pool address.
+ */
+export interface Response {
+  readonly bytes: Uint8Array
+  readonly url: string
+  readonly mediaType: string
 }
 
 /** A source that was asked and could not answer, and why. */
 export interface Miss {
-  readonly source: Source
+  readonly source: Provider
   readonly reason: string
 }
 
 export interface Result {
   readonly works: readonly Work[]
-  /** The source whose answer `works` is. */
-  readonly source: Source
-  /** The sources asked before it that could not answer, in order. Empty when the first source answered. */
+  /** The provider whose answer `works` is. */
+  readonly source: Provider
+  /** The providers asked before it that could not answer, in order. Empty when the first one answered. */
   readonly missed: readonly Miss[]
   /** When the answer was fetched, if it came from this process's cache rather than a new request. */
   readonly cachedAt?: string
+  /** The raw answer `works` was read from. */
+  readonly response: Response
+}
+
+/** A search of several providers at once: each one's answer, and the ones that could not answer. */
+export interface Several {
+  readonly results: readonly Result[]
+  readonly missed: readonly Miss[]
 }
 
 export interface Options {
@@ -71,6 +137,8 @@ export interface Options {
   readonly openalex?: string
   readonly crossref?: string
   readonly semanticScholar?: string
+  readonly europePmc?: string
+  readonly clinicalTrials?: string
   /** An address for Crossref's polite pool; `CROSSREF_MAILTO` when absent. None is sent without one. */
   readonly mailto?: string
   /** The clock, for tests. */
@@ -102,7 +170,7 @@ let spentUntil: number | undefined
  * each one. Process-wide, for `CACHE_MS`, at most `CACHE_SIZE` entries (the oldest dropped first). A hit is the same
  * answer, so it is recorded like a fetch, with `cachedAt` saying when it was fetched.
  */
-const cache = new Map<string, { readonly works: readonly Work[]; readonly at: number }>()
+const cache = new Map<string, { readonly works: readonly Work[]; readonly response: Response; readonly at: number }>()
 export const CACHE_MS = 24 * 60 * 60 * 1000
 export const CACHE_SIZE = 1000
 
@@ -114,6 +182,12 @@ export const S2_GAP_MS = 1100
  */
 export const CROSSREF_GAP_MS = 1100
 export const CROSSREF_POLITE_GAP_MS = 350
+/**
+ * Europe PMC and ClinicalTrials.gov publish no fixed per-second allowance for their search APIs, so their requests go
+ * one at a time with a conservative gap, as Crossref's do: a run's readers search at once.
+ */
+export const EUROPE_PMC_GAP_MS = 350
+export const CLINICAL_TRIALS_GAP_MS = 1200
 
 /** Forgets that OpenAlex's credit was spent, the cache, and the sources' pacing. For tests. */
 export function reset() {
@@ -122,7 +196,7 @@ export function reset() {
   lanes.clear()
 }
 
-const cacheKey = (source: Source, query: string, size: number) =>
+const cacheKey = (source: Provider, query: string, size: number) =>
   `${source}\u0000${size}\u0000${query.trim().replace(/\s+/g, " ").toLowerCase()}`
 
 const nextMidnightUtc = (now: number) => {
@@ -135,13 +209,13 @@ export async function find(query: string, limit: number, options: Options): Prom
   const wanted = options.mode ?? mode()
   const now = options.now ?? Date.now
   const size = Math.min(Math.max(Math.round(limit), 1), 50)
-  const order: readonly Source[] = wanted === "auto" ? SOURCES : [wanted]
+  const order: readonly Provider[] = wanted === "auto" ? SOURCES : [wanted]
   const missed: Miss[] = []
   for (const source of order) {
     const key = cacheKey(source, query, size)
     const hit = cache.get(key)
     if (hit !== undefined && now() - hit.at < CACHE_MS)
-      return { works: hit.works, source, missed, cachedAt: new Date(hit.at).toISOString() }
+      return { works: hit.works, source, missed, cachedAt: new Date(hit.at).toISOString(), response: hit.response }
     if (hit !== undefined) cache.delete(key)
     if (wanted === "auto" && source === "openalex" && spentUntil !== undefined) {
       if (now() < spentUntil) {
@@ -151,10 +225,10 @@ export async function find(query: string, limit: number, options: Options): Prom
       spentUntil = undefined
     }
     try {
-      const works = await inLane(source, gapOf(source, options), () => SEARCH[source](query, size, options))
-      cache.set(key, { works, at: now() })
+      const answered = await inLane(source, gapOf(source, options), () => SEARCH[source](query, size, options))
+      cache.set(key, { ...answered, at: now() })
       if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!)
-      return { works, source, missed }
+      return { ...answered, source, missed }
     } catch (error) {
       const spent = error instanceof Fetch.FetchError && error.code === "status" && error.status === 429
       if (spent && source === "openalex") spentUntil = nextMidnightUtc(now())
@@ -173,8 +247,47 @@ export async function find(query: string, limit: number, options: Options): Prom
   )
 }
 
-/** The least time between two requests to a source, or none for OpenAlex, which limits by credit, not by rate. */
-function gapOf(source: Source, options: Options) {
+/**
+ * Asks each of `providers` on its own, all at once (each paced in its own lane), so the record can show a deliberate
+ * search of several databases rather than the first that answered. One that fails does not stop the others: it is
+ * listed in `missed`. Only when none answers is it an error. A provider named twice is asked once.
+ */
+export async function findAll(
+  query: string,
+  limit: number,
+  providers: readonly Provider[],
+  options: Options,
+): Promise<Several> {
+  const asked = [...new Set(providers)]
+  if (asked.length === 0) throw new SearchError("no search provider was named", [])
+  const settled = await Promise.all(
+    asked.map((provider) =>
+      find(query, limit, { ...options, mode: provider }).then(
+        (result) => ({ ok: true as const, result }),
+        (error: unknown) => ({
+          ok: false as const,
+          miss: {
+            source: provider,
+            reason: error instanceof SearchError ? (error.missed[0]?.reason ?? error.message) : message(error),
+          },
+        }),
+      ),
+    ),
+  )
+  const results = settled.flatMap((item) => (item.ok ? [item.result] : []))
+  const missed = settled.flatMap((item) => (item.ok ? [] : [item.miss]))
+  if (results.length === 0)
+    throw new SearchError(
+      `no provider asked could answer (${missed.map((miss) => `${miss.source}: ${miss.reason}`).join("; ")})`,
+      missed,
+    )
+  return { results, missed }
+}
+
+/** The least time between two requests to a provider, or none for OpenAlex, which limits by credit, not by rate. */
+function gapOf(source: Provider, options: Options) {
+  if (source === "europepmc") return EUROPE_PMC_GAP_MS
+  if (source === "clinicaltrials") return CLINICAL_TRIALS_GAP_MS
   if (source === "semanticscholar") return options.s2GapMs ?? S2_GAP_MS
   if (source === "crossref")
     return options.crossrefGapMs ?? (crossrefMailto(options) === undefined ? CROSSREF_GAP_MS : CROSSREF_POLITE_GAP_MS)
@@ -225,12 +338,28 @@ const OpenAlexAnswer = Schema.Struct({
 
 const decodeOpenAlex = Schema.decodeUnknownOption(Schema.fromJsonString(OpenAlexAnswer))
 
-async function openalex(query: string, size: number, options: Options): Promise<Work[]> {
+interface Answered {
+  readonly works: readonly Work[]
+  readonly response: Response
+}
+
+/** The request as recorded: the Crossref polite-pool address left out, since it is the researcher's own. */
+function recorded(url: URL, fetched: Fetch.Fetched): Response {
+  const shown = new URL(url)
+  shown.searchParams.delete("mailto")
+  return { bytes: fetched.bytes, url: shown.href, mediaType: fetched.mediaType }
+}
+
+async function openalex(query: string, size: number, options: Options): Promise<Answered> {
   const url = new URL(options.openalex ?? OPENALEX)
   url.searchParams.set("search", query)
   url.searchParams.set("per-page", String(size))
   const fetched = await Fetch.get(url, { allow: options.allow, fetch: options.fetch, maxBytes: 5 * 1024 * 1024 })
-  const answer = decodeOpenAlex(new TextDecoder().decode(fetched.bytes))
+  return { works: readOpenAlex(fetched.bytes), response: recorded(url, fetched) }
+}
+
+function readOpenAlex(bytes: Uint8Array): Work[] {
+  const answer = decodeOpenAlex(new TextDecoder().decode(bytes))
   if (Option.isNone(answer)) throw new Error("OpenAlex did not answer with a list of works")
   return answer.value.results.flatMap((work) =>
     work.title === undefined || work.title === null
@@ -284,7 +413,7 @@ const CrossrefAnswer = Schema.Struct({
 
 const decodeCrossref = Schema.decodeUnknownOption(Schema.fromJsonString(CrossrefAnswer))
 
-async function crossref(query: string, size: number, options: Options): Promise<Work[]> {
+async function crossref(query: string, size: number, options: Options): Promise<Answered> {
   const url = new URL(options.crossref ?? CROSSREF)
   url.searchParams.set("query", query)
   url.searchParams.set("rows", String(size))
@@ -298,7 +427,11 @@ async function crossref(query: string, size: number, options: Options): Promise<
     maxBytes: 5 * 1024 * 1024,
     retries: Fetch.API_RETRIES,
   })
-  const answer = decodeCrossref(new TextDecoder().decode(fetched.bytes))
+  return { works: readCrossref(fetched.bytes), response: recorded(url, fetched) }
+}
+
+function readCrossref(bytes: Uint8Array): Work[] {
+  const answer = decodeCrossref(new TextDecoder().decode(bytes))
   if (Option.isNone(answer)) throw new Error("Crossref did not answer with a list of works")
   return answer.value.message.items.flatMap((item) => {
     const title = plain(item.title?.[0] ?? "")
@@ -344,7 +477,7 @@ const S2Answer = Schema.Struct({
 
 const decodeS2 = Schema.decodeUnknownOption(Schema.fromJsonString(S2Answer))
 
-async function semanticScholar(query: string, size: number, options: Options): Promise<Work[]> {
+async function semanticScholar(query: string, size: number, options: Options): Promise<Answered> {
   const url = new URL(options.semanticScholar ?? SEMANTIC_SCHOLAR)
   url.searchParams.set("query", query)
   url.searchParams.set("limit", String(size))
@@ -355,7 +488,11 @@ async function semanticScholar(query: string, size: number, options: Options): P
     maxBytes: 5 * 1024 * 1024,
     retries: Fetch.API_RETRIES,
   })
-  const answer = decodeS2(new TextDecoder().decode(fetched.bytes))
+  return { works: readSemanticScholar(fetched.bytes), response: recorded(url, fetched) }
+}
+
+function readSemanticScholar(bytes: Uint8Array): Work[] {
+  const answer = decodeS2(new TextDecoder().decode(bytes))
   if (Option.isNone(answer)) throw new Error("Semantic Scholar did not answer with a list of papers")
   return (answer.value.data ?? []).flatMap((paper) => {
     const title = typeof paper.title === "string" ? paper.title.replace(/\s+/g, " ").trim() : ""
@@ -371,8 +508,152 @@ async function semanticScholar(query: string, size: number, options: Options): P
   })
 }
 
-const SEARCH: Record<Source, (query: string, size: number, options: Options) => Promise<Work[]>> = {
+/**
+ * Europe PMC's `search`, core-free `lite` results. Its fields follow its REST documentation (`resultList.result[]`
+ * with `title`, `doi`, `pubYear`, `pmid`); they have not been checked against a live answer from this environment.
+ */
+const EuropePmcAnswer = Schema.Struct({
+  resultList: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        result: Schema.optional(
+          Schema.NullOr(
+            Schema.Array(
+              Schema.Struct({
+                title: Text,
+                doi: Text,
+                pmid: Text,
+                pubYear: Schema.optional(Schema.NullOr(Schema.Union([Schema.String, Schema.Number]))),
+              }),
+            ),
+          ),
+        ),
+      }),
+    ),
+  ),
+})
+
+const decodeEuropePmc = Schema.decodeUnknownOption(Schema.fromJsonString(EuropePmcAnswer))
+
+async function europePmc(query: string, size: number, options: Options): Promise<Answered> {
+  const url = new URL(options.europePmc ?? EUROPE_PMC)
+  url.searchParams.set("query", query)
+  url.searchParams.set("format", "json")
+  url.searchParams.set("pageSize", String(size))
+  url.searchParams.set("resultType", "lite")
+  const fetched = await Fetch.get(url, {
+    allow: options.allow,
+    fetch: options.fetch,
+    maxBytes: 5 * 1024 * 1024,
+    retries: Fetch.API_RETRIES,
+  })
+  return { works: readEuropePmc(fetched.bytes), response: recorded(url, fetched) }
+}
+
+function readEuropePmc(bytes: Uint8Array): Work[] {
+  const answer = decodeEuropePmc(new TextDecoder().decode(bytes))
+  if (Option.isNone(answer) || answer.value.resultList === undefined || answer.value.resultList === null)
+    throw new Error("Europe PMC did not answer with a list of results")
+  return (answer.value.resultList.result ?? []).flatMap((item) => {
+    // Europe PMC ends most titles with a full stop the work's own title does not carry.
+    const title = plain(item.title ?? "").replace(/\.$/, "")
+    if (title === "") return []
+    const year = Number(item.pubYear)
+    return [
+      {
+        title,
+        ...(typeof item.doi === "string" && item.doi !== "" ? { doi: item.doi.toLowerCase() } : {}),
+        ...(Number.isInteger(year) && year > 0 ? { year } : {}),
+        ...(typeof item.pmid === "string" && item.pmid !== "" ? { pmid: item.pmid } : {}),
+      },
+    ]
+  })
+}
+
+/**
+ * ClinicalTrials.gov's API v2 `studies` search, asked for the few fields a listing needs (its documented piece names),
+ * so fifty full registrations never pass the size cap. As with Europe PMC, the shape follows the documentation and has
+ * not been checked live from this environment.
+ */
+const TrialsAnswer = Schema.Struct({
+  studies: Schema.optional(
+    Schema.NullOr(
+      Schema.Array(
+        Schema.Struct({
+          protocolSection: Schema.optional(
+            Schema.NullOr(
+              Schema.Struct({
+                identificationModule: Schema.optional(
+                  Schema.NullOr(Schema.Struct({ nctId: Text, briefTitle: Text, officialTitle: Text })),
+                ),
+                statusModule: Schema.optional(
+                  Schema.NullOr(
+                    Schema.Struct({ startDateStruct: Schema.optional(Schema.NullOr(Schema.Struct({ date: Text }))) }),
+                  ),
+                ),
+              }),
+            ),
+          ),
+        }),
+      ),
+    ),
+  ),
+})
+
+const decodeTrials = Schema.decodeUnknownOption(Schema.fromJsonString(TrialsAnswer))
+
+export const TRIAL_FIELDS = ["NCTId", "BriefTitle", "OfficialTitle", "StartDate", "OverallStatus"] as const
+
+async function clinicalTrials(query: string, size: number, options: Options): Promise<Answered> {
+  const url = new URL(options.clinicalTrials ?? CLINICAL_TRIALS)
+  url.searchParams.set("query.term", query)
+  url.searchParams.set("pageSize", String(size))
+  url.searchParams.set("format", "json")
+  url.searchParams.set("fields", TRIAL_FIELDS.join(","))
+  const fetched = await Fetch.get(url, {
+    allow: options.allow,
+    fetch: options.fetch,
+    maxBytes: 5 * 1024 * 1024,
+    retries: Fetch.API_RETRIES,
+  })
+  return { works: readClinicalTrials(fetched.bytes), response: recorded(url, fetched) }
+}
+
+function readClinicalTrials(bytes: Uint8Array): Work[] {
+  const answer = decodeTrials(new TextDecoder().decode(bytes))
+  if (Option.isNone(answer) || answer.value.studies === undefined || answer.value.studies === null)
+    throw new Error("ClinicalTrials.gov did not answer with a list of studies")
+  return answer.value.studies.flatMap((study) => {
+    const id = study.protocolSection?.identificationModule
+    const trial = trialId(id?.nctId ?? "")
+    const title = (id?.briefTitle ?? id?.officialTitle ?? "").replace(/\s+/g, " ").trim()
+    if (trial === undefined || title === "") return []
+    const year = Number(/^(\d{4})/.exec(study.protocolSection?.statusModule?.startDateStruct?.date ?? "")?.[1])
+    return [{ title, trial, ...(Number.isInteger(year) ? { year } : {}) }]
+  })
+}
+
+/**
+ * The works a provider's stored answer lists, read exactly as a search reads them. A recheck reads a receipt's stored
+ * answer with this and compares the works the receipt recorded: no network is asked. Throws when the bytes are not an
+ * answer of that provider.
+ */
+export function read(provider: Provider, bytes: Uint8Array): Work[] {
+  return READ[provider](bytes)
+}
+
+const READ: Record<Provider, (bytes: Uint8Array) => Work[]> = {
+  openalex: readOpenAlex,
+  crossref: readCrossref,
+  semanticscholar: readSemanticScholar,
+  europepmc: readEuropePmc,
+  clinicaltrials: readClinicalTrials,
+}
+
+const SEARCH: Record<Provider, (query: string, size: number, options: Options) => Promise<Answered>> = {
   openalex,
   crossref,
   semanticscholar: semanticScholar,
+  europepmc: europePmc,
+  clinicaltrials: clinicalTrials,
 }

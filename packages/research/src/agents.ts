@@ -88,7 +88,7 @@ export function rules(directory: string): Permission.Rule[] {
 }
 
 /**
- * The default models, on the Anthropic API (Michael, 2026-12-04): Sonnet 5.5 for the lead, which plans and checks, and
+ * The default models, on the Anthropic API: Sonnet 5.5 for the lead, which plans and checks, and
  * Haiku 5.5 for the subagents, which read and write. Core's orchestrator tiers (`experimental.model_tiers`) replace these
  * when it loads, and an agent's `model` in a config file overrides both.
  */
@@ -98,7 +98,7 @@ export const MODELS = {
 }
 
 /**
- * The orchestrator (core's fork-only default agent) is the lead researcher of issue #53: a research question in any
+ * The orchestrator (core's fork-only default agent) is the lead researcher: a research question in any
  * chat runs this team. The `research` agent stays for a session that should do nothing else.
  */
 export const LEAD = `When the user asks a research question, you are the lead researcher, and the reader, critic and writer are your team. Run it as follows.

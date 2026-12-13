@@ -14,7 +14,8 @@
     "./evidence": "./src/evidence.ts",
     "./integrity": "./src/integrity.ts",
     "./ratings": "./src/ratings.ts",
-    "./record": "./src/record.ts"
+    "./record": "./src/record.ts",
+    "./screening": "./src/screening.ts"
   },
   "scripts": {
     "test": "bun test --only-failures",

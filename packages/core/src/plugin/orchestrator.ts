@@ -10,7 +10,7 @@ import { Config } from "../config.js"
 import { SessionSystemPrompt } from "../session/system-prompt.js"
 
 /**
- * Fork-only. Every chat opens with the orchestrator, set up like the Claude Projects coordinator (Michael, 2026-12-04):
+ * Fork-only. Every chat opens with the orchestrator, set up like the Claude Projects coordinator:
  * it answers quick asks itself, hands deep work to subagents with tight briefs, keeps their tool output out of its own
  * context, and reports back in short summaries. Build is unchanged and stays selectable; `default_agent` in a config
  * file still wins, because config plugins register after this one.
@@ -24,7 +24,7 @@ export const ID = Agent.ID.make("orchestrator")
 export const MESSAGE_PARENT = "message_parent"
 
 /**
- * The model tiers, on the Anthropic API (Michael's only provider, 2026-12-04), from the lead down. The default for now
+ * The model tiers, on the Anthropic API, from the lead down. The default for now
  * is Sonnet 5.5 leading and Haiku 5.5 for subagents; `experimental.model_tiers` in config swaps the chain, such as opus >
  * sonnet > haiku. The orchestrator can also step one task up the ladder below with the subagent tool's `model`.
  */
@@ -34,7 +34,7 @@ export const TIERS = ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5
 export const TIER_OF: Record<string, 0 | 1 | 2> = {
   orchestrator: 0,
   // Every primary agent starts on the lead tier, so Build and Plan do not fall back to a last-used or first-listed
-  // model from another provider (Michael, 2026-12-05).
+  // model from another provider.
   build: 0,
   plan: 0,
   research: 0,
@@ -64,7 +64,7 @@ function parse(values: ReadonlyArray<string>) {
 }
 
 /**
- * Stepping up to a bigger model goes through an advisor, never a switch (Michael, 2026-12-05): the model doing the work
+ * Stepping up to a bigger model goes through an advisor, never a switch: the model doing the work
  * keeps working and consults a stronger one with Anthropic's advisor tool (beta `advisor-tool-2026-03-01`), which reads
  * the conversation and returns advice. Default advisor: Opus 5.5; `experimental.advisor_model` swaps it (for example
  * Fable 5.2) or turns it off with false. The advisor must rank above the executor, so it is offered only then.

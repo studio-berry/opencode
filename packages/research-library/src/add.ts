@@ -18,11 +18,14 @@ import { Card } from "./card.js"
 import { Standing } from "./standing.js"
 import { Title } from "./title.js"
 import { Tree } from "./tree.js"
+import { Trial } from "./trial.js"
 
 export interface Input {
   readonly file?: string
   readonly url?: string
   readonly doi?: string
+  /** A ClinicalTrials.gov registration (`NCT01234567`): added as a dataset whose text is the registry record's fields. */
+  readonly trial?: string
   /** A title the caller proposes. It is recorded as the initiator's own metadata, never as a measured field. */
   readonly title?: string
 }
@@ -38,6 +41,8 @@ export interface Options extends Receipt.Actor {
   readonly openalex?: string
   /** DataCite's CSL endpoint, asked for an arXiv preprint's citation. */
   readonly datacite?: string
+  /** ClinicalTrials.gov's study endpoint, asked for a registration. */
+  readonly clinicalTrials?: string
   /** robots.txt and the gap between requests to a host. The process's shared rules unless given. */
   readonly polite?: Polite.Polite
   /** Renders a page that needs JavaScript before its PDF is looked for; false never renders. Headless Chromium unless given. */
@@ -282,6 +287,8 @@ export function held(store: Store.Store, input: Input): Held | undefined {
 
 function keysOf(input: Input) {
   const keys = new Set<string>()
+  const trial = input.trial === undefined ? undefined : Search.trialId(input.trial)
+  if (trial !== undefined) keys.add(keyOf(Trial.SCHEME, trial))
   if (input.doi !== undefined) keys.add(keyOf("doi", input.doi))
   // A URL given with a DOI is held only under that DOI: held under the URL alone, the DOI would go unchecked.
   if (input.doi === undefined && input.url !== undefined && URL.canParse(input.url)) {
@@ -599,10 +606,30 @@ async function acquire(input: Input, options: Options): Promise<Draft> {
 }
 
 async function draftOf(input: Input, options: Options): Promise<Draft> {
+  if (input.trial !== undefined) return fromTrial(input.trial, options)
   if (input.file !== undefined) return fromFile(input.file, input, options)
   if (input.url !== undefined) return fromUrl(input.url, input, options)
   if (input.doi !== undefined) return fromDoi(input.doi, options)
-  throw new Error("give a file, a url or a doi")
+  throw new Error("give a file, a url, a doi or a trial")
+}
+
+/**
+ * A trial registration's draft: the registry's JSON is both the copy and the citation service's answer, so every field
+ * names it as its origin, and the text is the record's fields laid out as sections (`Trial.read`), not a paper's.
+ */
+async function fromTrial(value: string, options: Options): Promise<Draft> {
+  const id = Search.trialId(value)
+  if (id === undefined) throw new Error(`${value} is not a ClinicalTrials.gov id (NCT and eight digits)`)
+  const study = await Trial.fetchStudy(id, options)
+  return {
+    type: Trial.TYPE,
+    identifiers: [{ scheme: Trial.SCHEME, value: id }],
+    page: {},
+    service: { name: "clinicaltrials", fields: study.record.fields, response: study.bytes },
+    copy: { bytes: study.bytes, mediaType: Trial.MEDIA_TYPE, content: "full-text", from: study.url },
+    extraction: { blocks: study.record.blocks, extractor: Trial.EXTRACTOR, notes: [] },
+    notes: [`${id} is a trial registration: its text is the registry record's fields, not a paper`],
+  }
 }
 
 async function fromFile(file: string, input: Input, options: Options): Promise<Draft> {
