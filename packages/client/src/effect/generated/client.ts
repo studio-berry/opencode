@@ -227,6 +227,12 @@ import type {
   SkillListOutput,
   RpcCallInput,
   RpcCallOutput,
+  ExperimentalResearchStartInput,
+  ExperimentalResearchStartOutput,
+  ExperimentalResearchStatusInput,
+  ExperimentalResearchStatusOutput,
+  ExperimentalResearchAnswerInput,
+  ExperimentalResearchAnswerOutput,
   EventSubscribeInput,
   EventSubscribeOutput,
   PtyListInput,
@@ -1602,6 +1608,38 @@ const EndpointRpcCall = (raw: RawClient["server.rpc"]) => (input: RpcCallInput) 
 
 const adaptGroupRpc = (raw: RawClient["server.rpc"]) => ({ call: EndpointRpcCall(raw) })
 
+const EndpointExperimentalResearchStart =
+  (raw: RawClient["server.research"]) => (input: ExperimentalResearchStartInput) =>
+    preserveEffect<ExperimentalResearchStartOutput>()(
+      raw["research.start"]({
+        query: { location: input["location"] },
+        payload: { question: input["question"], effort: input["effort"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalResearchStatus =
+  (raw: RawClient["server.research"]) => (input: ExperimentalResearchStatusInput) =>
+    preserveEffect<ExperimentalResearchStatusOutput>()(
+      raw["research.status"]({ params: { id: input["id"] }, query: { location: input["location"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalResearchAnswer =
+  (raw: RawClient["server.research"]) => (input: ExperimentalResearchAnswerInput) =>
+    preserveEffect<ExperimentalResearchAnswerOutput>()(
+      raw["research.answer"]({
+        params: { id: input["id"] },
+        query: { location: input["location"], format: input["format"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalResearch = (raw: RawClient["server.research"]) => ({
+  start: EndpointExperimentalResearchStart(raw),
+  status: EndpointExperimentalResearchStatus(raw),
+  answer: EndpointExperimentalResearchAnswer(raw),
+})
+
 const EndpointEventSubscribe = (raw: RawClient["server.event"]) => (input?: EventSubscribeInput) =>
   preserveStream<EventSubscribeOutput>()(
     Stream.unwrap(
@@ -2529,6 +2567,7 @@ const adaptClient = (raw: RawClient) => {
       integration: adaptGroupExperimentalIntegration(raw["server.integration"]),
       mcp: adaptGroupExperimentalMcp(raw["server.mcp"]),
       file: adaptGroupExperimentalFile(raw["server.fs"]),
+      research: adaptGroupExperimentalResearch(raw["server.research"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),
       flag: adaptGroupExperimentalFlag(raw["server.flag"]),

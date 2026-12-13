@@ -143,6 +143,9 @@ impl Client {
     endpoint!(" `GET /api/skill` (`list`)", skill_list, skill_list_call, json, SkillListOutput, input: SkillListInput);
     endpoint!(" `GET /api/experimental/skill/:skillID/file/*` (`file`)", experimental_skill_file, experimental_skill_file_call, binary, bytes::Bytes, input: ExperimentalSkillFileInput);
     endpoint!(" `POST /api/rpc/:rpcID/:method` (`call`)", rpc_call, rpc_call_call, json, RpcCallOutput, input: RpcCallInput);
+    endpoint!(" `POST /api/experimental/research/runs` (`start`)", experimental_research_start, experimental_research_start_call, json, ExperimentalResearchStartOutput, input: ExperimentalResearchStartInput);
+    endpoint!(" `GET /api/experimental/research/runs/:id` (`status`)", experimental_research_status, experimental_research_status_call, json, ExperimentalResearchStatusOutput, input: ExperimentalResearchStatusInput);
+    endpoint!(" `GET /api/experimental/research/runs/:id/answer` (`answer`)", experimental_research_answer, experimental_research_answer_call, json, ExperimentalResearchAnswerOutput, input: ExperimentalResearchAnswerInput);
     endpoint!(" `GET /api/event` (`subscribe`)", event_subscribe, event_subscribe_call, sse, SseResponse<EventSubscribeOutput>, input: EventSubscribeInput);
     endpoint!(" `GET /api/pty` (`list`)", pty_list, pty_list_call, json, PtyListOutput, input: PtyListInput);
     endpoint!(" `POST /api/pty` (`create`)", pty_create, pty_create_call, json, PtyCreateOutput, input: PtyCreateInput);
