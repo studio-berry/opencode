@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin/effect"
 import { Effect } from "effect"
 import { Agents } from "./agents.js"
+import { Api } from "./api.js"
 import { Arm } from "./arm.js"
 import { Method } from "./method.js"
 import { Record } from "./record.js"
@@ -21,7 +22,9 @@ export default Plugin.define({
     const store = () => record.get()!
     yield* Effect.addFinalizer(() => Effect.sync(record.release))
 
-    yield* Tools.install(ctx, store, () => record.get({ create: false }))
+    const tools = yield* Tools.install(ctx, store, () => record.get({ create: false }))
+    // The research API's RPC, which the server's `/api/experimental/research/runs` routes call. It never creates the record.
+    yield* Api.install(ctx, () => record.get({ create: false }), tools.status)
     yield* Team.install(ctx, store)
     yield* Method.install(ctx, () => record.get({ create: false }))
     yield* ctx.agent.transform((editor) => Agents.install(editor, ctx.location.directory))

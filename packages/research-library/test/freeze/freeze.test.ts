@@ -6,7 +6,7 @@ import path from "node:path"
 import { Pdf } from "../../src/pdf.js"
 import { Rating } from "../../src/rating.js"
 import { Skill } from "../../src/skill.js"
-import { PAPER } from "../fixture/pdf.js"
+import { PAPER, TYPE3 } from "../fixture/pdf.js"
 import { build } from "./make-rubric-cards.js"
 import { judgment, project, readCases, type Ratings } from "./rubric.js"
 
@@ -144,7 +144,7 @@ describe("the PDF extractor is frozen", () => {
   })
 
   test("the fixture papers read to the frozen blocks", async () => {
-    const fixtures: Record<string, Uint8Array> = { PAPER }
+    const fixtures: Record<string, Uint8Array> = { PAPER, TYPE3 }
     expect(Object.keys(fixtures).toSorted()).toEqual(Object.keys(pinned!.fixtures).toSorted())
     const digests = await Promise.all(
       Object.entries(fixtures).map(async ([name, bytes]) => [

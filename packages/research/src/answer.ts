@@ -48,6 +48,13 @@ export function latest(graph: Graph.Graph, run?: string) {
   return list(graph, run).at(-1)
 }
 
+/** The budget an answer's receipt recorded as spent when it was written, if it recorded one. */
+export function budgetOf(store: Store.Reader, stored: Stored): Evidence.Budget | undefined {
+  const step = stored.receipt.body.step
+  const output = step.kind === "tool" && step.output !== "none" ? step.output.digest : undefined
+  return output === undefined ? undefined : (json(store, output) as { readonly budget?: Evidence.Budget }).budget
+}
+
 /**
  * The stored answer as a view: its sentences and the exact claim revisions they cite, from the answer artifact; the
  * budget it recorded, from its receipt (an answer written before the budget was recorded counts it now, without token

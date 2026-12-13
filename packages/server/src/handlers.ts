@@ -11,6 +11,8 @@ import { FormHandler } from "./handlers/form"
 import { CommandHandler } from "./handlers/command"
 import { SkillHandler } from "./handlers/skill"
 import { RpcHandler } from "./handlers/rpc"
+// Fork-only: the research API.
+import { ResearchHandler } from "./handlers/research"
 import { EventHandler } from "./handlers/event"
 import { AgentHandler } from "./handlers/agent"
 import { PluginHandler } from "./handlers/plugin"
@@ -61,6 +63,7 @@ export const handlers = Layer.mergeAll(
   CommandHandler,
   SkillHandler,
   RpcHandler,
+  ResearchHandler,
   EventHandler.pipe(Layer.provide(EventFeed.layer(SpaceStore.extension))),
   PtyHandler,
   PersistentPtyHandler,

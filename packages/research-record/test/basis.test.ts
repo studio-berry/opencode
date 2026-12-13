@@ -248,3 +248,57 @@ describe("a claim-basis@2 snapshot", () => {
     expect(refusal(() => ResearchRecord.parsePreimage(blank))).toBe("invalid-record")
   })
 })
+
+describe("what travels with a claim-basis@2 snapshot", () => {
+  /** Loads the carried set alone and checks the snapshot there: it loads, and each selected claim reads as before. */
+  function travels(graph: Graph.Graph, snapshot: Ref.Exact) {
+    const carried = Basis.carried(graph, snapshot)
+    const keys = new Set(carried.map(Ref.key))
+    const alone = Graph.make(graph.projectId, membersOf(graph, keys), graph.algorithm)
+    const body = alone.get(snapshot, "snapshot").body
+    body.selected.forEach((claim) =>
+      expect(Tier.derive({ graph: alone, claim, asOfSeq: body.asOfSeq, facts: all })).toEqual(
+        Tier.derive({ graph, claim, asOfSeq: body.asOfSeq, facts: all }),
+      ),
+    )
+    return { carried, keys, alone }
+  }
+
+  test("the frozen snapshot loads with its members and its output's closure", () => {
+    const graph = graphWith()
+    const snapshot = refOf("snapshot carried")
+    const body = graph.get(snapshot, "snapshot").body
+    const members = new Set(
+      Basis.claim(graph, { selected: body.selected, asOfSeq: body.asOfSeq, rule: RULE }).members.map(Ref.key),
+    )
+    // The members are worked out from the selected claims, so the output is not among them.
+    expect(members.has(Ref.key(body.output))).toBe(false)
+    const bare = new Set([...members, Ref.key(snapshot)])
+    expect(refusal(() => Graph.make(graph.projectId, membersOf(graph, bare)))).toBe("dangling-ref")
+    const { keys } = travels(graph, snapshot)
+    expect(keys.has(Ref.key(body.output))).toBe(true)
+    expect([...members].every((key) => keys.has(key))).toBe(true)
+  })
+
+  test("an object the output reaches comes at its head inside the fence", () => {
+    const old = like("claim", "claim-cited", { text: "An unrelated claim the answer cites." })
+    const corrected = next(old, { text: "The same claim, corrected before the fence." })
+    const output = like("artifact answer", "artifact-answer-cites", { inputs: [ResearchRecord.refOf(old)] })
+    const fence = last + 3
+    const entries = [
+      { seq: last + 1, revision: old },
+      { seq: last + 2, revision: output },
+      { seq: last + 3, revision: corrected },
+    ]
+    const membership = Basis.claim(graphWith(...entries), { selected: [refOf("claim")], asOfSeq: fence, rule: RULE })
+    const snapshot = like("snapshot carried", "snapshot-cites", {
+      output: ResearchRecord.refOf(output),
+      asOfSeq: fence,
+      members: { basis: membership.basis, closureCount: membership.members.length },
+    })
+    const graph = graphWith(...entries, { seq: fence + 1, revision: snapshot })
+    const { keys } = travels(graph, ResearchRecord.refOf(snapshot))
+    expect(keys.has(Ref.key(ResearchRecord.refOf(old)))).toBe(true)
+    expect(keys.has(Ref.key(ResearchRecord.refOf(corrected)))).toBe(true)
+  })
+})

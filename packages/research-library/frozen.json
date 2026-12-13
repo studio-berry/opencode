@@ -15,19 +15,20 @@
     }
   },
   "research-pdf": {
-    "current": "3+pdfjs-6.4.299",
+    "current": "4+pdfjs-6.4.299",
     "versions": {
-      "3+pdfjs-6.4.299": {
-        "frozen": "2026-12-11",
+      "4+pdfjs-6.4.299": {
+        "frozen": "2026-12-12",
         "pdfjs": "6.4.299",
         "sources": {
-          "src/pdf.ts": "sha256:c1012b7ff41cdc51494f4bcf5e29c66443927687baaebdfd7f04c03063d867fe",
+          "src/pdf.ts": "sha256:b933f27a0d1862ed181cd811a9de841a02dfaae343daef7b38cbba050746c620",
           "src/ocr.ts": "sha256:e1d136e961d638f29285f6ed7970fa6ca391bd6ca72048efd30b44ac6de10d47"
         },
         "fixtures": {
-          "PAPER": "sha256:1590396d31037e49c17b17725d6e61470430487da8708a8e0ee33ef469cd0007"
+          "PAPER": "sha256:1590396d31037e49c17b17725d6e61470430487da8708a8e0ee33ef469cd0007",
+          "TYPE3": "sha256:cded309e61d7df7b1c3618e46c428bc129df6f4cd6eb3be0981bc339e868ce64"
         },
-        "corpus": "studio-berry/research-assistant planning/checks/c3-pdf-extraction/frozen/research-pdf-3+pdfjs-6.4.299.json"
+        "corpus": "studio-berry/research-assistant planning/checks/c3-pdf-extraction/frozen/research-pdf-4+pdfjs-6.4.299.json"
       }
     }
   }

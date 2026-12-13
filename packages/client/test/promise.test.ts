@@ -60,6 +60,7 @@ test("exposes every standard HTTP API group", () => {
     "mcp",
     "file",
     "skill",
+    "research",
     "persistentPty",
     "media",
     "blob",

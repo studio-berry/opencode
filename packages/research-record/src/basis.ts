@@ -127,6 +127,43 @@ export function claim(
   return membership
 }
 
+/**
+ * What travels with a snapshot revision so that a reader can load the snapshot itself: the snapshot, its members, and
+ * the snapshot's own `output` artifact with what that artifact reaches. The members are worked out from the selected
+ * claims alone, so the output is not always among them, and the graph cannot load the snapshot without it.
+ *
+ * From the snapshot, every ref and parent is followed, a receipt's `written` and an earlier snapshot's refs included
+ * (rule 1 of `claim-basis@2`), and every object met that is not already a member brings its head at the snapshot's
+ * fence and the revisions between (rule 2). Without the head, a revision the output reaches could read as its object's
+ * head inside the fence and change what the snapshot's rule computes there, and the graph would refuse the snapshot.
+ *
+ * Under `claim-basis@2` the result loads as a graph, the snapshot checks there, and every selected claim reads the tier
+ * and flags its members give it. Under `claim-basis@1` the members may not load on their own, and neither may this.
+ */
+export function carried(graph: Graph.Graph, snapshot: Ref.Exact): readonly Ref.Exact[] {
+  const revision = graph.get(snapshot, "snapshot")
+  const { selected, asOfSeq, basisRule } = revision.body
+  const members = claim(graph, { selected, asOfSeq, rule: basisRule }).members
+  const found = new Map<string, Ref.Exact>(members.map((ref) => [Ref.key(ref), ref]))
+  const objects = new Set(members.map((ref) => ref.objectId))
+  const pending: Ref.Exact[] = [snapshot]
+  while (pending.length > 0) {
+    const ref = pending.pop()!
+    if (found.has(Ref.key(ref))) continue
+    found.set(Ref.key(ref), ref)
+    const current = graph.get(ref)
+    pending.push(
+      ...ResearchRecord.refs(current).map((dependency) => dependency.ref),
+      ...(current.parent === "none" ? [] : [current.parent]),
+    )
+    if (objects.has(current.objectId)) continue
+    objects.add(current.objectId)
+    const head = graph.latest(current.objectId, asOfSeq)
+    if (head !== undefined) pending.push(ResearchRecord.refOf(head.revision))
+  }
+  return sorted([...found.values()])
+}
+
 function first(
   graph: Graph.Graph,
   core: readonly Ref.Exact[],
