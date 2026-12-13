@@ -166,8 +166,9 @@ what the tool returns.
 | --------------------------- | ---------------------------------------------------- | ------ |
 | `orchestrator` / `research` | Lead: scope, dispatch, check status, send the writer | lead   |
 | `reader`                    | Answers one sub-question from sources                | narrow |
-| `critic`                    | Breaks claims and finds detractors                   | deep   |
+| `critic`                    | Breaks claims and finds detractors                   | small  |
 | `writer`                    | Composes the answer from claims only                 | deep   |
+| `reviewer`                  | Reviews the finished answer, sentence by sentence    | small  |
 
 Research agents may use only their own tools and ask you questions: no shell, no edits. Reading files outside the
 project, `.env` files, and fetching any URL ask first, so an instruction hidden in a web page cannot read a private file
@@ -183,7 +184,7 @@ Research agents compact at about 400k tokens of context (see [orchestrator.md](o
 | ---------- | ------------------------------------------------------------------------------------------------- |
 | `library`  | `find` (paper search, see below), `add`, `add_many`, `outline`, `read`, `grep`, `search`, `cites` |
 | `evidence` | `quote`, `compute`, `claim`, `gap`, `dispute`, `stands`, `check`                                  |
-| `research` | `protocol`, `claims`, `status`, `answer`                                                          |
+| `research` | `protocol`, `claims`, `status`, `answer`, `view`, `review`                                        |
 
 ### Search providers
 
@@ -284,3 +285,18 @@ counted from OpenCode's session usage, not from these bodies.
 Each claim shows a tier, derived from the record and never stored: `unsupported`, `quoted`, `computed` (rests on a
 computation that replayed) or `adopted` (you adopted this exact claim revision at a terminal with
 `opencode research adopt`). An agent cannot adopt or reject: a ruling counts only when you confirm it at a terminal.
+
+## Independent review
+
+After the answer, the lead sends the `reviewer` (on the `small` tier, a different model family from the writer by
+default). The program writes its brief: the answer and an optional focus (`general`, `method`, `statistics`,
+`citations`), never the lead's reasoning. The reviewer reads the numbered sentences with `research_view`, checks them
+against the claims, and records one `review` judgment with `research_review`: each finding names a sentence, the issue,
+the claim, evidence or fragment it rests on, and the change it asks for. It may also record that the answer held up.
+The judgment stores the reviewer's and the writer's models from the model receipts.
+
+Review is advisory. It never blocks or changes the answer, and a failed or skipped review leaves the answer standing.
+The answer view and export show a Review section with each finding open or accepted. A researcher accepts a finding at
+a terminal with `opencode research accept-review <review> [finding] --reason "..."`, which records a
+`review-acceptance` decision bound to the sentence's claim and basis as they stood. The reviewer has its own share of
+the budget (`review`, 10% of each limit, after the answer), and the program stops it at that share.

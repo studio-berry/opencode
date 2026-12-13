@@ -1,6 +1,6 @@
 export * as Add from "./add.js"
 
-import { Canonical, Graph, Ref, ResearchRecord } from "@opencode/research-record"
+import { Canonical, Graph, Ref, ResearchRecord, Tier } from "@opencode/research-record"
 import type { Store } from "@opencode/research-store"
 import path from "node:path"
 import { Extract } from "./extract.js"
@@ -111,8 +111,11 @@ export interface StandingCheck {
   readonly artifacts: readonly Ref.Exact[]
 }
 
-/** The identifier scheme a DOI is kept under when it could not be confirmed against the copy it was given with. */
-export const UNVERIFIED = "doi-unverified"
+/**
+ * The identifier scheme a DOI is kept under when it could not be confirmed against the copy it was given with. The
+ * record's tier reads the same scheme, so every claim quoting such a source carries the `doi-unverified` flag.
+ */
+export const UNVERIFIED = Tier.DOI_UNVERIFIED
 
 export const TOOL = "library.add"
 export const VERSION = "1"

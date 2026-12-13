@@ -9,7 +9,9 @@ import type { Session } from "@opencode/schema/session"
 import { Tool } from "@opencode/schema/tool"
 import { Effect } from "effect"
 import { Arm } from "./arm.js"
+import { Answer } from "./answer.js"
 import { Evidence } from "./evidence.js"
+import type { Review } from "./review.js"
 import { optional } from "./skills.js"
 import { resolveRun } from "./tools.js"
 
@@ -23,6 +25,15 @@ import { resolveRun } from "./tools.js"
 /** The only tools the writer may see or call: the run's claims and cards, its status, and the answer. */
 export const WRITER_TOOLS: ReadonlySet<string> = new Set(["research_claims", "research_status", "research_answer"])
 
+/**
+ * The only tools the reviewer may see or call: the stored answer, the claims it cites, and its review. It reads nothing
+ * a writer or reader wrote outside the record, and no source beyond the quotes the claims carry.
+ */
+export const REVIEWER_TOOLS: ReadonlySet<string> = new Set(["research_view", "research_claims", "research_review"])
+
+/** The tools each sealed agent is held to. */
+const SEALED: Readonly<Record<string, ReadonlySet<string>>> = { writer: WRITER_TOOLS, reviewer: REVIEWER_TOOLS }
+
 /** The writer's rules: nothing but the `research` tools. Re-asserted after config by `seal`. */
 export const WRITER_RULES: readonly Permission.Rule[] = [
   { action: "*", resource: "*", effect: "deny" },
@@ -30,7 +41,7 @@ export const WRITER_RULES: readonly Permission.Rule[] = [
 ]
 
 /** The agents that must start in a fresh context, never in a session that held another agent's work. */
-const FRESH: ReadonlySet<string> = new Set(["reader", "critic", "writer"])
+const FRESH: ReadonlySet<string> = new Set(["reader", "critic", "writer", "reviewer"])
 
 const CLAIM_ID = /claim-[0-9a-f]{16}/g
 
@@ -40,6 +51,32 @@ const CLAIM_ID = /claim-[0-9a-f]{16}/g
  */
 export function seal(editor: AgentEditor) {
   editor.get("writer")?.permissions.push(...WRITER_RULES, ...(Arm.current() === "lean" ? optional("writer") : []))
+  editor.get("reviewer")?.permissions.push(...WRITER_RULES, ...(Arm.current() === "lean" ? optional("reviewer") : []))
+}
+
+const FOCUS = /\b(general|method|statistics|citations)\b/i
+
+/**
+ * The reviewer's brief, written by the program like the writer's: the run's question and the answer to review, and the
+ * focus the lead named (the first of general, method, statistics or citations in its text; general when it named
+ * none). Nothing else the lead wrote reaches the reviewer, so no reader's or writer's note colours its reading. Throws
+ * when the run has no answer yet.
+ */
+export function reviewBrief(graph: Graph.Graph, run: string, prompt: string) {
+  const answer = Answer.latest(graph, run)
+  if (answer === undefined)
+    throw new Error("The reviewer reads a composed answer: send it once research_answer has written one.")
+  const focus = (FOCUS.exec(prompt)?.[1]?.toLowerCase() ?? "general") as Review.Focus
+  const protocol = Evidence.protocolOf(graph, run)
+  return [
+    "Review this run's composed answer. This brief was written by the program; nothing else the lead wrote reaches you.",
+    ...(protocol === undefined ? [] : ["", `Question: ${protocol.body.question}`]),
+    "",
+    `Answer: ${answer.artifact.objectId}`,
+    `Focus: ${focus}`,
+    "",
+    "Read it with research_view and its claims with research_claims, then record your review with research_review.",
+  ].join("\n")
 }
 
 /**
@@ -87,11 +124,13 @@ export const install = Effect.fn("ResearchTeam.install")(function* (
   const runOf = (sessionID: Session.ID) =>
     resolveRun(store, sessionID, (id) => ctx.session.get({ sessionID: id }).pipe(Effect.map((item) => item.parentID)))
 
-  // The writer's request carries only its own tools, whatever the rules let through. Code Mode's `execute` goes too.
+  // The writer's and reviewer's requests carry only their own tools, whatever the rules let through. Code Mode's
+  // `execute` goes too.
   const prune = (event: { readonly agent: string; tools: Record<string, unknown> }) =>
     Effect.sync(() => {
-      if (event.agent !== "writer") return
-      for (const name of Object.keys(event.tools)) if (!WRITER_TOOLS.has(name)) delete event.tools[name]
+      const allowed = SEALED[event.agent]
+      if (allowed === undefined) return
+      for (const name of Object.keys(event.tools)) if (!allowed.has(name)) delete event.tools[name]
     })
   yield* ctx.session.hook("context", prune)
   yield* ctx.session.hook("compaction", prune)
@@ -103,6 +142,10 @@ export const install = Effect.fn("ResearchTeam.install")(function* (
       if (event.agent === "writer" && !WRITER_TOOLS.has(event.tool))
         return yield* refuse(
           `The writer composes from claims only: ${event.tool} is not one of its tools (${[...WRITER_TOOLS].join(", ")}).`,
+        )
+      if (event.agent === "reviewer" && !REVIEWER_TOOLS.has(event.tool))
+        return yield* refuse(
+          `The reviewer reads the answer and its claims only: ${event.tool} is not one of its tools (${[...REVIEWER_TOOLS].join(", ")}).`,
         )
       if (event.tool !== "subagent" || !record(event.input)) return
       const input = event.input
@@ -117,6 +160,20 @@ export const install = Effect.fn("ResearchTeam.install")(function* (
           return yield* refuse(
             `A ${agent} starts in a fresh context: leave out sessionID to send a new one. Session ${existing} holds ${session.agent ?? "another agent"}'s work.`,
           )
+      }
+      if (agent === "reviewer") {
+        const run = yield* runOf(event.sessionID).pipe(
+          Effect.mapError(
+            () => new Tool.Error({ message: "Could not tell which research run this reviewer belongs to." }),
+          ),
+        )
+        if (run === "none") return
+        const prompt = yield* Effect.try({
+          try: () => reviewBrief(store().graph(), run, typeof input.prompt === "string" ? input.prompt : ""),
+          catch: (error) => new Tool.Error({ message: error instanceof Error ? error.message : String(error) }),
+        })
+        event.input = { ...input, prompt }
+        return
       }
       if (agent !== "writer") return
       // Fails closed: when the run cannot be worked out, the lead's free text must not reach the writer unrewritten.

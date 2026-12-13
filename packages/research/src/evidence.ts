@@ -10,6 +10,7 @@ import { Critic } from "./critic.js"
 import { cutIn, facts } from "./facts.js"
 import { Integrity } from "./integrity.js"
 import { Ratings } from "./ratings.js"
+import { Review } from "./review.js"
 import { Screening } from "./screening.js"
 
 /** One tool call: who acts, in which context, and the call's idempotency key. */
@@ -449,6 +450,11 @@ export function gap(
  *
  * `critic` is the share of each sub-question's slice of the budget kept for its critic (evaluation: at standard effort 15 of 16
  * runs reached the wrap-up with readers, and only 11 of 54 sub-questions got the critic's judgment). See `spent`.
+ *
+ * `review` is the share of each limit the independent review of the composed answer may spend (default 0.1). The
+ * review comes after the answer, when the run's limits no longer bind, so the share is the review's own: it is not taken
+ * from research, whose shares above were measured on live runs, and a reviewed run may spend up to that much past its
+ * limits. See `Review.share`.
  */
 export function budgets(effort: Effort) {
   if (effort === "fast")
@@ -462,6 +468,7 @@ export function budgets(effort: Effort) {
       inputTokens: 2_000_000,
       reserve: RESERVE,
       critic: CRITIC_SHARE,
+      review: Review.SHARE,
     }
   if (effort === "deep")
     return {
@@ -474,6 +481,7 @@ export function budgets(effort: Effort) {
       inputTokens: 60_000_000,
       reserve: RESERVE,
       critic: CRITIC_SHARE,
+      review: Review.SHARE,
     }
   return {
     subquestions: 4,
@@ -485,6 +493,7 @@ export function budgets(effort: Effort) {
     inputTokens: 13_000_000,
     reserve: RESERVE,
     critic: CRITIC_SHARE,
+    review: Review.SHARE,
   }
 }
 
@@ -943,6 +952,8 @@ export interface Listed {
   readonly subquestion?: string
   readonly by: string
   readonly tier: string
+  /** The flags that qualify the tier, as the answer renders them. */
+  readonly flags: readonly string[]
   readonly critic: "disputed" | "stands" | "none"
   readonly evidence: readonly {
     readonly evidence: string
@@ -981,12 +992,14 @@ export function claims(
     )
     .map((item) => {
       const ref = ResearchRecord.refOf(item)
+      const derived = Tier.derive({ graph, claim: ref, asOfSeq: graph.lastSeq, facts: known })
       return {
         claim: item.objectId,
         text: item.body.text,
         ...(item.body.addresses === "none" ? {} : { subquestion: item.body.addresses.subquestion }),
         by: item.author.id,
-        tier: Tier.derive({ graph, claim: ref, asOfSeq: graph.lastSeq, facts: known }).tier,
+        tier: derived.tier,
+        flags: derived.flags,
         critic: criticOf(graph, item),
         evidence: evidenceOf(graph, ref).flatMap((link): Listed["evidence"][number][] => {
           const shared = {
@@ -1246,6 +1259,8 @@ export function view(
     readonly integrity?: { readonly artifact: string; readonly verdict: Integrity.Verdict }
     /** The cited sources' ratings the answer was composed under; absent for an answer written before them. */
     readonly ratings?: { readonly asOfSeq: number; readonly ratings: readonly Rating.Rated[] }
+    /** The independent reviews of the answer; absent when none was recorded. */
+    readonly reviews?: readonly AnswerRender.Review[]
   },
 ): AnswerRender.View {
   const graph = store.graph()
@@ -1456,6 +1471,7 @@ export function view(
       detail: `${item.agent}: ${item.action}${item.resources.length === 0 ? "" : ` ${item.resources.join(", ")}`}`,
     })),
     ...(input.integrity === undefined ? {} : { integrity: integrityView(input.integrity) }),
+    ...(input.reviews === undefined || input.reviews.length === 0 ? {} : { reviews: input.reviews }),
   }
 }
 

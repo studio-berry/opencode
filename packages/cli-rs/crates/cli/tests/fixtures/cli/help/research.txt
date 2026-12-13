@@ -13,12 +13,13 @@
   [32m--print-logs[0m                                                        Print logs to stderr (server logs require --standalone)
 
 [1mSUBCOMMANDS[0m
-  [36mverify[0m    Check the record: the chain, every revision, stored file and quote, and every contract rule
-  [36mexport[0m    Write the record to a new directory that node verify.mjs checks without OpenCode, with each answer rendered in HTML and Markdown
-  [36mreplay[0m    Recheck every receipt without a model: stored steps from their files, reruns by digest
-  [36mshow[0m      Print the newest revision of an object, by its id
-  [36madd[0m       Add a file or URL to the library as the researcher; a title is confirmed at the terminal
-  [36madopt[0m     Adopt a claim's newest revision, confirmed at the terminal so it counts toward its tier
-  [36mreject[0m    Reject a claim's newest revision, confirmed at the terminal
-  [36maccept[0m    Accept one integrity finding in a verdict, with a reason, confirmed at the terminal; without a number, list the open findings
-  [36mrun[0m       Research a question with the research agent (needs the research flag on the server)
+  [36mverify[0m           Check the record: the chain, every revision, stored file and quote, and every contract rule
+  [36mexport[0m           Write the record to a new directory that node verify.mjs checks without OpenCode, with each answer rendered in HTML and Markdown
+  [36mreplay[0m           Recheck every receipt without a model: stored steps from their files, reruns by digest
+  [36mshow[0m             Print the newest revision of an object, by its id
+  [36madd[0m              Add a file or URL to the library as the researcher; a title is confirmed at the terminal
+  [36madopt[0m            Adopt a claim's newest revision, confirmed at the terminal so it counts toward its tier
+  [36mreject[0m           Reject a claim's newest revision, confirmed at the terminal
+  [36maccept[0m           Accept one integrity finding in a verdict, with a reason, confirmed at the terminal; without a number, list the open findings
+  [36maccept-review[0m    Accept one finding of an answer's independent review, with a reason, confirmed at the terminal; without a number, list the open findings
+  [36mrun[0m              Research a question with the research agent (needs the research flag on the server)

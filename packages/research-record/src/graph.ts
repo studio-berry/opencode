@@ -368,6 +368,12 @@ function check(graph: Graph, entry: Entry) {
       graph.get(decision.overrides, "judgment").body.type !== "lens-choice"
     )
       invalid("a lens setting overrides a lens choice")
+    if (decision.type === "review-acceptance") {
+      const review = graph.get(decision.review, "judgment").body
+      if (review.type !== "review") invalid("a review acceptance accepts a finding of a review")
+      if (decision.finding > review.findings.length) invalid("a review acceptance names one of the review's findings")
+      if (!Ref.equals(review.answer, decision.answer)) invalid("a review acceptance names the answer its review is on")
+    }
   }
   if (revision.kind === "snapshot") {
     if (revision.body.asOfSeq >= entry.seq) history("a snapshot's fence is before its own commit")
