@@ -334,5 +334,9 @@ fn research_hands_its_subcommands_to_typescript() {
     );
     assert!(command!(&["research", "run", "--standalone", "why", "now"], Command::Research(args) => args.subcommand));
     assert!(parse(&["research", "accept", "artifact-01", "two"]).is_err());
+    assert!(
+        command!(&["research", "accept-review", "judgment-01", "1", "--reason", "ok"], Command::Research(args) => args.subcommand)
+    );
+    assert!(parse(&["research", "accept-review", "judgment-01", "one"]).is_err());
     assert!(parse(&["research", "run"]).is_err());
 }

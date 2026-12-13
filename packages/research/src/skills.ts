@@ -11,18 +11,18 @@ import { Arm } from "./arm.js"
 import { FILES } from "./skill-files.js"
 
 /**
- * The research method skills (#176). Each is a folder under `packages/research/skills/<id>/`: a SKILL.md (frontmatter,
+ * The research method skills. Each is a folder under `packages/research/skills/<id>/`: a SKILL.md (frontmatter,
  * then the method text) and, optionally, `references/` files. A skill is method text only: it names no tools, asks for
  * no permission and runs nothing, since the research agents have no shell. The registry refuses a skill that tries.
  *
  * A run chooses its skills in its protocol (`research_protocol` `skills`), before the first search, and every receipt
- * of the run pins the skills the calling agent worked under. A protocol that names none gets the defaults, the five
- * skills every run worked under before #176, so their pins are unchanged.
+ * of the run pins the skills the calling agent worked under. A protocol that names none gets the defaults, the six
+ * skills every run worked under before skills became selectable, so their pins are unchanged.
  */
 
 /** The research agents' roles. The orchestrator leads a research run as `research`. */
-export type Role = "research" | "reader" | "critic" | "writer"
-export const ROLES: readonly Role[] = ["research", "reader", "critic", "writer"]
+export type Role = "research" | "reader" | "critic" | "writer" | "reviewer"
+export const ROLES: readonly Role[] = ["research", "reader", "critic", "writer", "reviewer"]
 
 /** The role an agent works in, or `undefined` for an agent outside the research team. */
 export function roleOf(agent: string): Role | undefined {
@@ -171,7 +171,7 @@ export const skills: readonly Skill.Info[] = registry.map((skill) =>
   }),
 )
 
-/** The default skills of each role, as they were hard-wired before #176. */
+/** The default skills of each role, as they were hard-wired before skills became selectable. */
 export const roles: Readonly<Record<Role, readonly string[]>> = Object.fromEntries(
   ROLES.map((role) => [role, DEFAULT.filter((id) => find(id)!.roles.includes(role))]),
 ) as unknown as Record<Role, readonly string[]>
@@ -226,7 +226,7 @@ export const LEAN_PIN = "lean-prompt"
 
 /**
  * What a receipt pins for a call by `agent`: each skill's id and its files, SKILL.md as the method text the agent is
- * given (so the defaults' pins are those of every record before #176). In the full arm the skills are pasted into the
+ * given (so the defaults' pins are those of every record before skills became selectable). In the full arm the skills are pasted into the
  * agent's instructions; in the lean arm they are only offered through the skill tool, and the receipt also pins the
  * lean instructions (`lean-prompt`), so a record says which arm wrote it.
  */
@@ -272,7 +272,7 @@ const cache = new WeakMap<object, Map<string, readonly string[]>>()
 /**
  * The skills `run` chose, as its protocol's receipt records them. The receipt that wrote the protocol keeps the tool's
  * input, `skills` included, in the same commit, so the choice is in the hash chain before the first search. A run
- * recorded before #176, whose input has no `skills`, worked under the defaults. Ids this build does not ship are kept,
+ * recorded before skills became selectable, whose input has no `skills`, worked under the defaults. Ids this build does not ship are kept,
  * so a reader sees them; `of` passes over them.
  */
 export function chosen(reader: Pick<Store.Reader, "graph" | "readBlob">, run: string): readonly string[] {
@@ -310,7 +310,7 @@ function protocolReceipt(graph: Graph.Graph, run: string) {
 export interface Listing {
   /** The skills the protocol chose, with the roles each serves. */
   readonly chosen: readonly { readonly id: string; readonly roles: readonly Role[]; readonly known: boolean }[]
-  /** Whether the protocol's receipt records the choice. A run recorded before #176 does not; it worked under the defaults. */
+  /** Whether the protocol's receipt records the choice. A run recorded before skills became selectable does not; it worked under the defaults. */
   readonly recorded: boolean
   /** Each skill pinned on the run's receipts: how many receipts pin it, and under which digests. */
   readonly pinned: readonly { readonly name: string; readonly receipts: number; readonly digests: readonly string[] }[]

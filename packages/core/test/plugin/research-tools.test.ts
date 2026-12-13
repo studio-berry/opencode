@@ -152,7 +152,9 @@ describe("research tools", () => {
         "research.answer",
         "research.claims",
         "research.protocol",
+        "research.review",
         "research.status",
+        "research.view",
       ])
       expect(research.filter((tool) => tool.output === undefined).map((tool) => tool.name)).toEqual([])
 

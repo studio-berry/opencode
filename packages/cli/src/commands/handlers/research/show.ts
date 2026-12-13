@@ -26,7 +26,7 @@ export default Runtime.handler(
     if (revision === undefined) return yield* Effect.fail(new Error(`no object has the id ${input.id}`))
     // A source also shows its authority card and the rating rubric v1 gives it (#59).
     const card = revision.kind === "source" ? Card.read(reader, reader.graph(), revision.objectId) : undefined
-    // A protocol also shows the skills its run chose and those its receipts pinned (#176).
+    // A protocol also shows the skills its run chose and those its receipts pinned.
     const run = revision.kind === "protocol" && revision.context !== "none" ? revision.context.run : undefined
     yield* print([
       JSON.stringify(revision, null, 2),

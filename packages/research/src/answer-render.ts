@@ -34,6 +34,27 @@ export interface View {
   readonly denied?: readonly { readonly detail: string }[]
   /** The integrity check the answer passed before it was written (#63); absent for an answer written before it. */
   readonly integrity?: Integrity
+  /** Independent reviews of the answer, oldest first; absent when none was recorded. Advisory only. */
+  readonly reviews?: readonly Review[]
+}
+
+/** An independent reader's review of the answer, on a model the record names. */
+export interface Review {
+  readonly focus: "general" | "method" | "statistics" | "citations"
+  /** What held up, in the reviewer's words. */
+  readonly held: string
+  /** The models reviewer and writer ran on, as `providerID/modelID`, or `unknown`. */
+  readonly models: { readonly reviewer: string; readonly writer: string }
+  /** Whether the two share a model family; absent when the record does not show both. */
+  readonly sameFamily?: boolean
+  readonly findings: readonly {
+    readonly number: number
+    readonly sentence: number
+    readonly issue: string
+    readonly change: string
+    /** The researcher's reason, while their acceptance stands. */
+    readonly accepted?: string
+  }[]
 }
 
 /** The deterministic integrity checks, as the answer's verdict recorded them, with any finding the researcher accepted. */
@@ -185,6 +206,7 @@ const FLAG: Record<string, string> = {
   secondary: "secondary source",
   ocr: "the text comes from OCR",
   "agent-metadata": "the agent filled in the citation details and nobody checked them",
+  "doi-unverified": "the library could not confirm the source's DOI against its copy, so the DOI may name another work",
   contested: "contested",
   stale: "the source changed after the reader quoted it",
   rejected: "you rejected this claim",
@@ -453,6 +475,33 @@ function checksSummary(integrity: Integrity | undefined) {
 }
 
 /** The start of a sentence, for naming it where the page has no sentence numbers. */
+const FOCUS_TEXT: Record<Review["focus"], string> = {
+  general: "the whole answer",
+  method: "its method",
+  statistics: "its statistics",
+  citations: "its citations",
+}
+
+/** Who read the answer and how far to trust the reading: the reviewer's model and whether it shares the writer's family. */
+function reviewIntro(review: Review) {
+  const model = review.models.reviewer === "unknown" ? "a model the record does not name" : review.models.reviewer
+  const family =
+    review.sameFamily === undefined
+      ? "The record does not show both models, so it cannot say whether reviewer and writer share a model family."
+      : review.sameFamily
+        ? "It shares the writer's model family, so weigh it as a second reading, not an independent one."
+        : "It belongs to another model family than the writer's."
+  return `An independent reviewer read ${FOCUS_TEXT[review.focus]} on ${model}. ${family} The review advises; it changes nothing in the answer.`
+}
+
+function findingText(view: View, finding: Review["findings"][number]) {
+  return {
+    where: `sentence ${finding.sentence}, ${sentenceRef(view, finding.sentence)}`,
+    text: `${sentenceOf(finding.issue)} Change: ${sentenceOf(finding.change)}`,
+    status: finding.accepted === undefined ? "Open." : `Accepted: ${sentenceOf(finding.accepted)}`,
+  }
+}
+
 function sentenceRef(view: View, number: number) {
   const text = view.sentences[number - 1]?.text.trim() ?? ""
   const words = text.split(/\s+/)
@@ -650,6 +699,19 @@ export function markdown(view: View) {
           })(),
           "",
         ]),
+    ...(view.reviews ?? []).flatMap((review) => [
+      "## Review",
+      "",
+      reviewIntro(review),
+      "",
+      `**Held up:** ${sentenceOf(review.held)}`,
+      "",
+      ...review.findings.map((finding) => {
+        const shown = findingText(view, finding)
+        return `- In ${shown.where}: ${shown.text} **${shown.status}**`
+      }),
+      "",
+    ]),
   ].join("\n")
 }
 
@@ -898,6 +960,23 @@ export function fragment(view: View) {
     ...(view.integrity === undefined
       ? []
       : section("integrity", "Integrity checks", htmlIntegrity(view, view.integrity))),
+    ...(view.reviews ?? []).flatMap((review) =>
+      section(
+        "review",
+        "Review",
+        [
+          `<p>${escape(reviewIntro(review))}</p>`,
+          `<p><strong>Held up:</strong> ${escape(sentenceOf(review.held))}</p>`,
+          `<ul>`,
+          ...review.findings.map((finding) => {
+            const shown = findingText(view, finding)
+            return `<li>In <a href="#s-${int(finding.sentence)}">${escape(shown.where)}</a>: ${escape(shown.text)} <strong class="${finding.accepted === undefined ? "review-open" : "review-accepted"}">${escape(shown.status)}</strong></li>`
+          }),
+          `</ul>`,
+        ],
+        review.findings.length,
+      ),
+    ),
     `</article>`,
   ].join("\n")
 }
@@ -958,7 +1037,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .params dd ul { margin-top: .2rem; padding-left: .9rem; list-style: disc; }
 .integrity ul ul { padding-left: .9rem; list-style: disc; }
 li { margin: 0 0 .35rem; }
-.sources, .gaps, .open, .unfinished, .denied, .integrity { font-size: .95rem; line-height: 1.5; }
+.sources, .gaps, .open, .unfinished, .denied, .integrity, .review { font-size: .95rem; line-height: 1.5; }
 .aside { font-size: var(--small); color: var(--muted); }
 
 /* Notes */

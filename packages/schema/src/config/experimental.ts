@@ -66,6 +66,18 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
     description:
       'Models from the lead down, as "providerID/modelID": the orchestrator and research lead use the first, subagents such as general, critic and writer the second, and narrow subagents such as explore and reader the third (or the second when there is no third). Defaults to ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]. An agent\'s own model in config still wins.',
   }),
+  // Fork-only (studio-berry/opencode): read by core's orchestrator plugin and the subagent tool.
+  small_model: Schema.String.pipe(optional).annotate({
+    description:
+      'The small model tier, as "providerID/modelID": a cheap model from another family that any agent can be put on with agent_tiers, and that the subagent tool\'s model takes as "small". The choices in use are "opencode-go/mimo-v2.6-flash", "opencode-go/hy4-flash" and "opencode-go/deepseek-v4.1-flash". Defaults to "opencode-go/mimo-v2.6-flash". The research critic and reviewer run on it; while its provider is not connected they run on the model of the agent that sent them.',
+  }),
+  // Fork-only (studio-berry/opencode): read by core's orchestrator plugin.
+  agent_tiers: Schema.Record(Schema.String, Schema.Union([Schema.Literals([0, 1, 2]), Schema.Literal("small")]))
+    .pipe(optional)
+    .annotate({
+      description:
+        'Which tier each agent runs on, by agent id: 0, 1 or 2 for a model_tiers entry, or "small" for small_model. Overrides the built-in assignment, such as { "critic": 1 } to keep the research critic on the subagent tier. An agent\'s own model in config still wins.',
+    }),
   // Fork-only (studio-berry/opencode): read by core's orchestrator plugin.
   advisor_model: Schema.Union([Schema.String, Schema.Literal(false)])
     .pipe(optional)

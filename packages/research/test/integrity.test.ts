@@ -1326,3 +1326,61 @@ describe("the four findings left on the evaluation's answers (version 6)", () =>
     ).toBe("fail")
   })
 })
+describe("a claim citing a source whose DOI was not confirmed", () => {
+  const DRAFT = "Union density fell from 35% to 11% between 1979 and 2019."
+  const WRONG = "10.1111/1467-9213.00273"
+
+  /** A new revision of the run's source with these identifiers, as library.add writes after a DOI check. */
+  function identified(lib: Awaited<ReturnType<typeof run>>, identifiers: { scheme: string; value: string }[]) {
+    const id = Find.outline(lib.store, lib.short).source.objectId
+    const head = lib.store.graph().latest(id)!.revision as ResearchRecord.Revision<"source">
+    const source = ResearchRecord.create({
+      projectId: lib.store.projectId,
+      kind: "source",
+      schema: "source@1",
+      objectId: head.objectId,
+      parent: ResearchRecord.refOf(head),
+      author: head.author,
+      context: head.context,
+      body: { ...head.body, identifiers },
+    })
+    Receipt.commit(
+      lib.store,
+      call(),
+      Receipt.now(call()),
+      {
+        tool: Add.TOOL,
+        version: Add.VERSION,
+        replay: "stored",
+        input: { sources: [id] },
+        output: {},
+        schema: { input: "library-add-input@1", output: "library-add-output@1" },
+      },
+      [source],
+    )
+    return id
+  }
+
+  test("carries the doi-unverified flag in research_claims, research_status and the answer, until a DOI is confirmed", async () => {
+    const lib = await run()
+    const source = identified(lib, [{ scheme: Add.UNVERIFIED, value: WRONG }])
+    const graph = lib.store.graph()
+    expect(Evidence.claims(lib.store, graph, lib.started.run)[0]?.flags).toEqual(["doi-unverified"])
+    expect(Integrity.standing(lib.store, graph, lib.started.run).unconfirmed).toEqual([
+      { source, doi: WRONG, claims: [lib.claimed.claim] },
+    ])
+    const flagged = lib.compose([{ text: DRAFT, claim: lib.claimed.claim }])
+    const view = Answer.read(lib.store, flagged.answer)
+    expect(view.claims[0]?.flags).toEqual(["doi-unverified"])
+    expect(view.claims[0]?.tier).toBe("quoted")
+    expect(AnswerRender.markdown(view)).toContain("the library could not confirm the source's DOI against its copy")
+
+    // A later add confirms the right DOI: the source's head drops the unconfirmed one and the flag clears.
+    identified(lib, [{ scheme: "doi", value: "10.1093/sf/soaa001" }])
+    const after = lib.store.graph()
+    expect(Evidence.claims(lib.store, after, lib.started.run)[0]?.flags).toEqual([])
+    expect(Integrity.standing(lib.store, after, lib.started.run).unconfirmed).toEqual([])
+    const clean = lib.compose([{ text: DRAFT, claim: lib.claimed.claim }])
+    expect(Answer.read(lib.store, clean.answer).claims[0]?.flags).toEqual([])
+  })
+})

@@ -26,17 +26,25 @@ import {
 import { FILES } from "../src/skill-files.js"
 import { Tools } from "../src/tools.js"
 
-/** The pins every receipt carried before the skills moved to SKILL.md files (#176): moving them changes none. */
+/** The pins every receipt carried before the skills moved to SKILL.md files: moving them changes none. */
 const BEFORE = {
   "scope-question": "sha256:49310800c0038a4244eed98248e3d3d65e90fe4131ae01536372b82b2be40720",
   "search-strategy": "sha256:5ee686f171e1903dea1d1d8cd0f47c7a484a410877008a49d4b6922efee02732",
   "read-and-quote": "sha256:41e0ac73d54e037f302d2c3736d9ef74213c8504418e26f3727787aadec9b6fd",
   "find-detractors": "sha256:cf645562d2c39040a67ea22616608cd45754679254df72a929df8e70bfffff16",
   "write-from-claims": "sha256:6f8ca8e76cbfa1cee754a349e5ccc868ba896e1cae413b9907cfd36f7ed85ab0",
+  "review-answer": "sha256:4d17f841c9a76eeb1658ef81a786aff8f2dd88fd8547f1f98781b32348d3be44",
 }
 
-/** A mapping run: the scoping lead in place of scope-question, the other four defaults kept. */
-const MAPPING = ["scoping-review", "search-strategy", "read-and-quote", "find-detractors", "write-from-claims"]
+/** A mapping run: the scoping lead in place of scope-question, the other defaults kept. */
+const MAPPING = [
+  "scoping-review",
+  "search-strategy",
+  "read-and-quote",
+  "find-detractors",
+  "write-from-claims",
+  "review-answer",
+]
 
 describe("the research agents' skills", () => {
   test("every role names skills the plugin ships", () => {
@@ -157,8 +165,8 @@ describe("a protocol's choice of skills", () => {
     expect(() => choose(DEFAULT.filter((id) => id !== "find-detractors"))).toThrow("find-detractors")
     expect(choose(MAPPING)).toEqual(MAPPING)
     // A list replaces the defaults: one that leaves a role without any skill is refused, naming what it could take.
-    expect(() => choose(["find-detractors"])).toThrow(/leaves the research, reader, writer with no skill/)
-    expect(() => choose(["scoping-review", "find-detractors"])).toThrow(/reader, writer with no skill/)
+    expect(() => choose(["find-detractors"])).toThrow(/leaves the research, reader, writer, reviewer with no skill/)
+    expect(() => choose(["scoping-review", "find-detractors"])).toThrow(/reader, writer, reviewer with no skill/)
   })
 
   test("a non-default skill changes the lead's prompt and pins, and leaves the other agents' alone", () => {

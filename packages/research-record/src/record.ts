@@ -13,8 +13,12 @@ export const CONTRACT = "research-record@1"
  * Revision 3 let a digest name SHA3-256 as well as SHA-256 (`sha3-256:`). A project uses one algorithm throughout, and a
  * revision whose digests name two is refused. Every revision 2 record is a SHA-256 record and keeps its ids.
  * Revision 4 added the `claim-basis@2` snapshot basis rule, whose members are a record a reader can load on their own.
+ * Revision 5 added the `review` judgment (an independent reader's findings on a composed answer) and the
+ * `review-acceptance` decision (the researcher accepts one finding).
+ * Revision 6 added the `doi-unverified` tier flag: a derivation change with no new variant, so every revision 5 record
+ * parses and keeps its ids, and a revision 5 reader shows no such flag.
  */
-export const REVISION = 4
+export const REVISION = 6
 
 const check = <T>(predicate: (value: T) => boolean, message: string) =>
   Schema.makeFilter<T>((value) => predicate(value) || message)
@@ -153,6 +157,9 @@ export const Evidence = Schema.Struct({
   note: Text,
 })
 
+/** What a review reads for (revision 5): the whole answer, or its method, statistics or citations. */
+export const REVIEW_FOCUS = ["general", "method", "statistics", "citations"] as const
+
 const judged = <const T extends string, F extends Schema.Struct.Fields>(type: T, fields: F) =>
   Schema.Struct({ type: Schema.Literal(type), reason: Name, ...fields })
 
@@ -183,6 +190,16 @@ export const Judgment = Schema.Union([
   // Revision 2: which words of the claim a detractor disputes, copied exactly, hedges included, so a detractor is held
   // to the claim as it was made. The graph refuses a part the claim's text does not contain.
   judged("disputed-part", { evidence: Ref.Exact, part: Name }),
+  // Revision 5: an independent review of a composed answer, by a reader that did not write it, on a model the program
+  // records (`models`), so a reader can weigh whether reviewer and writer share a model family. `reason` says what held
+  // up; each finding names a sentence of the answer (numbered from 1), what is wrong with it, the claim, evidence or
+  // fragment it rests on, and the change it recommends. Advisory: no tier or check depends on it.
+  judged("review", {
+    answer: Ref.Exact,
+    focus: Schema.Literals(REVIEW_FOCUS),
+    models: Schema.Struct({ reviewer: Name, writer: Name }),
+    findings: Schema.NonEmptyArray(Schema.Struct({ sentence: Ordinal, issue: Name, basis: Ref.Exact, change: Name })),
+  }),
 ])
 
 const Attestation = Schema.Struct({ level: Schema.Literals(["tty", "tui-gesture", "unattested"]), surface: Name })
@@ -213,6 +230,15 @@ export const Decision = Schema.Union([
     finding: Name,
     rests: Digest,
     verdict: Ref.Exact,
+  }),
+  // Revision 5: the researcher accepts one finding of a review (numbered from 1), having read the answer it is on. Like
+  // an integrity acceptance it binds a digest of what the finding rests on (`rests`: its sentence's claim and its basis),
+  // so a revised claim or basis reopens it.
+  ruled("review-acceptance", {
+    review: Ref.Exact,
+    finding: Ordinal,
+    answer: Ref.Exact,
+    rests: Digest,
   }),
 ])
 
@@ -432,7 +458,10 @@ export function digests(revision: Preimage): readonly Canonical.Digest[] {
     ...refs(revision).map((dependency) => dependency.ref.revisionId),
     ...(revision.parent === "none" ? [] : [revision.parent.revisionId]),
     ...(revision.kind === "decision" ? [revision.objectId] : []),
-    ...(revision.kind === "decision" && revision.body.type === "integrity-acceptance" ? [revision.body.rests] : []),
+    ...(revision.kind === "decision" &&
+    (revision.body.type === "integrity-acceptance" || revision.body.type === "review-acceptance")
+      ? [revision.body.rests]
+      : []),
     ...pins(revision),
     ...missing(revision),
   ]
@@ -488,6 +517,7 @@ function subjectOf(decision: Body<"decision">) {
   if (decision.type === "metadata") return [decision.source.objectId, decision.field]
   if (decision.type === "lens-setting") return decision.subject.map((ref) => ref.objectId)
   if (decision.type === "integrity-acceptance") return [decision.protocol.objectId, decision.check, decision.finding]
+  if (decision.type === "review-acceptance") return [decision.review.objectId, decision.finding]
   return [decision.manifest.objectId]
 }
 
@@ -529,6 +559,11 @@ export function refs(revision: Preimage): readonly Dependency[] {
       return [to(judgment.protocol, "protocol"), ...judgment.searched.map((ref) => to(ref, "receipt"))]
     if (judgment.type === "metadata") return [to(judgment.source, "source")]
     if (judgment.type === "integrity") return judgment.rests.map((ref) => to(ref, ...ANY))
+    if (judgment.type === "review")
+      return [
+        to(judgment.answer, "artifact"),
+        ...judgment.findings.map((finding) => to(finding.basis, "claim", "evidence", "fragment")),
+      ]
     return judgment.subject.map((ref) => to(ref, ...ANY))
   }
   if (revision.kind === "decision") {
@@ -545,6 +580,7 @@ export function refs(revision: Preimage): readonly Dependency[] {
       ]
     if (decision.type === "integrity-acceptance")
       return [to(decision.protocol, "protocol"), to(decision.verdict, "artifact")]
+    if (decision.type === "review-acceptance") return [to(decision.review, "judgment"), to(decision.answer, "artifact")]
     return [to(decision.manifest, "artifact")]
   }
   if (revision.kind === "artifact") return revision.body.inputs.map((ref) => to(ref, ...ANY))
@@ -616,7 +652,9 @@ export function about(revision: Preimage) {
             ? [judgment.source.objectId, judgment.field]
             : judgment.type === "integrity"
               ? [judgment.mode, ...judgment.rests.map((ref) => ref.objectId)]
-              : judgment.subject.map((ref) => ref.objectId)
+              : judgment.type === "review"
+                ? [judgment.answer.objectId, judgment.focus]
+                : judgment.subject.map((ref) => ref.objectId)
   return Canonical.json([judgment.type, ...targets])
 }
 
@@ -676,6 +714,8 @@ function validate(revision: Preimage) {
     // Accepting a failure is a ruling with consequences, so it says why.
     if (revision.body.type === "integrity-acceptance" && revision.body.reason.trim() === "")
       refuse("an integrity acceptance gives its reason")
+    if (revision.body.type === "review-acceptance" && revision.body.reason.trim() === "")
+      refuse("a review acceptance gives its reason")
   }
   if (revision.kind === "receipt") {
     const body = revision.body

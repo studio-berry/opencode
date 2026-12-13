@@ -38,7 +38,11 @@ const parentID = Session.ID.make("ses_orchestrator_parent")
 const childID = Session.ID.make("ses_orchestrator_child")
 
 /** Installs core's agents, then the orchestrator, against the real agent state and a stub session domain. */
-const install = Effect.fnUntraced(function* (modelTiers?: string[], advisorModel?: string | false) {
+const install = Effect.fnUntraced(function* (
+  modelTiers?: string[],
+  advisorModel?: string | false,
+  experimental: Record<string, unknown> = {},
+) {
   const agent = yield* Agent.Service
   const tools = new Map<string, Tool.Info>()
   const sent: { sessionID: string; text: string; delivery?: string; metadata?: unknown }[] = []
@@ -77,7 +81,10 @@ const install = Effect.fnUntraced(function* (modelTiers?: string[], advisorModel
       Config.Service.of({
         entries: () =>
           Effect.succeed([
-            { type: "document", info: { experimental: { model_tiers: modelTiers, advisor_model: advisorModel } } },
+            {
+              type: "document",
+              info: { experimental: { model_tiers: modelTiers, advisor_model: advisorModel, ...experimental } },
+            },
           ]),
       } as never),
     ),
@@ -169,6 +176,41 @@ describe("OrchestratorPlugin", () => {
       const opus = ref("claude-opus-5-5")
       expect(OrchestratorPlugin.tiers(["opus", "anthropic/claude-opus-5-5", "anthropic/"])).toEqual([opus, opus, opus])
       expect(OrchestratorPlugin.tiers(["nonsense"])).toEqual(OrchestratorPlugin.tiers(undefined))
+    }),
+  )
+
+  const go = (id: string) => ({ id: Model.ID.make(id), providerID: Provider.ID.make("opencode-go") })
+
+  it.effect("puts the research critic and reviewer on the small tier, MiMo 2.6 Flash by default", () =>
+    Effect.sync(() => {
+      expect(OrchestratorPlugin.TIER_OF.critic).toBe("small")
+      expect(OrchestratorPlugin.TIER_OF.reviewer).toBe("small")
+      expect(OrchestratorPlugin.small(undefined)).toEqual(go("mimo-v2.6-flash"))
+      expect(OrchestratorPlugin.SMALL_MODELS).toEqual([
+        "opencode-go/mimo-v2.6-flash",
+        "opencode-go/hy4-flash",
+        "opencode-go/deepseek-v4.1-flash",
+      ])
+      // A malformed choice keeps the default rather than leaving the tier without a model.
+      expect(OrchestratorPlugin.small("hy4-flash")).toEqual(go("mimo-v2.6-flash"))
+      expect(OrchestratorPlugin.models({ small_model: "opencode-go/hy4-flash" }).small).toEqual(go("hy4-flash"))
+    }),
+  )
+
+  it.effect("moves any agent to any tier with agent_tiers, the small one included", () =>
+    Effect.gen(function* () {
+      const { agent } = yield* install(undefined, undefined, {
+        small_model: "opencode-go/deepseek-v4.1-flash",
+        agent_tiers: { explore: "small", general: 0 },
+      })
+      expect(yield* models(agent)).toEqual({
+        orchestrator: ref("claude-sonnet-5-5"),
+        build: ref("claude-sonnet-5-5"),
+        general: ref("claude-sonnet-5-5"),
+        explore: go("deepseek-v4.1-flash"),
+      })
+      // An override keeps the rest of the built-in assignment, and can take the critic off the small tier.
+      expect(OrchestratorPlugin.assignment({ critic: 1 })).toEqual({ ...OrchestratorPlugin.TIER_OF, critic: 1 })
     }),
   )
 

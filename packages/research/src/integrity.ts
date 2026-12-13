@@ -1368,6 +1368,14 @@ export function standing(store: Store.Reader, graph: Graph.Graph, run: string) {
         claims: citing.get(item.source) ?? [],
       })),
     unchecked: read.filter((item) => item.status === "unchecked").map((item) => item.source),
+    // A DOI given for a copy that its check could not confirm may name another work: every claim quoting the source
+    // carries the `doi-unverified` flag until a later add confirms one.
+    unconfirmed: [...citing.entries()].flatMap(([source, claims]) => {
+      const head = graph.latest(source, at)?.revision
+      if (head?.kind !== "source") return []
+      const doi = head.body.identifiers.find((each) => each.scheme === Tier.DOI_UNVERIFIED)
+      return doi === undefined ? [] : [{ source, doi: doi.value, claims }]
+    }),
   }
 }
 

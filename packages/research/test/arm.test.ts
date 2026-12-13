@@ -4,7 +4,7 @@ import { instructions } from "../src/agents.js"
 import { Critic } from "../src/critic.js"
 import { LEAN_PIN, method, of, optional, sources } from "../src/skills.js"
 
-const roles = ["research", "reader", "critic", "writer"] as const
+const roles = ["research", "reader", "critic", "writer", "reviewer"] as const
 
 describe("the lean-prompt arm", () => {
   test("is chosen only by OPENCODE_RESEARCH_PROMPTS=lean", () => {

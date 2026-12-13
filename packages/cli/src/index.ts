@@ -76,6 +76,7 @@ const Handlers = Runtime.handlers(Commands, {
     adopt: () => import("./commands/handlers/research/adopt"),
     reject: () => import("./commands/handlers/research/reject"),
     accept: () => import("./commands/handlers/research/accept"),
+    "accept-review": () => import("./commands/handlers/research/accept-review"),
   },
   debug: {
     agents: () => import("./commands/handlers/debug/agents"),

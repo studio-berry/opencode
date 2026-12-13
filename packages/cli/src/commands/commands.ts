@@ -231,6 +231,23 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
             reason: Flag.String("reason").pipe(Flag.withDescription("Why you accept it"), Flag.optional),
           },
         }),
+        Spec.make("accept-review", {
+          description:
+            "Accept one finding of an answer's independent review, with a reason, confirmed at the terminal; without a number, list the open findings",
+          params: {
+            directory: ResearchDirectory,
+            review: Argument.String("review").pipe(
+              Argument.withDescription(
+                "The review's id, as research_status names it, such as judgment-0123456789abcdef",
+              ),
+            ),
+            finding: Argument.Int("finding").pipe(
+              Argument.withDescription("The open finding's number, as the list shows it"),
+              Argument.optional,
+            ),
+            reason: Flag.String("reason").pipe(Flag.withDescription("Why you accept it"), Flag.optional),
+          },
+        }),
         Spec.make("run", {
           description: "Research a question with the research agent (needs the research flag on the server)",
           globalFlags: ServerFlags,
