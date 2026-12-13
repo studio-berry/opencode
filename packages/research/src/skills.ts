@@ -16,13 +16,13 @@ import { FILES } from "./skill-files.js"
  * no permission and runs nothing, since the research agents have no shell. The registry refuses a skill that tries.
  *
  * A run chooses its skills in its protocol (`research_protocol` `skills`), before the first search, and every receipt
- * of the run pins the skills the calling agent worked under. A protocol that names none gets the defaults, the five
+ * of the run pins the skills the calling agent worked under. A protocol that names none gets the defaults, the
  * skills every run worked under before #176, so their pins are unchanged.
  */
 
 /** The research agents' roles. The orchestrator leads a research run as `research`. */
-export type Role = "research" | "reader" | "critic" | "writer"
-export const ROLES: readonly Role[] = ["research", "reader", "critic", "writer"]
+export type Role = "research" | "reader" | "critic" | "writer" | "reviewer"
+export const ROLES: readonly Role[] = ["research", "reader", "critic", "writer", "reviewer"]
 
 /** The role an agent works in, or `undefined` for an agent outside the research team. */
 export function roleOf(agent: string): Role | undefined {

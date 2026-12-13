@@ -6,7 +6,21 @@ import { ResearchRecord } from "./record.js"
 import { Ref } from "./ref.js"
 
 export type Tier = "unsupported" | "quoted" | "computed" | "adopted"
-export type Flag = "abstract-only" | "secondary" | "ocr" | "agent-metadata" | "contested" | "stale" | "rejected"
+export type Flag =
+  | "abstract-only"
+  | "secondary"
+  | "ocr"
+  | "agent-metadata"
+  | "doi-unverified"
+  | "contested"
+  | "stale"
+  | "rejected"
+
+/**
+ * The identifier scheme a source keeps a DOI under when the DOI could not be confirmed against the copy it came with:
+ * it may name another work. A claim reading a copy of such a source carries the flag of the same name (revision 6).
+ */
+export const DOI_UNVERIFIED = "doi-unverified"
 
 /** Facts the record cannot state about itself; the store and replay establish them. */
 export interface Facts {
@@ -112,11 +126,28 @@ export function derive(input: {
     )
       ? ["agent-metadata" as const]
       : []),
+    ...(copies.some((copy) => doiUnverified(graph, copy.body.source, input.asOfSeq))
+      ? ["doi-unverified" as const]
+      : []),
     ...(evidence.some((item) => open(ResearchRecord.refOf(item))) || read.some(upheld) ? ["contested" as const] : []),
     ...(fragments.some((fragment) => stale(graph, fragment, input.asOfSeq)) ? ["stale" as const] : []),
     ...(adoption?.ruling === "reject" ? ["rejected" as const] : []),
   ]
   return { tier, flags: flags.toSorted() }
+}
+
+/**
+ * The source's head revision at the fence keeps a DOI it could not confirm. The head, not the revision the copy names:
+ * a later revision that confirms the DOI clears the flag for every copy of the source, like a citation amendment.
+ */
+export function doiUnverified(graph: Graph.Graph, source: Ref.Exact, asOfSeq: number) {
+  return headSource(graph, source, asOfSeq).body.identifiers.some((each) => each.scheme === DOI_UNVERIFIED)
+}
+
+/** A source object's head revision at the fence; the named revision when the head is somehow not a source. */
+export function headSource(graph: Graph.Graph, source: Ref.Exact, asOfSeq: number): ResearchRecord.Revision<"source"> {
+  const head = graph.latest(source.objectId, asOfSeq)?.revision
+  return head?.kind === "source" ? head : graph.get(source, "source")
 }
 
 /** The head evidence on exactly this claim revision at the fence, in commit order. */
@@ -158,8 +189,7 @@ export interface Field {
  */
 export function citation(graph: Graph.Graph, source: Ref.Exact, asOfSeq: number): Readonly<Record<string, Field>> {
   const heads = referring(graph, source.objectId, asOfSeq)
-  const head = graph.latest(source.objectId, asOfSeq)?.revision
-  const program = head?.kind === "source" ? head.body.fields : graph.get(source, "source").body.fields
+  const program = headSource(graph, source, asOfSeq).body.fields
   const amendments = (revisions: readonly ResearchRecord.Revision[], from: "researcher" | "agent") =>
     revisions.flatMap((revision) =>
       (revision.kind === "judgment" || revision.kind === "decision") &&

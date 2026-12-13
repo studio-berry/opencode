@@ -6,6 +6,7 @@
  */
 import findDetractors from "../skills/find-detractors/SKILL.md" with { type: "text" }
 import readAndQuote from "../skills/read-and-quote/SKILL.md" with { type: "text" }
+import reviewAnswer from "../skills/review-answer/SKILL.md" with { type: "text" }
 import scopeQuestion from "../skills/scope-question/SKILL.md" with { type: "text" }
 import scopingReview from "../skills/scoping-review/SKILL.md" with { type: "text" }
 import searchStrategy from "../skills/search-strategy/SKILL.md" with { type: "text" }
@@ -18,5 +19,6 @@ export const FILES: readonly { readonly folder: string; readonly files: Readonly
   { folder: "read-and-quote", files: { "SKILL.md": readAndQuote } },
   { folder: "find-detractors", files: { "SKILL.md": findDetractors } },
   { folder: "write-from-claims", files: { "SKILL.md": writeFromClaims } },
+  { folder: "review-answer", files: { "SKILL.md": reviewAnswer } },
   { folder: "scoping-review", files: { "SKILL.md": scopingReview } },
 ]

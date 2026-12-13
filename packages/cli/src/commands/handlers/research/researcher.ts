@@ -1,5 +1,7 @@
 import { confirm, isCancel } from "@clack/prompts"
+import { Answer } from "@opencode/research/answer"
 import { Integrity } from "@opencode/research/integrity"
+import { Review } from "@opencode/research/review"
 import { Add, Receipt } from "@opencode/research-library"
 import { type Graph, Ref, ResearchRecord } from "@opencode/research-record"
 import type { Store } from "@opencode/research-store"
@@ -171,6 +173,97 @@ export async function accept(
     actor(input.researcher),
     started,
     { command: "research.accept", input: { verdict: input.verdict, finding: finding.key, reason: input.reason } },
+    [decision],
+  )
+  return { decision: ResearchRecord.refOf(decision), receipt: written.receipt, finding }
+}
+
+/** A review's findings, numbered from 1 as `research_status` and `accept-review` name them, with which are open. */
+export function reviewFindings(store: Store.Reader, review: string) {
+  const graph = store.graph()
+  const judgment = graph.latest(resolve(graph, review, "judgment"))?.revision
+  if (judgment?.kind !== "judgment" || judgment.body.type !== "review")
+    throw new Error(`no review has the id ${review}`)
+  const answerId = judgment.body.answer.objectId
+  const stored = Answer.list(graph).find((item) => item.artifact.objectId === answerId)
+  if (stored === undefined) throw new Error(`review ${review} is on no stored answer`)
+  const answer = Answer.forReview(store, stored)
+  const listed = Review.of(graph, answer).find((item) => item.review.objectId === judgment.objectId)
+  if (listed === undefined) throw new Error(`no review has the id ${review}`)
+  return {
+    listed,
+    answer,
+    open: listed.findings.filter((finding) => finding.accepted === undefined),
+  }
+}
+
+/**
+ * Records the researcher's acceptance of one review finding. Like an integrity acceptance it is written only when
+ * confirmed at a terminal and needs a reason, and it holds only while the finding rests on the same revisions. Accepting
+ * a finding changes nothing in the answer: the review is advisory, and the acceptance records that the researcher
+ * agrees the change is needed.
+ */
+export async function acceptReview(
+  store: Store.Store,
+  input: { readonly review: string; readonly finding: number; readonly reason: string; readonly researcher: string },
+  prompt: Terminal,
+) {
+  const read = reviewFindings(store, input.review)
+  const finding = read.open.find((item) => item.number === input.finding)
+  if (finding === undefined)
+    throw new Error(
+      read.open.length === 0
+        ? `review ${input.review} has no open finding`
+        : `review ${input.review} has no open finding ${input.finding}; its open findings are ${read.open.map((item) => item.number).join(", ")}`,
+    )
+  if (input.reason.trim() === "")
+    throw new Error("say why you accept it with --reason; an acceptance records its reason")
+  const surface = "opencode research accept-review"
+  if (!prompt.interactive())
+    throw new Error(`${surface} records an acceptance only when you confirm it at a terminal; an agent cannot accept`)
+  const sentence = read.answer.sentences[finding.sentence - 1]?.text ?? ""
+  const shown = [
+    `Accept finding ${finding.number} of review ${short(read.listed.review.objectId)} (${read.listed.models.reviewer}):`,
+    `  sentence ${finding.sentence}: "${sentence}"`,
+    `  issue: ${finding.issue}`,
+    `  change: ${finding.change}`,
+    `Reason: ${input.reason}`,
+    "The answer does not change; the record shows you agree the change is needed. Record this acceptance as yours?",
+  ].join("\n")
+  if (!(await prompt.confirm(shown))) return undefined
+  const started = new Date().toISOString()
+  const body = {
+    type: "review-acceptance" as const,
+    reason: input.reason,
+    attestation: { level: "tty" as const, surface },
+    review: ResearchRecord.refOf(read.listed.review),
+    finding: finding.number,
+    answer: ResearchRecord.refOf(read.answer.artifact),
+    rests: finding.rests,
+  }
+  const objectId = ResearchRecord.decisionObjectId(body, store.algorithm)
+  const previous = store.latest(objectId)
+  const decision = ResearchRecord.create(
+    {
+      projectId: store.projectId,
+      kind: "decision",
+      schema: "decision@1",
+      objectId,
+      parent: previous === undefined ? "none" : ResearchRecord.refOf(previous),
+      author: { voice: "researcher", id: input.researcher },
+      context: "none",
+      body,
+    },
+    store.algorithm,
+  )
+  const written = Receipt.command(
+    store,
+    actor(input.researcher),
+    started,
+    {
+      command: "research.accept-review",
+      input: { review: read.listed.review.objectId, finding: finding.number, reason: input.reason },
+    },
     [decision],
   )
   return { decision: ResearchRecord.refOf(decision), receipt: written.receipt, finding }

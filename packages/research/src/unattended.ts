@@ -52,7 +52,7 @@ export const OFFERED: ReadonlySet<string> = new Set([
     (name) => `library_${name}`,
   ),
   ...["quote", "compute", "claim", "gap", "dispute", "stands", "thin", "check"].map((name) => `evidence_${name}`),
-  ...["protocol", "claims", "status", "answer"].map((name) => `research_${name}`),
+  ...["protocol", "claims", "status", "answer", "view", "review"].map((name) => `research_${name}`),
   "subagent",
   "message_parent",
   "todowrite",

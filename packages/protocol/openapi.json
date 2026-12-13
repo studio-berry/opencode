@@ -21776,6 +21776,24 @@
                   "type": "string"
                 }
               },
+              "small_model": {
+                "type": "string"
+              },
+              "agent_tiers": {
+                "type": "object",
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "enum": [0, 1, 2]
+                    },
+                    {
+                      "type": "string",
+                      "enum": ["small"]
+                    }
+                  ]
+                }
+              },
               "advisor_model": {
                 "anyOf": [
                   {

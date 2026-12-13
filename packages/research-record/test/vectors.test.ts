@@ -43,7 +43,17 @@ describe("frozen revision identities", () => {
     const variants = (kind: "judgment" | "decision") =>
       new Set(revisions.flatMap((revision) => (revision.kind === kind ? [revision.body.type] : [])))
     expect(variants("judgment")).toEqual(
-      new Set(["screening", "support", "challenge", "gap", "metadata", "lens-choice", "integrity", "disputed-part"]),
+      new Set([
+        "screening",
+        "support",
+        "challenge",
+        "gap",
+        "metadata",
+        "lens-choice",
+        "integrity",
+        "disputed-part",
+        "review",
+      ]),
     )
     expect(variants("decision")).toEqual(
       new Set([
@@ -54,6 +64,7 @@ describe("frozen revision identities", () => {
         "lens-setting",
         "lens-adoption",
         "integrity-acceptance",
+        "review-acceptance",
       ]),
     )
     const receipts = revisions.flatMap((revision) => (revision.kind === "receipt" ? [revision.body] : []))
@@ -208,6 +219,60 @@ describe("a disputed part (revision 2)", () => {
 
   test("names a detractor, not supporting evidence", () => {
     expect(refused(swap("Two of the five sources", refOf("evidence computed")))).toBe("invalid-record")
+  })
+})
+
+describe("a review and its acceptance (revision 5)", () => {
+  /** The vector graph with one revision rebuilt with `body` changes; a decision keeps its derived object id. */
+  const swap = (name: string, change: Record<string, unknown>) => {
+    const { revisionId: _id, ...preimage } = named(name).revision
+    const body = { ...preimage.body, ...change } as ResearchRecord.Body<"decision">
+    const objectId = preimage.kind === "decision" ? ResearchRecord.decisionObjectId(body) : preimage.objectId
+    const revision = ResearchRecord.create({ ...preimage, objectId, body })
+    // A rebuilt review has a new id, so the acceptance of the old one is left out.
+    return file.revisions
+      .filter((entry) => name !== "judgment review" || entry.name !== "decision review acceptance")
+      .map((entry) =>
+        entry.name === name
+          ? { seq: entry.seq, revision }
+          : { seq: entry.seq, revision: ResearchRecord.parse(entry.revision) },
+      )
+  }
+  const refused = (entries: { seq: number; revision: ResearchRecord.Revision }[]) =>
+    refusal(() => Graph.make(file.projectId, entries))
+  const findings = (named("judgment review").revision as ResearchRecord.Revision<"judgment">).body as Extract<
+    ResearchRecord.Body<"judgment">,
+    { type: "review" }
+  >
+
+  test("a finding's basis is a claim, evidence or fragment the record holds", () => {
+    const basis = (ref: Ref.Exact) => swap("judgment review", { findings: [{ ...findings.findings[0], basis: ref }] })
+    expect(refused(basis(refOf("fragment")))).toBe("ok")
+    expect(refused(basis(refOf("source")))).toBe("wrong-kind")
+    expect(refused(basis({ ...refOf("claim"), revisionId: refOf("source").revisionId }))).not.toBe("ok")
+  })
+
+  test("is on an artifact", () => {
+    expect(refused(swap("judgment review", { answer: refOf("claim") }))).toBe("wrong-kind")
+  })
+
+  test("an acceptance names one of the review's findings, on the review's answer", () => {
+    expect(refused(swap("decision review acceptance", { finding: 2 }))).toBe("ok")
+    expect(refused(swap("decision review acceptance", { finding: 3 }))).toBe("invalid-record")
+    expect(refused(swap("decision review acceptance", { answer: refOf("artifact lens manifest") }))).toBe(
+      "invalid-record",
+    )
+    expect(refused(swap("decision review acceptance", { review: refOf("judgment integrity") }))).toBe("invalid-record")
+  })
+
+  test("an acceptance gives its reason", () => {
+    expect(refusal(() => swap("decision review acceptance", { reason: " " }))).toBe("invalid-record")
+  })
+
+  test("a reader of revision 4 refuses them by name, so it never misreads them", () => {
+    const { revisionId: _id, ...preimage } = named("judgment review").revision
+    const unknown = { ...preimage, body: { ...preimage.body, type: "peer-review" } }
+    expect(refusal(() => ResearchRecord.create(unknown))).toBe("unsupported-schema")
   })
 })
 
