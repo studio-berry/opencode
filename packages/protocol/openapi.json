@@ -22150,6 +22150,24 @@
                   "type": "string"
                 }
               },
+              "small_model": {
+                "type": "string"
+              },
+              "agent_tiers": {
+                "type": "object",
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "enum": [0, 1, 2]
+                    },
+                    {
+                      "type": "string",
+                      "enum": ["small"]
+                    }
+                  ]
+                }
+              },
               "advisor_model": {
                 "anyOf": [
                   {
@@ -29166,7 +29184,44 @@
             }
           },
           "screening": {},
-          "review": {}
+          "review": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "review": {
+                  "type": "string"
+                },
+                "number": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": ["Infinity", "-Infinity", "NaN"]
+                    }
+                  ]
+                },
+                "sentence": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": ["Infinity", "-Infinity", "NaN"]
+                    }
+                  ]
+                },
+                "issue": {
+                  "type": "string"
+                }
+              },
+              "required": ["review", "number", "sentence", "issue"],
+              "additionalProperties": false
+            }
+          }
         },
         "required": ["id", "stage", "running", "open", "unfinished", "denied"],
         "additionalProperties": false

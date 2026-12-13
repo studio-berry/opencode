@@ -8557,6 +8557,14 @@ pub struct ResearchStatusSearchedItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResearchStatusReviewItem {
+    pub review: String,
+    pub number: SessionMessageShellExit,
+    pub sentence: SessionMessageShellExit,
+    pub issue: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResearchStatus {
     pub id: String,
     #[serde(rename = "sessionID", default, skip_serializing_if = "Option::is_none")]
@@ -8590,7 +8598,8 @@ pub struct ResearchStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub searched: Option<Vec<ResearchStatusSearchedItem>>,
     pub screening: serde_json::Value,
-    pub review: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<Vec<ResearchStatusReviewItem>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -14810,6 +14819,10 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub subagent_depth: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_tiers: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub small_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_tiers: Option<IndexMap<String, serde_json::Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub advisor_model: Option<ConfigEntryDocumentInfoExperimentalAdvisorModel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

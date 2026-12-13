@@ -117,12 +117,12 @@ describe("the writer's toolset", () => {
     expect(effect(all.get("reader")!.permissions, "read")).toBe("allow")
   })
 
-  test("the tools the `research` permission covers are exactly the writer's: claims, status and answer", async () => {
+  test("the tools the `research` permission covers are exactly the writer's and the reviewer's", async () => {
     const run = await harness()
     const covered = [...run.tools.values()]
       .filter((tool) => tool.options.permission === "research")
       .map((tool) => `research_${tool.name}`)
-    expect(covered.toSorted()).toEqual([...Team.WRITER_TOOLS].toSorted())
+    expect(covered.toSorted()).toEqual([...new Set([...Team.WRITER_TOOLS, ...Team.REVIEWER_TOOLS])].toSorted())
     expect(run.tools.get("protocol").options.permission).toBe("research_protocol")
   })
 
@@ -308,7 +308,12 @@ describe("skill pins", () => {
             : pinsOf(agent),
         )
       }
-    expect(receipts.some((receipt) => receipt.kind === "receipt" && receipt.body.step.kind === "tool" && receipt.body.step.tool === Ratings.TOOL)).toBe(true)
+    expect(
+      receipts.some(
+        (receipt) =>
+          receipt.kind === "receipt" && receipt.body.step.kind === "tool" && receipt.body.step.tool === Ratings.TOOL,
+      ),
+    ).toBe(true)
     expect(pinsOf("writer")).toHaveLength(1)
     expect(pinsOf("build")).toEqual([])
     expect(run.store.verify().ok).toBe(true)

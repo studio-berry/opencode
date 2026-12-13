@@ -361,3 +361,47 @@ describe("a tier is a claim's", () => {
     expect(refusal(() => tierOf(graph, refOf("evidence")))).toBe("wrong-kind")
   })
 })
+
+describe("a source whose DOI was not confirmed (revision 6)", () => {
+  const source = named("source") as ResearchRecord.Revision<"source">
+  const unverified = next(source, {
+    identifiers: [
+      { scheme: Tier.DOI_UNVERIFIED, value: "10.1111/1467-9213.00273" },
+      { scheme: "openalex", value: "W1" },
+    ],
+  })
+  const confirmed = next(unverified, { identifiers: source.body.identifiers })
+
+  test("flags every claim that quotes a copy of it", () => {
+    const graph = graphWith({ seq: 12, revision: unverified })
+    expect(tierOf(graph, refOf("claim")).flags).toContain("doi-unverified")
+    expect(tierOf(graph, refOf("claim computed")).flags).toContain("doi-unverified")
+  })
+
+  test("reads the source's head, so a later revision that confirms the DOI clears the flag", () => {
+    const graph = graphWith({ seq: 12, revision: unverified }, { seq: 13, revision: confirmed })
+    expect(tierOf(graph, refOf("claim")).flags).not.toContain("doi-unverified")
+    // A derivation fenced before the confirmation still shows it.
+    expect(Tier.derive({ graph, claim: refOf("claim"), asOfSeq: 12, facts: all }).flags).toContain("doi-unverified")
+  })
+
+  test("a source that never held an unconfirmed DOI gives no flag", () => {
+    expect(tierOf(graphWith(), refOf("claim")).flags).not.toContain("doi-unverified")
+  })
+
+  test("claim-basis@2 already carries the source's head, so a snapshot's members recompute the flag", () => {
+    const graph = graphWith({ seq: 12, revision: unverified }, { seq: 13, revision: confirmed })
+    const membership = Basis.claim(graph, { selected: [refOf("claim")], asOfSeq: 12, rule: "claim-basis@2" })
+    const members = new Set(membership.members.map(Ref.key))
+    expect(members.has(Ref.key(ResearchRecord.refOf(unverified)))).toBe(true)
+    // Nothing past the fence.
+    expect(members.has(Ref.key(ResearchRecord.refOf(confirmed)))).toBe(false)
+    const subset = Graph.make(
+      file.projectId,
+      graph.entries.filter((entry) => members.has(Ref.key(ResearchRecord.refOf(entry.revision)))),
+    )
+    expect(Tier.derive({ graph: subset, claim: refOf("claim"), asOfSeq: 12, facts: all }).flags).toContain(
+      "doi-unverified",
+    )
+  })
+})

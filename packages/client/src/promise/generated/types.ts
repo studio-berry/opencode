@@ -404,7 +404,12 @@ export type ResearchStatus = {
     works: number | "Infinity" | "-Infinity" | "NaN"
   }>
   screening: JsonValue
-  review: JsonValue
+  review?: Array<{
+    review: string
+    number: number | "Infinity" | "-Infinity" | "NaN"
+    sentence: number | "Infinity" | "-Infinity" | "NaN"
+    issue: string
+  }>
 }
 
 export type ResearchAnswer = { run: string; answer: string; view: JsonValue; text?: string }
@@ -3145,6 +3150,8 @@ export type ConfigEntry =
             | { model?: ConfigModelShort | { providerID: string; model: string; variant?: string } }
           subagent_depth?: number
           model_tiers?: Array<string>
+          small_model?: string
+          agent_tiers?: { [x: string]: 0 | 1 | 2 | "small" }
           advisor_model?: string | false
           location_idle_timeout?: string | false
           machine_relays?: Array<string> | false

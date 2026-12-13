@@ -769,6 +769,75 @@ describe("SubagentTool", () => {
     ),
   )
 
+  it.live("runs a small-tier agent on tier 1 when the small model's provider is not connected", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            Bun.write(
+              path.join(dir.path, "opencode.json"),
+              JSON.stringify({
+                experimental: { small_model: "unconnected/missing", model_tiers: ["test/parent", "test/plain"] },
+              }),
+            ),
+          )
+          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+          const sessions = yield* Session.Service
+          const parent = yield* sessions.create({ location, model: parentModel })
+          yield* withSubagent(parent.location)
+          const locations = yield* LocationServiceMap.Service
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
+          // The "unconnected" agent's model is the configured small model, which no connected provider serves.
+          const spawned = yield* executeTool(registry, {
+            sessionID: parent.id,
+            ...toolIdentity,
+            call: {
+              type: "tool-call" as const,
+              id: "call-small-unconnected",
+              name: SubagentTool.name,
+              input: { agent: "unconnected", description: "critic", prompt: "check this", sessionID: "" },
+            },
+          })
+          const child = yield* sessions.get(outputSessionID(spawned.metadata))
+          expect(child.model).toMatchObject({ id: Model.ID.make("plain"), providerID: Provider.ID.make("test") })
+        }),
+      ),
+    ),
+  )
+
+  it.live('runs the child on the small tier when asked for "small"', () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            Bun.write(
+              path.join(dir.path, "opencode.json"),
+              JSON.stringify({ experimental: { small_model: "test/override" } }),
+            ),
+          )
+          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+          const sessions = yield* Session.Service
+          const parent = yield* sessions.create({ location, model: parentModel })
+          yield* withSubagent(parent.location)
+          const locations = yield* LocationServiceMap.Service
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
+          const spawned = yield* executeTool(registry, {
+            sessionID: parent.id,
+            ...toolIdentity,
+            call: {
+              type: "tool-call" as const,
+              id: "call-small",
+              name: SubagentTool.name,
+              input: { agent: "reviewer", description: "review", prompt: "review this", model: "small", sessionID: "" },
+            },
+          })
+          const child = yield* sessions.get(outputSessionID(spawned.metadata))
+          expect(child.model).toMatchObject({ id: overrideModel.id, providerID: overrideModel.providerID })
+        }),
+      ),
+    ),
+  )
+
   it.live("runs the child on an explicitly requested model", () =>
     tmpdirScoped().pipe(
       Effect.flatMap((dir) =>

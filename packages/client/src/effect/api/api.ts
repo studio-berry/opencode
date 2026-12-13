@@ -2263,7 +2263,14 @@ export type ExperimentalResearchStatusOutput = {
         }>
       | undefined
     readonly screening?: unknown | undefined
-    readonly review?: unknown | undefined
+    readonly review?:
+      | ReadonlyArray<{
+          readonly review: string
+          readonly number: number
+          readonly sentence: number
+          readonly issue: string
+        }>
+      | undefined
   }
 }
 export type ExperimentalResearchStatusOperation<E = never> = (

@@ -95,8 +95,13 @@ export const Status = Schema.Struct({
   ),
   /** Screening counts under the protocol, where the research plugin reports them. */
   screening: optional(Schema.Unknown),
-  /** The answer's independent review, where the research plugin reports it. */
-  review: optional(Schema.Unknown),
+  /** The independent review's open findings on the latest answer: the review's id, the finding's number, the answer
+   * sentence it is on, and the issue. Left out while none are open. */
+  review: optional(
+    Schema.Array(
+      Schema.Struct({ review: Schema.String, number: Schema.Number, sentence: Schema.Number, issue: Schema.String }),
+    ),
+  ),
 }).annotate({ identifier: "Research.Status" })
 export interface Status extends Schema.Schema.Type<typeof Status> {}
 
