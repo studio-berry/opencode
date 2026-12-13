@@ -1,0 +1,34 @@
+{
+  "$comment": "Frozen measuring instruments of the research library: what each frozen version computes, pinned. Changing a pin is a decision a reviewer must see: read FREEZE.md first. test/freeze/freeze.test.ts checks every value.",
+  "authority-rubric": {
+    "current": 1,
+    "versions": {
+      "1": {
+        "frozen": "2026-12-11",
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1",
+        "pin": "sha256:4a67aee9039491cd10844cf768ee04efd4f3e750a976ee89ed9c3489eb02e1c5",
+        "sources": {
+          "src/rating.ts": "sha256:b59dab881eaf31a847663886833a1a8c764d6f283e81583c3aea1daee3b4b1b4"
+        },
+        "cases": ["test/freeze/authority-rubric-v1.cards.jsonl", "test/freeze/authority-rubric-v1.ratings.json"]
+      }
+    }
+  },
+  "research-pdf": {
+    "current": "3+pdfjs-6.4.299",
+    "versions": {
+      "3+pdfjs-6.4.299": {
+        "frozen": "2026-12-11",
+        "pdfjs": "6.4.299",
+        "sources": {
+          "src/pdf.ts": "sha256:c1012b7ff41cdc51494f4bcf5e29c66443927687baaebdfd7f04c03063d867fe",
+          "src/ocr.ts": "sha256:e1d136e961d638f29285f6ed7970fa6ca391bd6ca72048efd30b44ac6de10d47"
+        },
+        "fixtures": {
+          "PAPER": "sha256:1590396d31037e49c17b17725d6e61470430487da8708a8e0ee33ef469cd0007"
+        },
+        "corpus": "studio-berry/research-assistant planning/checks/c3-pdf-extraction/frozen/research-pdf-3+pdfjs-6.4.299.json"
+      }
+    }
+  }
+}

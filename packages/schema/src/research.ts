@@ -87,6 +87,12 @@ export const Status = Schema.Struct({
   integrity: optional(Schema.Unknown),
   /** Notices on the sources the run's claims cite. */
   standing: optional(Schema.Unknown),
+  /** Each search provider the run called: how many times, and how many works it returned. */
+  searched: optional(
+    Schema.Array(
+      Schema.Struct({ provider: Schema.String, name: Schema.String, calls: Schema.Number, works: Schema.Number }),
+    ),
+  ),
   /** Screening counts under the protocol, where the research plugin reports them. */
   screening: optional(Schema.Unknown),
   /** The answer's independent review, where the research plugin reports it. */

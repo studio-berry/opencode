@@ -7,6 +7,7 @@ import { ServerConnection } from "../../../services/server-connection"
 import { waitForPlugins } from "../../../services/plugin-startup"
 import { Api } from "@opencode/research/api"
 import { Evidence } from "@opencode/research/evidence"
+import { Screening } from "@opencode/research/screening"
 import { Pinned } from "@opencode/research-library"
 import { UNATTENDED } from "@opencode/schema/session-metadata"
 import { open, runsSince, short } from "./shared"
@@ -104,12 +105,19 @@ export default Runtime.handler(
         const receipts = new Set(
           runs.flatMap((item) => Evidence.denials(reader, item.run).map((denial) => denial.receipt)),
         )
-        return { runs, denied: receipts.size }
+        // Each run's screening counts under its protocol, the numbers a PRISMA-style flow reports.
+        const screening = runs.flatMap((item) => {
+          const counts = Screening.counts(reader.graph(), item.run)
+          return counts === undefined || counts.added === 0 ? [] : [`run ${short(item.run)} ${Screening.line(counts)}`]
+        })
+        return { runs, denied: receipts.size, screening }
       }),
     ).pipe(Effect.catch((error) => Effect.as(report(error.message), undefined)))
     if (found === undefined) return
     const runs = found.runs
     if (runs.length === 0) return yield* report("the run wrote no protocol, so it never started")
+    if (found.screening.length > 0)
+      yield* Effect.sync(() => process.stderr.write(found.screening.map((line) => `${line}\n`).join("")))
     // Nothing waited on a prompt: each request that would have asked was denied and kept, and the answer discloses it.
     if (found.denied > 0)
       yield* Effect.sync(() =>

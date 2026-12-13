@@ -15,10 +15,12 @@ import { Provider } from "../provider.js"
 import { Command } from "../command.js"
 import { Config } from "../config.js"
 import { Credential } from "../credential.js"
+import { EnvSecret } from "../env-secret.js"
 import { aiClient } from "../effect/app-node-platform.js"
 import { ConfigAgentPlugin } from "../config/plugin/agent.js"
 import { ConfigCommandPlugin } from "../config/plugin/command.js"
 import { ConfigFormatterPlugin } from "../config/plugin/formatter.js"
+import { ConfigIdentityPlugin } from "../config/plugin/identity.js"
 import { ConfigInstructionPlugin } from "../config/plugin/instruction.js"
 import { ConfigMcpPlugin } from "../config/plugin/mcp.js"
 import { ConfigObservers } from "../config/plugin/observers.js"
@@ -43,6 +45,7 @@ import { FileSystem } from "../filesystem.js"
 import { LocationWatcherPolicy } from "../filesystem/location-watcher-policy.js"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
+import { Identity } from "../identity.js"
 import { Image } from "../image.js"
 import { InstructionDiscovery } from "../instruction-discovery.js"
 import { Integration } from "../integration.js"
@@ -74,6 +77,7 @@ import { SkillDiscovery } from "../skill/discovery.js"
 import { Watcher } from "../filesystem/watcher.js"
 import { PatchTool } from "../tool/plugin/patch.js"
 import { EditTool } from "../tool/plugin/edit.js"
+import { EnvSecretTool } from "../tool/plugin/env-secret.js"
 import { GlobTool } from "../tool/plugin/glob.js"
 import { GrepTool } from "../tool/plugin/grep.js"
 import { ClassifyTool } from "../tool/plugin/classify.js"
@@ -88,6 +92,7 @@ import { QuestionTool } from "../tool/plugin/question.js"
 import { ReadTool } from "../tool/plugin/read.js"
 import { ArtifactTools } from "../tool/plugin/artifact.js"
 import { AutomationTools } from "../tool/plugin/automation.js"
+import { CrossSessionTools } from "../tool/plugin/cross-session.js"
 import { SessionInterruptTool } from "../tool/plugin/session-interrupt.js"
 import { CancelTool } from "../tool/plugin/cancel.js"
 import { SessionSearchTools } from "../tool/plugin/session-search.js"
@@ -147,6 +152,7 @@ const nodes = [
   Command.node,
   Config.node,
   Credential.node,
+  EnvSecret.node,
   Bus.node,
   Environment.node,
   FileAccess.node,
@@ -161,6 +167,7 @@ const nodes = [
   Global.node,
   httpClient,
   httpFetch,
+  Identity.node,
   Image.node,
   InstructionDiscovery.node,
   Integration.node,
@@ -209,7 +216,7 @@ export type InternalPlugin = Plugin<Requirements | Scope.Scope>
 
 /**
  * With the research flag on, a research agent's session compacts automatically when its context reaches 400k tokens,
- * not near the top of the window (Michael, 2026-12-04). Other agents, such as a coding session's, keep core's default.
+ * not near the top of the window. Other agents, such as a coding session's, keep core's default.
  * It is a fixed count, whatever the window, and the user's own `compaction.buffer` still applies: a smaller window,
  * or a larger buffer, compacts sooner.
  */
@@ -233,7 +240,7 @@ const Research = {
   }),
 }
 
-// Registered last, so its `http.request` hook sees the request body as sent, after every rewrite (check C1), its
+// Registered last, so its `http.request` hook sees the request body as sent, after every rewrite, its
 // agent transform puts the writer's rules after every rule config added, and its unattended permission hook runs after
 // every other plugin's.
 const ResearchCapture = {
@@ -245,7 +252,7 @@ const ResearchCapture = {
     // A session `opencode research run` marked unattended never waits on a person: asks are denied and kept, tools
     // narrowed to the research team's. Last, so no later permission hook turns its denial back into an ask.
     yield* research.Unattended.plugin.effect(ctx)
-    // After config's agent rules, so a config that allows tools for every agent does not reach the writer (#22).
+    // After config's agent rules, so a config that allows tools for every agent does not reach the writer.
     yield* ctx.agent.transform((editor) => research.Team.seal(editor))
   }),
 }
@@ -287,6 +294,7 @@ const pre = [
   VerbosityPlugin.Plugin,
   IdentityPlugin.Plugin,
   EditTool.Plugin,
+  EnvSecretTool.Plugin,
   GlobTool.Plugin,
   GrepTool.Plugin,
   ImageGenerateTool.Plugin,
@@ -302,6 +310,7 @@ const pre = [
   CancelTool.Plugin,
   CdTool.Plugin,
   MachineTools.Plugin,
+  CrossSessionTools.Plugin,
   SessionInterruptTool.Plugin,
   SessionSearchTools.Plugin,
   ShellTool.Plugin,
@@ -335,6 +344,7 @@ const post = [
   ConfigSkillPlugin.CompatibilityPlugin,
   ConfigSkillPlugin.Plugin,
   McpSkillPlugin.Plugin,
+  ConfigIdentityPlugin.Plugin,
   ConfigProviderPlugin.Plugin,
   // Run the dynamic npm SDK loader after SDK, instance, and external plugins register their `sdk` hooks.
   DynamicProviderPlugin,

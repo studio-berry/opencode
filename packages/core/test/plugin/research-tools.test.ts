@@ -37,7 +37,7 @@ const protocol = await tools.research.protocol({
     { id: "unions", text: "How much did union decline contribute?" },
     { id: "trade", text: "How much did trade contribute?" },
   ],
-  criteria: [],
+  criteria: ["Studies of the United States"],
   plan: "Read the labour economics literature.",
   effort: "fast",
 })
@@ -48,6 +48,7 @@ const outline = await tools.library.outline({ source: short })
 const read = await tools.library.read({ address: short })
 const search = await tools.library.search({ query: "trade unions" })
 const cites = await tools.library.cites({ source: short })
+const screened = await tools.library.screen({ sources: [short], call: "include" })
 const quote = await tools.evidence.quote({ address: grep.hits[0].address })
 const claim = await tools.evidence.claim({
   text: "Union decline explains a fifth of the rise.",
@@ -62,7 +63,7 @@ const gap = await tools.evidence.gap({
 })
 const status = await tools.research.status({})
 const check = await tools.evidence.check({})
-return { before, protocol, added, outline, read, grep, search, cites, quote, claim, gap, status, check }
+return { before, protocol, added, outline, read, grep, search, cites, screened, quote, claim, gap, status, check }
 `
 
 /** In a run only the writer composes the answer (#22), so the answer is a second program, the writer's. */
@@ -145,6 +146,7 @@ describe("research tools", () => {
         "library.grep",
         "library.outline",
         "library.read",
+        "library.screen",
         "library.search",
         "library.standing",
         "research.answer",
@@ -191,6 +193,12 @@ describe("research tools", () => {
       expect(out.search.receipt).toMatch(/^receipt-/)
       expect(out.search.hits.length).toBeGreaterThan(0)
       expect(out.cites.source.objectId).toBe(out.added.source.objectId)
+      expect(out.screened).toEqual({
+        screened: [{ source: out.outline.short, judgment: expect.stringMatching(/^judgment-/) }],
+        changed: 1,
+        counts: { added: 1, included: 1, excluded: 0, unsure: 0, unscreened: 0 },
+        receipt: expect.stringMatching(/^receipt-/),
+      })
       expect(out.quote).toMatchObject({
         fragment: expect.stringMatching(/^fragment-/),
         address: out.grep.hits[0].address,
@@ -207,6 +215,7 @@ describe("research tools", () => {
         question: "Why did wage inequality rise?",
         claims: 1,
         gaps: 1,
+        screening: { added: 1, included: 1, excluded: 0, unsure: 0, unscreened: 0 },
         // The claim on `unions` has not had the critic's pass, nor its evidence the critic's judgment, so both are owed.
         open: [
           {

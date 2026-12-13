@@ -9,7 +9,7 @@ import { Evidence } from "../src/evidence.js"
 import { sources } from "../src/skills.js"
 import { Tools } from "../src/tools.js"
 
-// C8 (16 standard runs): readers spent the budget, 15 of 16 runs reached the wrap-up, and only 11 of 54 sub-questions
+// An evaluation (16 standard runs): readers spent the budget, 15 of 16 runs reached the wrap-up, and only 11 of 54 sub-questions
 // got the critic's judgment. The budget now keeps a critic's share for each sub-question not judged yet.
 
 setDefaultTimeout(30_000)
@@ -269,7 +269,7 @@ describe("the critic's share of the budget", () => {
     const answered: string[] = []
     const judged: string[] = []
     // The lead sends a reader per sub-question and the critic as each reader returns, as its instructions say. Each
-    // reader keeps searching until it is refused or has made 45 calls, as C8's readers did; each critic until its
+    // reader keeps searching until it is refused or has made 45 calls, as the evaluation's readers did; each critic until its
     // share is spent. Every dispatch and every look at the status is a lead's call.
     for (const [index, subquestion] of SUBQUESTIONS.entries()) {
       run.spend("session-lead")
@@ -296,8 +296,8 @@ describe("the critic's share of the budget", () => {
       judged.push(subquestion.id)
       run.spend("session-lead")
     }
-    // At 260 calls four readers of 45 calls and their critics fit before the wrap-up (at 200, C8's limit, the fourth
-    // reader was refused). Without the share, readers took the budget and critics were refused (C8: 11 of 54 judged).
+    // At 260 calls four readers of 45 calls and their critics fit before the wrap-up (at 200, the evaluation's limit, the fourth
+    // reader was refused). Without the share, readers took the budget and critics were refused (evaluation: 11 of 54 judged).
     expect(answered).toEqual(SUBQUESTIONS.map((item) => item.id))
     expect(judged).toEqual(answered)
     const budget = run.budget()

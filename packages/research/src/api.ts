@@ -27,7 +27,7 @@ const PROMPT = [
 
 /** The message that starts an unattended run on `question`, as `opencode research run` and the API send it. */
 export function prompt(question: string) {
-  // The lean arm (Freehand A/B) sends the question alone: how to work is the lead's to decide.
+  // The lean arm sends the question alone: how to work is the lead's to decide.
   return ["Research this question:", "", question, "", ...(Arm.current() === "lean" ? Arm.LEAN_RUN : PROMPT)].join("\n")
 }
 

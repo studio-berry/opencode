@@ -24,9 +24,11 @@ use opentui::testing::TestApp;
 
 /// Maximum wait for checkpoint readiness text.
 const UNTIL: Duration = Duration::from_secs(2);
-/// How long a checkpoint waits for the client to go idle and the frame to settle on the recorded cells. Only a frame
-/// that never matches waits this long.
+/// How far a checkpoint advances the app's manual clock while it waits for the client to go idle and the frame to
+/// settle on the recorded cells. Only a frame that never matches waits this long.
 const SETTLE: Duration = Duration::from_secs(10);
+/// One settle step: real time for in-flight work, then the same on the manual clock.
+const STEP: Duration = Duration::from_millis(25);
 
 #[test]
 fn scenarios() {
@@ -107,6 +109,16 @@ fn run(recording: &Recording) -> (bool, String) {
             ..Args::default()
         },
     );
+    // TypeScript keeps a blank row under the footers of a session, its sidebar and the home screen (Q01-quiet-chrome).
+    // Keeping it under the route lays every route out as TypeScript's does at the recorded height; dialogs, toasts
+    // and the rail still take the whole screen.
+    // A plugin route fills the screen in TypeScript too, so the row goes while one shows.
+    let (padded, allowed) = fit(&recording.scenario);
+    let pad = || {
+        let plugin = matches!(*tui.route(), Route::Plugin { .. });
+        tui.frame.main().padding_edge(Edge::Bottom, u16::from(padded && !plugin));
+    };
+    pad();
     let still = std::time::Instant::now();
     tui.plugins.monitor().set_clock(move || still);
     match recording.env.get("OPENCODE_PARITY_PLUGIN").map(String::as_str) {
@@ -209,12 +221,17 @@ fn run(recording: &Recording) -> (bool, String) {
             }
             Step::Pty { .. } => {}
             Step::Checkpoint(checkpoint) => {
+                pad();
+                let checkpoint = &with_allowance(checkpoint, allowed);
+                let compare = |capture: Fixture| {
+                    app::compare_checkpoint(&footer_masked(checkpoint, &recording.scenario, &tui, &capture), capture)
+                };
                 let capture = settle(&app, &|| memory.in_flight(), checkpoint.until.as_deref(), |capture| {
-                    app::compare_checkpoint(checkpoint, capture.clone()).is_ok_and(|result| {
+                    compare(capture.clone()).is_ok_and(|result| {
                         result.comparison.is_equal() || app::allows(&checkpoint.deviation, &result.comparison)
                     })
                 });
-                let result = match app::compare_checkpoint(checkpoint, capture) {
+                let result = match compare(capture) {
                     Ok(result) => result,
                     Err(error) => {
                         passed = false;
@@ -304,6 +321,56 @@ fn run(recording: &Recording) -> (bool, String) {
     }
     drop(tui);
     (passed, report)
+}
+
+/// Whether a recording keeps the row under the route, and the cells each of its checkpoints may differ by
+/// (Q01-quiet-chrome), for the screens that row does not fit.
+fn fit(scenario: &str) -> (bool, usize) {
+    match scenario {
+        // The terminal's PTY gets the whole height; the session's prompt sits a row lower (`footer_masked`).
+        "E.13a/terminal" => (false, 0),
+        // A plugin's line under the home footer keeps its place, and the footer's row sits a row lower.
+        "P.1/slot" | "P.1/p0a-composer" | "P.1/p0a-dialogs" | "P.8/select-search" => (false, 8),
+        // The fullscreen diff viewer fills the screen in TypeScript; in the shorter route its help sits a row higher.
+        "E.15a/viewer" => (true, 12),
+        _ => (true, 0),
+    }
+}
+
+fn with_allowance(checkpoint: &app::Checkpoint, cells: usize) -> app::Checkpoint {
+    let mut checkpoint = checkpoint.clone();
+    if cells > 0 {
+        let file = "Q01-quiet-chrome".to_owned();
+        checkpoint.deviation.push(app::Deviation { file, cells, style_only: false });
+    }
+    checkpoint
+}
+
+/// In a session, the checkpoint without the footer's row, which differs by design, and the row under it
+/// (Q01-quiet-chrome). E.13a/terminal runs without the row under the route, so its prompt's five rows sit a row lower
+/// too: it leaves those out as well, over the session column only, the whole width or the half the terminal leaves.
+fn footer_masked(
+    checkpoint: &app::Checkpoint,
+    scenario: &str,
+    tui: &opencode_tui::Tui,
+    capture: &Fixture,
+) -> app::Checkpoint {
+    let mut checkpoint = checkpoint.clone();
+    if matches!(*tui.route(), Route::Session { .. }) {
+        let (width, height) = match (scenario, checkpoint.checkpoint.as_str()) {
+            ("E.13a/terminal", "session" | "closed") => (capture.width, 7),
+            ("E.13a/terminal", _) => (50, 7),
+            _ => (capture.width, 2),
+        };
+        checkpoint.masks.push(app::Mask::Rect {
+            x: 0,
+            y: capture.height.saturating_sub(height),
+            width,
+            height,
+            reason: "the footer differs by design (Q01-quiet-chrome)".to_owned(),
+        });
+    }
+    checkpoint
 }
 
 /// Deduplicate IDE messages and omit request IDs: reconnects can repeat the handshake.
@@ -520,7 +587,8 @@ fn npm_config(config: &serde_json::Value) -> String {
     config.to_string()
 }
 
-/// The scenario routes first, then each recorded read by its exact query, then by path alone.
+/// The scenario routes first, then each recorded read by its exact query, then by path alone. TS never reads what waits
+/// at a location (O93-asks-by-location); nothing does unless the scenario says so.
 fn routes(recording: &Recording) -> Vec<MemoryRoute> {
     let scenario = recording.routes.iter().map(|route| {
         let method = route.method.as_deref().unwrap_or("GET");
@@ -565,10 +633,21 @@ fn routes(recording: &Recording) -> Vec<MemoryRoute> {
     scenario
         .chain(exchanges().map(|entry| recorded(entry).with_query(entry.query.clone())))
         .chain(exchanges().map(recorded))
+        .chain([MemoryRoute::json(
+            "GET",
+            "/api/permission/request",
+            200,
+            &support::list(&recording.directory, serde_json::json!([])),
+        )])
         .collect()
 }
 
 /// Wait for readiness, idle requests, and matching cells across two renders. Retry with a bounded deadline.
+///
+/// The deadline is [`SETTLE`] on the app's manual clock, which only this loop advances, not on the wall clock. Timers
+/// such as a toast's expiry run on the manual clock, so with a wall-clock deadline a slower machine advanced the app
+/// less before giving up and could capture a frame a faster one had already moved past. Each step still waits
+/// [`STEP`] of real time first, so in-flight requests get at least as long as before.
 pub(crate) fn settle(
     app: &TestApp,
     in_flight: &dyn Fn() -> usize,
@@ -578,14 +657,15 @@ pub(crate) fn settle(
     if let Some(until) = until {
         app.wait_until(UNTIL, || in_flight() == 0 && app.text().contains(until));
     }
-    let deadline = Instant::now() + SETTLE;
+    let mut advanced = Duration::ZERO;
     let mut previous = None;
     loop {
-        app.wait_until(Duration::from_millis(25), || false);
-        app.advance(Duration::from_millis(25));
+        app.wait_until(STEP, || false);
+        app.advance(STEP);
+        advanced += STEP;
         let capture = Fixture::from_capture(&app.render());
         let still = in_flight() == 0 && previous.as_ref() == Some(&capture);
-        if still && expected(&capture) || Instant::now() >= deadline {
+        if still && expected(&capture) || advanced >= SETTLE {
             return capture;
         }
         previous = Some(capture);
