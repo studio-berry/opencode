@@ -2,7 +2,7 @@ export * as Arm from "./arm.js"
 
 /**
  * Which instructions the research agents get: the full workflow prompts with their skills pasted in, or the lean ones
- * (Freehand A/B, thread "Test lean prompts against current harness", 2026-12-07). Lean prompts describe what the
+ * (an A/B comparison of prompt styles). Lean prompts describe what the
  * runtime does and what an accepted answer must hold, and nothing about how to work: no order of steps, no tactics.
  * Tools, permissions, budgets and integrity checks are the same in both arms, so the prompts are the only difference.
  *
@@ -35,11 +35,14 @@ const CRITIC = `You are the critic in one research run, sent for one sub-questio
 
 const WRITER = `You are the writer in one research run. You cannot search or read sources. You read the claims you were given with research_claims and compose the answer with research_answer, each sentence resting on one claim or marked unsupported. The program numbers citations and prints detractors' quotes. research_answer runs the integrity check and returns findings to fix.`
 
-export const LEAN: Readonly<Record<"research" | "reader" | "critic" | "writer", string>> = {
+const REVIEWER = `You are the reviewer in one research run. Read its answer with research_view and its claims with research_claims, then record one advisory review with research_review: what held up, and findings on numbered sentences, each resting on a claim, evidence or quote id.`
+
+export const LEAN: Readonly<Record<"research" | "reader" | "critic" | "writer" | "reviewer", string>> = {
   research: `${RUNTIME}\n\n${LEAD}`,
   reader: `${RUNTIME}\n\n${READER}`,
   critic: `${RUNTIME}\n\n${CRITIC}`,
   writer: `${RUNTIME}\n\n${WRITER}`,
+  reviewer: `${RUNTIME}\n\n${REVIEWER}`,
 }
 
 /** The message `opencode research run` sends the lead in the lean arm: the question and nothing about how. */

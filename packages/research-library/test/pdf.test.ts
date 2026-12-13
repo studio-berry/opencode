@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { Pdf } from "../src/pdf.js"
 import { Tree } from "../src/tree.js"
-import { PAPER, makePdf, type Drawn } from "./fixture/pdf.js"
+import { PAPER, makePdf, makeType3Pdf, type Drawn } from "./fixture/pdf.js"
 
 describe("reading a PDF's text layer", () => {
   test("finds headings, joins hyphenated lines, and leaves out running heads and page numbers", async () => {
@@ -360,4 +360,41 @@ describe("OCR's misread quote marks", () => {
     expect(Pdf.requote("said ¢The")).toBe("said “The")
     expect(Pdf.requote("wheat sold at 10¢ per bushel")).toBe("wheat sold at 10¢ per bushel")
   })
+})
+
+describe("glyphs with no readable Unicode", () => {
+  const read = async (lines: Parameters<typeof makeType3Pdf>[0]) =>
+    (await Pdf.blocks(makeType3Pdf(lines))).blocks.map((block) => block.text).join("\n")
+
+  test("an old TeX font's ligatures read as their letters, with word gaps where they were", async () => {
+    const text = await read([
+      {
+        y: 700,
+        font: "text",
+        // \x0b ff, \x0c fi, \x0e ffi: what dvips bitmap fonts draw for them.
+        runs: ["we", 0.333, "\x0cnd", 0.333, "di\x0berential", 0.333, "employment", 0.333, "growth"],
+      },
+      {
+        y: 686,
+        font: "text",
+        runs: ["e\x0ecient", 0.333, "sta\x0b", 0.333, "\x0crms", 0.333, "and", 0.333, "e\x0bect"],
+      },
+    ])
+    expect(text).toBe("we find differential employment growth efficient staff firms and effect")
+  })
+
+  test("a control character in a font that is not OT1 text is marked as unreadable, not stored", async () => {
+    const text = await read([{ y: 700, font: "math", runs: ["one", 0.333, "\x00", 0.333, "two"] }])
+    expect(text).toBe("one � two")
+    expect(text).not.toMatch(/[\u0000-\u0008\u000b-\u001f]/)
+  })
+
+  test("a space drawn back over a ligature is not a word gap", async () => {
+    const text = await read([
+      { y: 700, font: "overdrawn", runs: ["the", 0.25, "\x01", "ndings", 0.25, "were", 0.25, "certi\x01", "cation"] },
+    ])
+    expect(text).toBe("the findings were certification")
+  })
+
+  test("the version names the change", () => expect(Pdf.VERSION).toBe(`4+pdfjs-${Pdf.PDFJS}`))
 })

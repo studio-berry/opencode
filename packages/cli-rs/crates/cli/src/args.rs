@@ -393,6 +393,19 @@ pub static ROOT: Spec = Spec::new("opencode", "OpenCode command line interface")
                 RESEARCH_DIRECTORY,
                 Param::Flag(string("reason", "Why you accept it")),
             ]),
+            Spec::new(
+                "accept-review",
+                "Accept one finding of an answer's independent review, with a reason, confirmed at the terminal; without a number, list the open findings",
+            )
+            .params(&[
+                Param::Arg(arg(
+                    "review",
+                    "The review's id, as research_status names it, such as judgment-0123456789abcdef",
+                )),
+                Param::Arg(Arg { kind: Kind::Int, ..optional("finding", "The open finding's number, as the list shows it") }),
+                RESEARCH_DIRECTORY,
+                Param::Flag(string("reason", "Why you accept it")),
+            ]),
             Spec::new("run", "Research a question with the research agent (needs the research flag on the server)")
                 .globals(SERVER_FLAGS)
                 .params(&[Param::Arg(variadic("question", "The research question", 1, None))]),

@@ -19,18 +19,16 @@ import {
 } from "./orchestrator.js"
 
 /**
- * Fork-only. The harness-run advisor (studio-berry/research-assistant#113): the same step up as Anthropic's advisor
+ * Fork-only. The harness-run advisor: the same step up as Anthropic's advisor
  * tool, run by the harness. The model doing the work calls `advisor`; the harness asks a stronger model for advice on
  * the whole conversation so far and hands the advice back as the tool's result. It serves two kinds of step:
  *
  * - Steps on providers other than Anthropic (the outside advisor, `experimental.advisor.outside`).
  * - Research agents on Anthropic, with the Anthropic advisor model (`experimental.advisor.model`). The native tool
- *   returns Opus 5.5's advice encrypted, so the research record could not keep it (Michael, 2026-12-08).
+ *   returns Opus 5.5's advice encrypted, so the research record could not keep it.
  *
  * It runs beside the native Anthropic advisor (orchestrator.ts), never on the same step: other Anthropic steps get the
- * native tool. Michael chose two systems for now (2026-12-07); merging them waits for the native tool
- * to leave beta or reach more platforms, because its built-in advisor caching cuts the cost of repeat consults
- * (studio-berry/research-assistant#146).
+ * native tool, whose built-in advisor caching makes repeat consults cheaper.
  *
  * The advice comes from `session.generate`, so the advisor reads the Session's own context (system prompt, tools,
  * every turn and tool result), its usage counts toward the Session's totals at the advisor's rates, and its HTTP call

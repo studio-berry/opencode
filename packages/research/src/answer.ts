@@ -6,6 +6,7 @@ import { AnswerRender } from "./answer-render.js"
 import { Evidence } from "./evidence.js"
 import { Integrity } from "./integrity.js"
 import { Ratings } from "./ratings.js"
+import { Review } from "./review.js"
 
 /**
  * Answers read back from the record, with no model and no session: what `opencode research export` writes and what a
@@ -56,9 +57,7 @@ export function read(store: Store.Reader, answer: Stored | string): AnswerRender
   const graph = store.graph()
   const stored = typeof answer === "string" ? list(graph).find((item) => item.artifact.objectId === answer) : answer
   if (stored === undefined) throw new Error(`no answer has the id ${answer as string}`)
-  const decoded = json(store, stored.artifact.body.output.digest) as {
-    readonly sentences: readonly { readonly text: string; readonly claim: Ref.Exact | "none" }[]
-  }
+  const decoded = { sentences: sentencesOf(store, stored) }
   const step = stored.receipt.body.step
   const output = step.kind === "tool" && step.output !== "none" ? step.output.digest : undefined
   const recorded = output === undefined ? undefined : (json(store, output) as { readonly budget?: Evidence.Budget })
@@ -72,7 +71,43 @@ export function read(store: Store.Reader, answer: Stored | string): AnswerRender
     ...(recorded?.budget === undefined ? {} : { spent: recorded.budget }),
     ...integrityOf(store, graph, stored.artifact),
     ...ratingsOf(store, graph, stored.artifact),
+    ...reviewsOf(graph, { ...stored, sentences: decoded.sentences }),
   })
+}
+
+/** The stored answer's sentences, each with the exact claim revision it cites, from the answer artifact. */
+export function sentencesOf(store: Store.Reader, stored: Stored) {
+  return (
+    json(store, stored.artifact.body.output.digest) as {
+      readonly sentences: readonly { readonly text: string; readonly claim: Ref.Exact | "none" }[]
+    }
+  ).sentences
+}
+
+/** A stored answer as a review reads it, with its sentences. */
+export function forReview(store: Store.Reader, stored: Stored): Review.Answer {
+  return { ...stored, sentences: sentencesOf(store, stored) }
+}
+
+/** The answer's independent reviews, each finding with the researcher's acceptance while it stands. */
+function reviewsOf(graph: Graph.Graph, answer: Review.Answer) {
+  const listed = Review.of(graph, answer)
+  if (listed.length === 0) return {}
+  return {
+    reviews: listed.map((item) => ({
+      focus: item.focus,
+      held: item.held,
+      models: item.models,
+      ...(item.sameFamily === undefined ? {} : { sameFamily: item.sameFamily }),
+      findings: item.findings.map((finding) => ({
+        number: finding.number,
+        sentence: finding.sentence,
+        issue: finding.issue,
+        change: finding.change,
+        ...(finding.accepted === undefined ? {} : { accepted: finding.accepted }),
+      })),
+    })),
+  }
 }
 
 /** The integrity verdict an answer passed: the verdict artifact among its inputs, if it was written under one. */

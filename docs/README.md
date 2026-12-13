@@ -1,7 +1,7 @@
 # Fork documentation
 
 This is studio-berry/opencode, a fork of [anomalyco/opencode](https://github.com/anomalyco/opencode) that is the CLI harness
-of the research assistant (studio-berry/research-assistant). These pages cover what the fork adds or changes. For
+of a research assistant. These pages cover what the fork adds or changes. For
 everything else, upstream's docs apply (`services/site/src/docs/content`), except where a page here says otherwise.
 
 | Page                                 | What it covers                                                                                       | Flag            |

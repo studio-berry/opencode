@@ -72,6 +72,8 @@ describe("Search.mode", () => {
     expect(Search.mode({ OPENCODE_RESEARCH_SEARCH: " OpenAlex " })).toBe("openalex")
     expect(Search.mode({ OPENCODE_RESEARCH_SEARCH: "crossref" })).toBe("crossref")
     expect(Search.mode({ OPENCODE_RESEARCH_SEARCH: "semanticscholar" })).toBe("semanticscholar")
+    expect(Search.mode({ OPENCODE_RESEARCH_SEARCH: "europepmc" })).toBe("europepmc")
+    expect(Search.mode({ OPENCODE_RESEARCH_SEARCH: "clinicaltrials" })).toBe("clinicaltrials")
     expect(Search.mode({ OPENCODE_RESEARCH_SEARCH: "google" })).toBe("auto")
   })
 })
@@ -80,11 +82,15 @@ describe("Search.find", () => {
   test("auto: OpenAlex answers, and no other source is asked", async () => {
     const net = network({ "api.openalex.org": { status: 200, body: OPENALEX } })
     const result = await Search.find("remote work", 5, { allow, mode: "auto", fetch: net.fetch })
-    expect(result).toEqual({
+    const { response, ...rest } = result
+    expect(rest).toEqual({
       source: "openalex",
       missed: [],
       works: [{ title: "The Future of Remote Work", doi: "10.2139/ssrn.3638597", year: 2020 }],
     })
+    // The raw answer comes back byte for byte, so the caller can store what the works were read from.
+    expect(new TextDecoder().decode(response.bytes)).toBe(OPENALEX)
+    expect(response.url).toBe(net.seen[0]!.url.href)
     expect(net.hosts()).toEqual(["api.openalex.org"])
     expect(net.seen[0]!.url.searchParams.get("per-page")).toBe("5")
   })
@@ -265,5 +271,128 @@ describe("Search.find", () => {
     const sorted = times.toSorted((x, y) => x - y)
     expect(sorted[1]! - sorted[0]!).toBeGreaterThanOrEqual(140)
     expect(sorted[2]! - sorted[1]!).toBeGreaterThanOrEqual(140)
+  })
+})
+
+// Shaped after Europe PMC's REST documentation (resultList.result[], lite fields); not a captured live answer.
+const EUROPE_PMC = JSON.stringify({
+  version: "6.9",
+  hitCount: 3,
+  resultList: {
+    result: [
+      {
+        id: "38000001",
+        source: "MED",
+        pmid: "38000001",
+        doi: "10.1136/BMJ-2023-075000",
+        title: "Metformin and <i>ageing</i>: a randomised trial.",
+        pubYear: "2023",
+      },
+      { id: "PPR1", source: "PPR", title: "A preprint with no DOI.", pubYear: "2024" },
+      { id: "x", source: "MED", title: "" },
+    ],
+  },
+})
+
+// Shaped after ClinicalTrials.gov API v2 (studies[].protocolSection); not a captured live answer.
+const TRIALS = JSON.stringify({
+  studies: [
+    {
+      protocolSection: {
+        identificationModule: { nctId: "NCT02432287", briefTitle: "Targeting  Aging With Metformin" },
+        statusModule: { overallStatus: "RECRUITING", startDateStruct: { date: "2016-01" } },
+      },
+    },
+    { protocolSection: { identificationModule: { nctId: "not-an-id", briefTitle: "Malformed" } } },
+    { protocolSection: { identificationModule: { nctId: "NCT00000001", officialTitle: "Official title only" } } },
+  ],
+  nextPageToken: "abc",
+})
+
+describe("Search providers beyond the auto chain", () => {
+  test("Europe PMC: titles cleaned, DOIs lower case, PubMed ids kept, empty titles dropped", async () => {
+    const net = network({ "www.ebi.ac.uk": { status: 200, body: EUROPE_PMC } })
+    const result = await Search.find("metformin ageing", 3, { allow, mode: "europepmc", fetch: net.fetch })
+    expect(result.source).toBe("europepmc")
+    expect(result.works).toEqual([
+      {
+        title: "Metformin and ageing: a randomised trial",
+        doi: "10.1136/bmj-2023-075000",
+        year: 2023,
+        pmid: "38000001",
+      },
+      { title: "A preprint with no DOI", year: 2024 },
+    ])
+    const url = net.seen[0]!.url
+    expect(url.pathname).toBe("/europepmc/webservices/rest/search")
+    expect(url.searchParams.get("format")).toBe("json")
+    expect(url.searchParams.get("pageSize")).toBe("3")
+  })
+
+  test("ClinicalTrials.gov: works carry their NCT id and start year; malformed ids are dropped", async () => {
+    const net = network({ "clinicaltrials.gov": { status: 200, body: TRIALS } })
+    const result = await Search.find("metformin aging", 3, { allow, mode: "clinicaltrials", fetch: net.fetch })
+    expect(result.works).toEqual([
+      { title: "Targeting Aging With Metformin", trial: "NCT02432287", year: 2016 },
+      { title: "Official title only", trial: "NCT00000001" },
+    ])
+    expect(net.seen[0]!.url.searchParams.get("query.term")).toBe("metformin aging")
+    expect(net.seen[0]!.url.searchParams.get("fields")).toBe(Search.TRIAL_FIELDS.join(","))
+  })
+
+  test("auto never falls into a biomedical or trial provider", async () => {
+    const net = network({
+      "api.openalex.org": SPENT,
+      "api.crossref.org": { status: 500 },
+      "api.semanticscholar.org": { status: 500 },
+      "www.ebi.ac.uk": { status: 200, body: EUROPE_PMC },
+      "clinicaltrials.gov": { status: 200, body: TRIALS },
+    })
+    await expect(
+      Search.find("x", 3, { allow, mode: "auto", fetch: net.fetch, s2GapMs: 0, crossrefGapMs: 0 }),
+    ).rejects.toThrow(Search.SearchError)
+    expect(net.hosts().some((host) => host === "www.ebi.ac.uk" || host === "clinicaltrials.gov")).toBe(false)
+  })
+
+  test("findAll asks every named provider, and one that fails does not stop the others", async () => {
+    const net = network({
+      "api.openalex.org": { status: 200, body: OPENALEX },
+      "www.ebi.ac.uk": { status: 200, body: EUROPE_PMC },
+      "clinicaltrials.gov": { status: 400, body: "bad request" },
+    })
+    const several = await Search.findAll("metformin", 3, ["openalex", "europepmc", "clinicaltrials", "openalex"], {
+      allow,
+      fetch: net.fetch,
+    })
+    expect(several.results.map((result) => result.source)).toEqual(["openalex", "europepmc"])
+    expect(several.missed.map((miss) => miss.source)).toEqual(["clinicaltrials"])
+    // Each result keeps its own provider's raw answer.
+    expect(new TextDecoder().decode(several.results[1]!.response.bytes)).toBe(EUROPE_PMC)
+    // A provider named twice is asked once.
+    expect(net.hosts().filter((host) => host === "api.openalex.org")).toHaveLength(1)
+  })
+
+  test("findAll fails only when no provider answers", async () => {
+    const net = network({ "www.ebi.ac.uk": { status: 500 }, "clinicaltrials.gov": { status: 500 } })
+    const failed = await Search.findAll("x", 3, ["europepmc", "clinicaltrials"], { allow, fetch: net.fetch }).catch(
+      (error: unknown) => error,
+    )
+    expect(failed).toBeInstanceOf(Search.SearchError)
+    expect((failed as Search.SearchError).missed.map((miss) => miss.source)).toEqual(["europepmc", "clinicaltrials"])
+  })
+
+  test("the recorded request never carries the Crossref polite-pool address", async () => {
+    process.env.CROSSREF_MAILTO = "someone@example.org"
+    const net = network({ "api.crossref.org": { status: 200, body: CROSSREF } })
+    const result = await Search.find("x", 3, { allow, mode: "crossref", fetch: net.fetch, crossrefGapMs: 0 })
+    expect(net.seen[0]!.url.searchParams.get("mailto")).toBe("someone@example.org")
+    expect(result.response.url).not.toContain("mailto")
+    expect(result.response.url).not.toContain("example.org")
+  })
+
+  test("trial ids have one spelling", () => {
+    expect(Search.trialId(" nct02432287 ")).toBe("NCT02432287")
+    expect(Search.trialId("NCT123")).toBeUndefined()
+    expect(Search.trialsIn("see nct02432287 and NCT00000001.")).toEqual(["NCT02432287", "NCT00000001"])
   })
 })

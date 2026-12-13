@@ -1515,7 +1515,15 @@ declare module "opencode:plugin" {
       }
       subagent_depth?: number
       model_tiers?: string[]
+      advisor?: {
+        model?: string | false
+        outside?: string | string[] | false
+        max_per_run?: number
+      }
+      small_model?: string
+      agent_tiers?: Record<string, 0 | 1 | 2 | "small">
       advisor_model?: string | false
+      consult_model?: string | string[] | false
       location_idle_timeout?: string | false
       machine_relays?: string[] | false
       policies?: Array<{

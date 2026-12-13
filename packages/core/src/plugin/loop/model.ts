@@ -104,7 +104,7 @@ export const Node = Schema.Struct({
 export type Node = typeof Node.Type
 
 /**
- * A lesson the loop proposes for the skills, after #51 (Hermes-style learning): stored with the loop, never written
+ * A lesson the loop proposes for the skills (Hermes-style learning): stored with the loop, never written
  * to the skills folder until the researcher adopts it with `/loop adopt`.
  */
 export const Proposal = Schema.Struct({
@@ -162,7 +162,7 @@ export const State = Schema.Struct({
   proposals: Schema.Array(Proposal),
   /**
    * `metric` (the default) runs the experiment tree; `objective` has no number to move and runs until a reviewer finds
-   * the goal met from evidence, as upstream's `/goal` did before loop mode superseded it (Michael, 2026-12-05).
+   * the goal met from evidence, as upstream's `/goal` did before loop mode superseded it.
    */
   kind: Schema.optionalKey(Schema.Literals(["metric", "objective"])),
   /** Objective loops: continuations sent since the loop started or was last resumed. */
@@ -440,7 +440,7 @@ export function loopSpend(loop: State, total: Tally) {
 }
 
 /**
- * Says what the loop's dollar figure counts, so it is compared with the right part of an API bill (#35): the lead alone
+ * Says what the loop's dollar figure counts, so it is compared with the right part of an API bill: the lead alone
  * reads lower, and so does a bill for a window that misses the spend before the loop started.
  */
 export function spendLine(loop: State, total: Tally) {
@@ -516,7 +516,7 @@ export function validSkillName(name: string) {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) && name.length <= 64
 }
 
-/** Whether a skill's frontmatter pins it, so no proposal may touch it (#51). */
+/** Whether a skill's frontmatter pins it, so no proposal may touch it. */
 export function pinned(content: string) {
   const front = /^---\n([\s\S]*?)\n---/.exec(content)?.[1]
   return front !== undefined && /^pinned:\s*true\s*$/m.test(front)
@@ -526,7 +526,7 @@ export function pinned(content: string) {
 const MEASURE_PATH =
   /(?:^|[\s`'"(/])[\w./-]*(?:tests?|specs?|evals?|heldout|held-out|holdout|benchmarks?)[\w./-]*\.(?:py|ts|tsx|js|mjs|json|jsonl|ya?ml|toml|csv|sh)\b/i
 
-/** Why a proposal is refused, or undefined. The guards Michael asked for when linking loops to skill edits (2026-12-05). */
+/** Why a proposal is refused, or undefined. The guards for linking loops to skill edits. */
 export function proposalBlocker(
   loop: State,
   input: { readonly skill: string; readonly content: string; readonly evidence: ReadonlyArray<string> },

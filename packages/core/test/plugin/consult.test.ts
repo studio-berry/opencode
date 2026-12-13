@@ -229,6 +229,10 @@ describe("ConsultPlugin", () => {
             "reader",
           ),
         ).toBeUndefined()
+        // The answer reviewer is a research agent too.
+        expect(ConsultPlugin.advisorFor(ref("anthropic", "claude-haiku-5-5"), defaults, "reviewer")).toEqual(
+          ref("anthropic", "claude-opus-5-5"),
+        )
         // With the research flag, the orchestrator leads research and consults through the harness too.
         expect(
           ConsultPlugin.advisorFor(

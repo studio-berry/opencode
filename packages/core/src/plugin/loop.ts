@@ -19,20 +19,20 @@ import { LoopModel } from "./loop/model.js"
 import JUDGE from "./loop/judge.txt"
 
 /**
- * Fork-only. Loop mode (Michael, 2026-12-05): a primary agent that drives a measurable goal through an experiment tree,
- * after alphaXiv/OpenResearch's auto-research loop. v1 is metric-only (Michael's choice): every node is judged by one
+ * Fork-only. Loop mode: a primary agent that drives a measurable goal through an experiment tree,
+ * after alphaXiv/OpenResearch's auto-research loop. v1 is metric-only: every node is judged by one
  * command that prints a number.
  *
  * The lead is delegate-only, like the orchestrator. The plugin, not the model, holds the rules: the contract is fixed
  * once, answered nodes are frozen, rounds branch from the last winner, a win must clear the threshold and the baseline's
  * noise and be reviewed by a fresh-context critic, and the loop stops on its budgets (rounds, minutes, dollars), on three
  * consecutive failures, or when a node cannot be repaired. Budgets are also sent to Claude in the API's own terms,
- * `output_config.task_budget` and `effort` (Michael, 2026-12-05).
+ * `output_config.task_budget` and `effort`.
  *
- * Loops grow the skills (Michael, 2026-12-05, after #51): at the end the lead proposes lessons, which stay proposals
+ * Loops grow the skills: at the end the lead proposes lessons, which stay proposals
  * until the researcher adopts them with `/loop adopt`. See `LoopModel.proposalBlocker` for the guards.
  *
- * Loop mode supersedes upstream's `/goal` (Michael, 2026-12-05). internal.ts no longer registers GoalPlugin; goal.ts and
+ * Loop mode supersedes upstream's `/goal`. internal.ts no longer registers GoalPlugin; goal.ts and
  * its prompts stay untouched for clean upstream syncs. What /goal did lives on here as the objective loop: a loop with
  * no metric, judged after each turn by goal's reviewer prompt (a copy in loop/judge.txt), with goal's stall and round
  * rules on top of the loop's budgets. `/goal` is kept as an alias of `/loop` that starts an objective loop, and this
@@ -958,7 +958,7 @@ export const Plugin = define({
     )
 
     // Budgets in Claude's own terms: every Anthropic request in a running loop carries a task budget (the tokens the
-    // dollars left buy) and an effort for its role (Michael, 2026-12-05). The harness's own limits still apply.
+    // dollars left buy) and an effort for its role. The harness's own limits still apply.
     yield* ctx.session.hook(
       "http.request",
       Effect.fn(

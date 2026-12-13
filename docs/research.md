@@ -46,16 +46,16 @@ has not judged as its evidence now stands, refuses the draft too, unless a later
 evidence (integrity version 4; earlier verdicts replay with the abstract-or-secondary rule they ran). With no model
 again, a sentence that names an author or a year as a citation ("Ranehill et al.", "Western (2011)", "(Western and
 Rosenfeld, 2011)") must match the stored authors and year of the sources its claim quotes (integrity version 5, after
-C8 found quotes from a 2024 paper credited to "Ranehill et al."): a name none of them wrote, or a year more than three
+an evaluation run found quotes from a 2024 paper credited to "Ranehill et al."): a name none of them wrote, or a year more than three
 years from that author's source, refuses the draft. It passes a name from the source's title, an author of a source
 another sentence cites (a contrast), and a second-hand report the sentence owns up to ("Smith (2024), citing Ranehill
-et al. (2015)", with the name in the quote). Integrity version 6 (Michael, 2026-12-07) also passes a name the claim's
+et al. (2015)", with the name in the quote). Integrity version 6 also passes a name the claim's
 quotes contain when the sentence says the finding is reported ("as reported in", "according to", "cited by", "as
-summarised in a review", "a commentary reports that"): on C8's answers, 34 of version 5's 37 findings were such honest
+summarised in a review", "a commentary reports that"): on that evaluation's answers, 34 of version 5's 37 findings were such honest
 second-hand reports. A name the quotes never contain, or one credited as if cited directly, still refuses the draft;
 version 5 verdicts replay as version 5. A single name before a year counts as an author only when the library
 holds a work by that name, or when the claim's quotes name it and the sentence names no author of the cited sources
-(the one-author form of the C8 case), so "Brexit (2016)" and "the United States (2019)" are left alone; words before
+(the one-author form of that case), so "Brexit (2016)" and "the United States (2019)" are left alone; words before
 a comma ("Similarly, Western (2011)") are not read as co-authors, and a given name never matches; a source with no stored authors leaves the sentence
 unchecked, and only the program's and the researcher's metadata count, never an agent's. The finding names the
 sources by author, year and title. The writer fixes it, or the researcher accepts the finding with a reason at a terminal
@@ -63,6 +63,16 @@ sources by author, year and title. The writer fixes it, or the researcher accept
 answer lists the checks it passed. Only
 the lead starts a run: `research_protocol` has its own permission, which the reader, critic and writer are not given,
 and it refuses a session that works in its parent's run.
+
+Screening checks each source a run added against the eligibility criteria its protocol fixed before the first
+search, as a systematic review does (PRISMA 2020, Page et al., BMJ 2021, doi:10.1136/bmj.n71). `library_screen` takes up
+to 50 sources the run added and a call, include, exclude or unsure, with a reason (an exclusion must give one), and
+writes one `screening` judgment per source against the protocol, in one commit. It refuses a run with no protocol, a
+protocol that states no criteria, and a source the run did not add. Screening a source again revises its judgment, so
+the record keeps every earlier call. `research_status` and `opencode research run` report the counts a PRISMA-style flow
+needs: sources added, included, excluded, unsure and unscreened. From integrity version 8 an answer may call the run a
+systematic review only once every source it added is included or excluded (a source left unsure is undecided), and the
+verdict names the screening judgments it passed on; version 7 and earlier verdicts replay as they ran.
 
 Whether a source was retracted, corrected, or drew an expression of concern is looked up, without a model, when
 `library_add` confirms its DOI, and again on demand with `library_standing`: Crossref's update metadata (`updated-by`,
@@ -72,7 +82,7 @@ position asked about, so a lookup that later fails never hides a notice. `resear
 a notice and those never looked up; the answer shows each notice beside the claims that cite the source and marks it in
 the references. The claim's tier is not changed: a retraction is a finding the researcher accepts or the writer fixes.
 
-Each source also has an authority card and a rating (#59), with no model. The card is what Crossref and OpenAlex record
+Each source also has an authority card and a rating, with no model. The card is what Crossref and OpenAlex record
 about the work's venue, peer review, preprint status, reception, standing, authors and field, each field with the stored
 answer and date it came from, or `unknown` with the reason. Rubric v1, the draft on #59 as adopted, grades it A to D
 (or unknown) with written reasons; what the metadata cannot settle is unknown, and an unknown never fails a gate.
@@ -80,7 +90,9 @@ answer and date it came from, or `unknown` with the reason. Rubric v1, the draft
 cited source's grade, and `opencode research show <source>` prints both. Readers and the critic are told to weigh sources
 by their cards, never by memory, and the critic weighs a detractor by its grade. When the writer composes, the cited
 sources' ratings are recorded under the pinned rubric, and the answer marks a claim whose sources are all grade C or D
-("grey sources only") and shows each source's grade in its references.
+("grey sources only") and shows each source's grade in its references. Rubric v1 and PDF extractor
+`4+pdfjs-6.4.299` are frozen, so results measured with them stay comparable; changing either means a new version
+([packages/research-library/FREEZE.md](../packages/research-library/FREEZE.md)).
 
 Every Code Mode program a run's agents execute is kept as a script receipt: its code, each tool call it made in start
 order with its input and what came back, and its result. `opencode research replay` runs it again in Code Mode's
@@ -123,10 +135,10 @@ readers get its room back.
 Each critic session may spend one share: at three quarters of it the program refuses its searches and reads, so it
 can still record and judge, and at the whole share it stops the critic. The run keeps exactly one share per
 sub-question owed, so no critic eats into another's (the lead's own calls still come out of it). The lead is told to send the critic for a sub-question as soon as its reader
-returns. A protocol written before the share existed keeps none. C8 (2026-12-07) is why: at standard effort 15 of 16
+returns. A protocol written before the share existed keeps none. An evaluation run is why: at standard effort 15 of 16
 runs reached the wrap-up with readers still running, and only 11 of 54 sub-questions got the critic's judgment. The
-35% is an estimate (the deep gate run spent 48% of its calls on critics), to be measured on the next live runs. The deep run's input-token limit is 60M (Michael, 2026-12-06; it was 25M, which left a deep run with 4 of
-its 8 sub-questions because cache reads count in full). The standard run's limits are 260 model calls and 13M input tokens (Michael, 2026-12-07; they were 200 and 10M,
+35% is an estimate (a deep live run spent 48% of its calls on critics), to be measured on the next live runs. The deep run's input-token limit is 60M (it was 25M, which left a deep run with 4 of
+its 8 sub-questions because cache reads count in full). The standard run's limits are 260 model calls and 13M input tokens (they were 200 and 10M,
 which could not fit four readers and their critics before the wrap-up).
 
 `research run` checks the agents' permissions before it starts. If the user's config denies the subagent tool
@@ -154,8 +166,9 @@ what the tool returns.
 | --------------------------- | ---------------------------------------------------- | ------ |
 | `orchestrator` / `research` | Lead: scope, dispatch, check status, send the writer | lead   |
 | `reader`                    | Answers one sub-question from sources                | narrow |
-| `critic`                    | Breaks claims and finds detractors                   | deep   |
+| `critic`                    | Breaks claims and finds detractors                   | small  |
 | `writer`                    | Composes the answer from claims only                 | deep   |
+| `reviewer`                  | Reviews the finished answer, sentence by sentence    | small  |
 
 Research agents may use only their own tools and ask you questions: no shell, no edits. Reading files outside the
 project, `.env` files, and fetching any URL ask first, so an instruction hidden in a web page cannot read a private file
@@ -171,32 +184,85 @@ Research agents compact at about 400k tokens of context (see [orchestrator.md](o
 | ---------- | ------------------------------------------------------------------------------------------------- |
 | `library`  | `find` (paper search, see below), `add`, `add_many`, `outline`, `read`, `grep`, `search`, `cites` |
 | `evidence` | `quote`, `compute`, `claim`, `gap`, `dispute`, `stands`, `check`                                  |
-| `research` | `protocol`, `claims`, `status`, `answer`                                                          |
+| `research` | `protocol`, `claims`, `status`, `answer`, `view`, `review`                                        |
 
-### Search sources
+### Search providers
 
-`library_find` searches OpenAlex first. OpenAlex charges for search ($0.001 a query, out of $1 a day with a free
-`OPENALEX_API_KEY`, $0.10 without one, reset at 00:00 UTC); its single-work lookups, which `add`, cards and standing
-use, are free. When OpenAlex cannot answer (credit spent, down, or refused by the session's rules), search goes to
-Crossref, then Semantic Scholar. Once OpenAlex refuses for spent credit, search skips it until 00:00 UTC.
+`library_find` searches one or more providers:
 
-To keep searches cheap: a search repeated within 24 hours (same source, query and size) is answered from the process's
-cache, and its receipt says when it was fetched (`cachedAt`); each source is asked only for the fields a result shows;
-Semantic Scholar's requests are spaced 1.1 s apart process-wide, as its key allows about one a second; and a 429 is
-retried once after the wait the server names (up to 30 s), otherwise it moves to the next source.
+| Provider          | What it indexes                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------- |
+| `openalex`        | General scholarly index; the default.                                                 |
+| `crossref`        | DOI registrations; the first fallback.                                                |
+| `semanticscholar` | General scholarly index; the second fallback.                                         |
+| `europepmc`       | The life sciences: PubMed, PMC, preprints. Results carry a PubMed id when it has one. |
+| `clinicaltrials`  | ClinicalTrials.gov registrations. Results carry a trial id (`NCT` and eight digits).  |
 
-| Variable                   | Effect                                                                                                                                |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENCODE_RESEARCH_SEARCH` | `auto` (default): the order above. `openalex`, `crossref` or `semanticscholar`: that source only, and an error when it cannot answer. |
-| `OPENALEX_API_KEY`         | OpenAlex's key, sent as a query parameter that never reaches a receipt.                                                               |
-| `S2_API_KEY`               | Semantic Scholar's key (`SEMANTIC_SCHOLAR_API_KEY` also read), sent only as a header to its API.                                      |
-| `CROSSREF_MAILTO`          | An address for Crossref's polite pool. None is sent without it.                                                                       |
+With no `provider` (or `auto`) it searches OpenAlex first. OpenAlex charges for search ($0.001 a query, out of $1 a day
+with a free `OPENALEX_API_KEY`, $0.10 without one, reset at 00:00 UTC); its single-work lookups, which `add`, cards and
+standing use, are free. When OpenAlex cannot answer (credit spent, down, or refused by the session's rules), search goes
+to Crossref, then Semantic Scholar. Once OpenAlex refuses for spent credit, search skips it until 00:00 UTC. `auto` never
+falls into Europe PMC or ClinicalTrials.gov: a biomedical or trial search is asked for by name.
+
+Naming one provider searches it alone, and it is an error when it cannot answer. Naming several (`provider: ["openalex",
+"europepmc"]`) searches each at once and keeps each one's results apart, so the record shows a deliberate search of
+several databases rather than the first that answered: no single database finds every relevant study (Bramer et al.
+2017), and trial registries hold the unpublished and ongoing trials journals miss. One provider failing does not stop
+the others; the call fails only when none answers.
+
+To keep searches cheap: a search repeated within 24 hours (same provider, query and size) is answered from the
+process's cache, and its receipt says when it was fetched (`cachedAt`); each provider is asked only for the fields a
+result shows; requests to Semantic Scholar (1.1 s), Crossref (1.1 s, or 0.35 s in its polite pool), Europe PMC (0.35 s)
+and ClinicalTrials.gov (1.2 s) go one at a time, spaced that far apart process-wide; and a 429 is retried once after the
+wait the server names (up to 30 s). Europe PMC and ClinicalTrials.gov publish no fixed per-second allowance, so their
+gaps are conservative choices.
+
+| Variable                   | Effect                                                                                                                           |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENCODE_RESEARCH_SEARCH` | `auto` (default): the order above. A provider's name pins the run to it: that provider only, and an error when it cannot answer. |
+| `OPENALEX_API_KEY`         | OpenAlex's key, sent as a query parameter that never reaches a receipt.                                                          |
+| `S2_API_KEY`               | Semantic Scholar's key (`SEMANTIC_SCHOLAR_API_KEY` also read), sent only as a header to its API.                                 |
+| `CROSSREF_MAILTO`          | An address for Crossref's polite pool. None is sent without it, and it is left out of the recorded request.                      |
 
 The indexes rank differently and hold different works: on eight union-decline queries, OpenAlex's and Crossref's top 20
-shared a tenth of their titles on average. So every `library.find` receipt (output `library.find-output@2`) records the
-source that answered and any that failed first. Pin the source (`OPENCODE_RESEARCH_SEARCH`) in experiments, and don't
-pool runs whose searches came from different sources. Pinned to `openalex`, the tool's description is the same text
-runs had before the other sources were added.
+shared a tenth of their titles on average. So results from different providers are never pooled into one list, and
+every `library.find` receipt records which provider each list came from. Pin the provider (`OPENCODE_RESEARCH_SEARCH`)
+in experiments, and don't pool runs whose searches came from different providers. A pinned run's tool has no `provider`
+input and keeps its earlier description (pinned to `openalex`, the text runs had before the other sources were added),
+so its prompt does not change; a call that names another provider is refused.
+
+#### What a search keeps in the record
+
+Each provider's raw answer is stored as a blob, in a program `artifact` with no inputs whose transformation names the
+provider (`search.europepmc@1`), and the `library.find` receipt names those artifacts in `written`. Its output
+(`library.find-output@3`) lists, per provider, the works read from the answer, the request (without credentials or the
+polite-pool address), and the answer's origin in the contract's own spelling, `{ by: "service", service, response }`.
+So:
+
+- `verify` fails a record that lost an answer, since the contract requires an artifact's bytes.
+- `opencode research replay` (and `evidence_check`) reads each stored answer again with that provider's reader and
+  requires the works the receipt recorded, with no network. Receipts from before this (output version 2 or 1) are still
+  checked for intact files.
+- `research_status` lists each provider the run's receipts show answering, with its searches and works, so the method
+  sentence can name every database searched. The integrity check (version 7) holds a sentence that says the run
+  searched a provider no receipt shows answering, or any database no tool searches.
+
+None of this changes `research-record@1`: an artifact, its transformation and a blob schema are names the contract
+leaves to the layer that owns them, so every earlier record keeps its ids.
+
+#### Trial registrations
+
+`library_add` (and `library_add_many`) take `trial`, a ClinicalTrials.gov id from a search result. The registration is
+added as a source of CSL type `dataset`, identified as `nct`. Its copy is the registry's JSON record byte for byte, which
+is also the origin of every citation field (title, short title, lead sponsor as author, first-submitted date, last
+update as `version`, status); its text is the record's fields laid out as sections (summary, description, conditions,
+design, interventions, outcomes, eligibility, status), so a quote cites the registry's words by address like any other
+text. The registry revises records in place: fetched again with other bytes, a record is another copy. An unattended run
+may add a trial id it was not shown, unlike a DOI: the registry's host is fixed, so an id carries nothing to a third
+party; it counts toward the run's cap on adds.
+
+The Europe PMC and ClinicalTrials.gov readers follow those services' documented response shapes; they have not yet been
+checked against a live answer.
 
 A passage's address names a sentence, such as `ab12:1/p1/s2`. Every passage comes back with its address, and a quote is
 cut by it. See [packages/research-library/README.md](../packages/research-library/README.md) for how works are added.
@@ -219,3 +285,18 @@ counted from OpenCode's session usage, not from these bodies.
 Each claim shows a tier, derived from the record and never stored: `unsupported`, `quoted`, `computed` (rests on a
 computation that replayed) or `adopted` (you adopted this exact claim revision at a terminal with
 `opencode research adopt`). An agent cannot adopt or reject: a ruling counts only when you confirm it at a terminal.
+
+## Independent review
+
+After the answer, the lead sends the `reviewer` (on the `small` tier, a different model family from the writer by
+default). The program writes its brief: the answer and an optional focus (`general`, `method`, `statistics`,
+`citations`), never the lead's reasoning. The reviewer reads the numbered sentences with `research_view`, checks them
+against the claims, and records one `review` judgment with `research_review`: each finding names a sentence, the issue,
+the claim, evidence or fragment it rests on, and the change it asks for. It may also record that the answer held up.
+The judgment stores the reviewer's and the writer's models from the model receipts.
+
+Review is advisory. It never blocks or changes the answer, and a failed or skipped review leaves the answer standing.
+The answer view and export show a Review section with each finding open or accepted. A researcher accepts a finding at
+a terminal with `opencode research accept-review <review> [finding] --reason "..."`, which records a
+`review-acceptance` decision bound to the sentence's claim and basis as they stood. The reviewer has its own share of
+the budget (`review`, 10% of each limit, after the answer), and the program stops it at that share.

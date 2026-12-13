@@ -14,7 +14,7 @@ import { Ocr } from "./ocr.js"
  */
 export const ID = "research-pdf"
 export const PDFJS = "6.4.299"
-export const VERSION = `3+pdfjs-${PDFJS}`
+export const VERSION = `4+pdfjs-${PDFJS}`
 
 export interface Extracted {
   readonly blocks: Block[]
@@ -94,6 +94,9 @@ export async function blocks(bytes: Uint8Array, options: Options = {}): Promise<
   const pages: Page[] = []
   // Pages with no text layer (or, forced, every page): each one's slot, to fill if OCR reads a scan on it.
   const textless = new Map<number, Page>()
+  // Each text page's items and drawn glyphs, kept until every page is read: how wide a font's glyphs print is
+  // measured over the whole document (see `advances`).
+  const texts: { slot: Page; number: number; raw: TextItem[]; drawn: Drawn }[] = []
   let count: number
   try {
     const document = await task.promise
@@ -106,11 +109,8 @@ export async function blocks(bytes: Uint8Array, options: Options = {}): Promise<
       const height = Math.abs(y1 - y0) || 792
       const bottom = Math.min(y0, y1)
       const text = raw.some((item) => item.str.trim() !== "")
-      const slot: Page = {
-        lines: text ? ordered(linesOf(respace(raw, await spacesOf(page, OPS)), number)) : [],
-        height,
-        bottom,
-      }
+      const slot: Page = { lines: [], height, bottom }
+      if (text) texts.push({ slot, number, raw, drawn: await spacesOf(page, OPS) })
       pages.push(slot)
       if (!text || (options.forceOcr && options.ocr !== undefined)) textless.set(number, slot)
       page.cleanup()
@@ -118,6 +118,15 @@ export async function blocks(bytes: Uint8Array, options: Options = {}): Promise<
   } finally {
     await task.destroy()
   }
+  // A document draws its ligatures the overdrawn way when most of its ligature glyphs end their run before a run that
+  // starts with a space. Where only some do, a word may simply end in a ligature ("staff") before a new run's space.
+  const all = texts.reduce((sum, { drawn }) => sum + drawn.ligatures.all, 0)
+  const over = texts.reduce((sum, { drawn }) => sum + drawn.ligatures.over, 0)
+  const drawn = (page: Drawn) =>
+    all >= 2 && over >= all * 0.8 ? page : { ...page, text: page.text.replaceAll(OVERDRAWN, " ") }
+  const scale = advances(texts.flatMap(({ raw, drawn: page }) => respace(raw, drawn(page)).samples))
+  for (const { slot, number, raw, drawn: page } of texts)
+    slot.lines.push(...ordered(linesOf(respace(raw, drawn(page), scale).items, number)))
   const engine =
     typeof options.ocr === "function" && textless.size > 0
       ? await options.ocr().catch(() => undefined)
@@ -400,60 +409,331 @@ export function requote(text: string) {
   return text.replace(/(?:¢[¢‘’']|(?<!\d)¢)(?=\s?["“‘]?\p{L})/gu, "“")
 }
 
+/** A placeholder in the drawn text for a glyph with no readable Unicode (see `Mark`). */
+const MARK = "\uE000"
+/** A placeholder in the drawn text for a space glyph drawn straight after a ligature, over it (see `spacesOf`). */
+const OVERDRAWN = "\uE001"
+
+/**
+ * TeX's OT1 text encoding puts its ligatures at codes 11 to 15. A Type 3 bitmap font from old dvips names each glyph by
+ * its code alone (`/#0C`), so pdf.js decodes the glyph to the control character with that code, and to a gap where
+ * that character is whitespace: "di erent", "We nd", "e\u000Ecient".
+ */
+const OT1_LIGATURES: Readonly<Record<number, string>> = { 11: "ff", 12: "fi", 13: "fl", 14: "ffi", 15: "ffl" }
+const UNREADABLE = "\uFFFD"
+
+/**
+ * A drawn glyph whose Unicode is a C0 control character: what it reads as, its advance in glyph units, and its font.
+ * `text` is the ligature's letters when the font uses OT1's ligature codes as ligatures, and U+FFFD otherwise (a math
+ * font's minus, a dot, a Greek letter): marked as unreadable, never stored raw.
+ */
+interface Mark {
+  readonly text: string
+  readonly width: number
+  readonly font: string
+}
+
+interface Drawn {
+  /** The page's characters, with `MARK` for each glyph in `marks` and `OVERDRAWN` for each such space. */
+  readonly text: string
+  readonly marks: readonly Mark[]
+  /** Each character's glyph advance in glyph units (on its glyph's first character) and font, when they line up. */
+  readonly widths?: readonly number[]
+  readonly fonts?: readonly string[]
+  /** The page's ligature glyphs, and how many of them end their run before a run that starts with a space. */
+  readonly ligatures: { readonly all: number; readonly over: number }
+}
+
 /**
  * The page's characters in content-stream order with the spaces the PDF itself draws, read from the operator list,
  * which keeps space glyphs that the text content drops. Some OCR layers (JSTOR's, for one) end every word with a space
  * glyph and then place the next word a little left of where that space ends; pdf.js reads the overlap as kerning and
  * drops the space, so `of these problems` comes out `of theseproblems`. Only spaces the PDF draws are put back.
+ *
+ * Two kinds of glyph are not taken as they decode. A glyph that decodes to a C0 control character becomes a `Mark`
+ * (see `OT1_LIGATURES`). A space glyph that starts a text run straight after a run that ended with a ligature glyph is
+ * `OVERDRAWN`: some typesetters end a run at every ligature, move back over it and draw a space before the rest of the
+ * word ("fi ndings", "Th e"), so that space is not a word gap. Whether the document draws that way is decided over all
+ * its pages (see `blocks`); where it does not, such a space counts as any other.
  */
 async function spacesOf(
   page: { getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }> },
   OPS: Record<string, number>,
-) {
+): Promise<Drawn> {
   const list = await page.getOperatorList()
-  let text = ""
+  type Glyph = { readonly unicode: string; readonly width: number; readonly space: boolean }
+  const runs: { readonly font: string; readonly glyphs: Glyph[] }[] = []
+  let font = ""
   for (let index = 0; index < list.fnArray.length; index++) {
+    if (list.fnArray[index] === OPS.setFont) font = String(list.argsArray[index]?.[0] ?? "")
     if (list.fnArray[index] !== OPS.showText) continue
+    const glyphs: Glyph[] = []
     for (const glyph of (list.argsArray[index]?.[0] ?? []) as unknown[]) {
       if (glyph === null || typeof glyph !== "object") continue
-      const { unicode, isSpace } = glyph as { unicode?: string; isSpace?: boolean }
-      text += isSpace || /^\s+$/.test(unicode ?? "") ? " " : (unicode ?? "")
+      const { unicode, isSpace, width } = glyph as { unicode?: string; isSpace?: boolean; width?: number }
+      glyphs.push({ unicode: unicode ?? "", width: typeof width === "number" ? width : 0, space: isSpace === true })
+    }
+    runs.push({ font, glyphs })
+  }
+  const ligatures = ot1Fonts(runs)
+  const marks: Mark[] = []
+  const widths: number[] = []
+  const fonts: string[] = []
+  let text = ""
+  const put = (chars: string, width: number, of: string) => {
+    text += chars
+    for (const [index] of [...chars].entries()) {
+      widths.push(index === 0 ? width : 0)
+      fonts.push(of)
     }
   }
-  // Text content applies compatibility normalization (ligatures); match it.
-  return text.normalize("NFKC")
+  runs.forEach((run, at) => {
+    run.glyphs.forEach((glyph, index) => {
+      if (/^[\u0000-\u001f]$/.test(glyph.unicode) && !glyph.space && glyph.width > 0) {
+        const letters = ligatures.has(run.font) ? OT1_LIGATURES[glyph.unicode.charCodeAt(0)] : undefined
+        marks.push({ text: letters ?? UNREADABLE, width: glyph.width, font: run.font })
+        put(MARK, glyph.width, run.font)
+        return
+      }
+      if (glyph.space || /^\s+$/.test(glyph.unicode)) {
+        const before = index === 0 ? runs[at - 1]?.glyphs.at(-1) : undefined
+        put(before !== undefined && isLigature(before.unicode) ? OVERDRAWN : " ", glyph.width, run.font)
+        return
+      }
+      put(glyph.unicode, glyph.width, run.font)
+    })
+  })
+  // Text content applies compatibility normalization (ligatures); match it. Widths stay only if no character merged
+  // with a neighbour.
+  const normalized = text.normalize("NFKC")
+  const each = [...text].map((char) => char.normalize("NFKC")).join("")
+  const counts = overdraws(runs)
+  if (normalized !== each) return { text: normalized, marks, ligatures: counts }
+  const spread = { widths: [] as number[], fonts: [] as string[] }
+  ;[...text].forEach((char, index) => {
+    ;[...char.normalize("NFKC")].forEach((_, part) => {
+      spread.widths.push(part === 0 ? widths[index]! : 0)
+      spread.fonts.push(fonts[index]!)
+    })
+  })
+  return { text: normalized, marks, ligatures: counts, ...spread }
 }
+
+/** The page's ligature glyphs, and how many end their run before a run that starts with a space. */
+function overdraws(
+  runs: readonly { readonly glyphs: readonly { readonly unicode: string; readonly space: boolean }[] }[],
+) {
+  let all = 0
+  let over = 0
+  runs.forEach((run, at) =>
+    run.glyphs.forEach((glyph, index) => {
+      if (!isLigature(glyph.unicode)) return
+      all += 1
+      const next = runs[at + 1]?.glyphs[0]
+      if (index === run.glyphs.length - 1 && next !== undefined && (next.space || /^\s+$/.test(next.unicode))) over += 1
+    }),
+  )
+  return { all, over }
+}
+
+/** A glyph that prints two or more letters: a Unicode ligature (U+FB00 to U+FB06) or a font's own "Th". */
+function isLigature(unicode: string) {
+  return /^[\uFB00-\uFB06]$/.test(unicode) || /^\p{L}{2,3}$/u.test(unicode)
+}
+
+/**
+ * The fonts that use OT1's codes 11 to 15 as ligatures. A math italic font has Greek letters at the same codes, so a
+ * font counts only when most of its glyphs there sit next to a lower-case letter of the same font, as a ligature
+ * inside a word does ("di_erent", "_rms") and a Greek letter in a formula seldom does.
+ */
+function ot1Fonts(
+  runs: readonly { readonly font: string; readonly glyphs: readonly { readonly unicode: string }[] }[],
+) {
+  const seen = new Map<string, { inWords: number; all: number }>()
+  for (const run of runs)
+    run.glyphs.forEach((glyph, index) => {
+      const code = glyph.unicode.length === 1 ? glyph.unicode.charCodeAt(0) : -1
+      if (OT1_LIGATURES[code] === undefined) return
+      const count = seen.get(run.font) ?? { inWords: 0, all: 0 }
+      const lower = (other: { readonly unicode: string } | undefined) => /^[a-z]$/.test(other?.unicode ?? "")
+      count.all += 1
+      if (lower(run.glyphs[index - 1]) || lower(run.glyphs[index + 1])) count.inWords += 1
+      seen.set(run.font, count)
+    })
+  return new Set([...seen].filter(([, count]) => count.inWords >= count.all * 0.8).map(([font]) => font))
+}
+
+/** One item's printed width against its glyphs' advances in glyph units, at its font size. */
+interface Sample {
+  readonly font: string
+  readonly ratio: number
+}
+
+/**
+ * Each font's page units per glyph unit, per point of font size: the median over the document of what its one-word
+ * items print at. A font with no such item has no entry, and a gap at its marks is read as holding no word gap.
+ */
+function advances(samples: readonly Sample[]): ReadonlyMap<string, number> {
+  const by = new Map<string, number[]>()
+  for (const sample of samples) by.set(sample.font, [...(by.get(sample.font) ?? []), sample.ratio])
+  return new Map([...by].map(([font, ratios]) => [font, median(ratios)]))
+}
+
+/** Wider than this, in ems, a gap holds a word gap besides its marks. TeX never shrinks a word gap below 0.22 em. */
+const WORD_GAP = 0.12
 
 /**
  * Puts back the spaces the text content lost, by walking its characters alongside the operator list's. Both come from
  * the same content stream in the same order, so a space between two characters in the operator list belongs between
  * them in the item too. If the two stop agreeing, the page is left as pdf.js read it.
+ *
+ * It also puts each mark's text where its glyph was. A control character the text content kept is replaced where it
+ * stands. One it read as whitespace left a gap. Inside an item the gap was narrow enough for pdf.js to keep the item
+ * whole, so it holds the mark alone, and the space pdf.js read there goes. Between items the gap is measured: the
+ * mark's text joins the item after it, which is moved left over the mark's advance (`scale` gives it in page units),
+ * so no space is read where a ligature was. When the gap is wider than that advance by a word gap, a space stays:
+ * after the first mark that ends in "ff", which ends words ("staff") and seldom starts them, or else before the marks. A space
+ * the text content put where the operator list has an `OVERDRAWN` space is taken out. On a page left as pdf.js read
+ * it, a control character it kept is still marked as unreadable.
+ *
+ * Without `scale` it also returns what each item's words print at, for `advances`.
  */
-function respace(items: readonly TextItem[], drawn: string): TextItem[] {
-  const glyphs = [...drawn]
+function respace(
+  items: readonly TextItem[],
+  drawn: Drawn,
+  scale?: ReadonlyMap<string, number>,
+): { items: TextItem[]; samples: Sample[] } {
+  const glyphs = [...drawn.text]
+  const samples: Sample[] = []
+  // Left as pdf.js read it, but for control characters, which are marked as unreadable rather than stored raw.
+  const unchanged = () => ({
+    items: items.map((item) => ({ ...item, str: item.str.replace(/[\u0000-\u0008\u000e-\u001f]/g, UNREADABLE) })),
+    samples: [],
+  })
   let at = 0
+  let mark = 0
   const out: TextItem[] = []
+  /** The index in `out` of the last item with text. */
+  let last: number | undefined
   for (const item of items) {
     let str = ""
-    for (const char of item.str) {
+    let shift = 0
+    let units = 0
+    let letters = 0
+    let font: string | undefined
+    for (const [index, char] of [...item.str].entries()) {
       if (/\s/.test(char)) {
+        // A space the text content read where the PDF drew a space over a ligature.
+        if (glyphs[at] === OVERDRAWN) {
+          at++
+          continue
+        }
         str += char
         continue
       }
       let spaced = false
+      const pending: Mark[] = []
       while (at < glyphs.length && glyphs[at] !== char) {
-        if (!/\s/.test(glyphs[at]!)) return [...items]
-        spaced = true
+        const glyph = glyphs[at]!
+        if (glyph === MARK) {
+          const found = drawn.marks[mark++]
+          if (found === undefined) return unchanged()
+          pending.push(found)
+          // A control character the text content kept stands where its glyph does.
+          if (/[\u0000-\u001f]/.test(char)) break
+        } else if (glyph !== OVERDRAWN && !/\s/.test(glyph)) return unchanged()
+        else if (glyph === " ") spaced = true
         at++
       }
-      if (at >= glyphs.length) return [...items]
+      if (at >= glyphs.length) return unchanged()
+      if (/[\u0000-\u001f]/.test(char)) {
+        if (glyphs[at] !== MARK || pending.length !== 1) return unchanged()
+        str += pending[0]!.text
+        at++
+        continue
+      }
+      if (pending.length > 0) {
+        const text = pending.map((found) => found.text).join("")
+        const size = sizeOf(item)
+        const before = last === undefined ? undefined : out[last]!
+        const ratio = scale?.get(pending[0]!.font)
+        const advance = ratio === undefined ? 0 : ratio * size * width(pending)
+        if (index > 0) {
+          // Inside the item: the mark alone filled the gap.
+          str = str.trimEnd()
+          str += text
+        } else if (before === undefined || !sameLine(before, item)) str += text
+        else {
+          const gap = (item.transform[4] ?? 0) - ((before.transform[4] ?? 0) + before.width)
+          const word = ratio !== undefined && gap - advance > WORD_GAP * size
+          if (!word) {
+            // The marks fill the gap: no space before them, and the item starts where the gap does.
+            while (out.length > last! + 1) out.pop()
+            shift = Math.max(gap, 0)
+            str += text
+          } else {
+            // The word gap goes after the first mark that ends in "ff", or else before the marks.
+            const split = pending.findIndex((found) => found.text.endsWith("ff")) + 1
+            const ending = pending.slice(0, split)
+            const starting = pending.slice(split)
+            const advanceOf = (marks: readonly Mark[]) => (advance * width(marks)) / width(pending)
+            if (ending.length > 0)
+              out[last!] = {
+                ...before,
+                str: before.str + ending.map((found) => found.text).join(""),
+                width: before.width + advanceOf(ending),
+              }
+            shift = advanceOf(starting)
+            str += starting.map((found) => found.text).join("")
+          }
+        }
+      }
       if (spaced && !str.endsWith(" ")) str += " "
       str += char
+      if (drawn.widths !== undefined && /\p{L}/u.test(char)) {
+        units += drawn.widths[at]!
+        letters += 1
+        font ??= drawn.fonts![at]
+      }
       at++
     }
-    out.push({ ...item, str })
+    // Only an item of one word measures its font: a gap inside an item adds width that no glyph accounts for.
+    if (
+      scale === undefined &&
+      letters >= 2 &&
+      units > 0 &&
+      font !== undefined &&
+      item.width > 0 &&
+      !/\s/.test(item.str)
+    )
+      samples.push({ font, ratio: item.width / (units * sizeOf(item)) })
+    out.push(
+      shift === 0
+        ? { ...item, str }
+        : {
+            ...item,
+            str,
+            transform: item.transform.map((value, position) => (position === 4 ? value - shift : value)),
+            width: item.width + shift,
+          },
+    )
+    if (str.trim() !== "") last = out.length - 1
   }
-  return out
+  return { items: out, samples }
+}
+
+/** The marks' advance in glyph units. */
+function width(marks: readonly Mark[]) {
+  return marks.reduce((sum, found) => sum + found.width, 0)
+}
+
+function sizeOf(item: TextItem) {
+  return Math.hypot(item.transform[2] ?? 0, item.transform[3] ?? 0) || item.height
+}
+
+/** Whether two items share a baseline, as `linesOf` would join them. */
+function sameLine(a: TextItem, b: TextItem) {
+  return Math.abs((a.transform[5] ?? 0) - (b.transform[5] ?? 0)) < Math.max(sizeOf(a), sizeOf(b)) * 0.5
 }
 
 /** Items that share a baseline join into a line; a gap wider than a fifth of the font size becomes a space. */

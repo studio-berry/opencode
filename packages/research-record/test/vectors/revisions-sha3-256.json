@@ -2321,6 +2321,105 @@
         },
         "revisionId": "sha3-256:c71510faa39caf66087c4058f7545a41f94db4ca194b6758f322bc2eb2ecd9bf"
       }
+    },
+    {
+      "name": "judgment review",
+      "seq": 12,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "judgment",
+        "schema": "judgment@1",
+        "objectId": "judgment-review",
+        "parent": "none",
+        "author": {
+          "voice": "agent",
+          "id": "reviewer"
+        },
+        "context": {
+          "run": "run-1",
+          "session": "session-reviewer-1",
+          "message": "message-1",
+          "call": "call-review",
+          "initiator": {
+            "voice": "agent",
+            "id": "reviewer"
+          }
+        },
+        "body": {
+          "type": "review",
+          "reason": "The density figures match their quote.",
+          "answer": {
+            "projectId": "project-1",
+            "objectId": "artifact-answer",
+            "revisionId": "sha3-256:e38a805621f2306eebb1363b552c9d8f08833c49e22874c4104bf6a5004bec66"
+          },
+          "focus": "statistics",
+          "models": {
+            "reviewer": "opencode-go/mimo-v2.6-flash",
+            "writer": "anthropic/claude-haiku-5-5"
+          },
+          "findings": [
+            {
+              "sentence": 1,
+              "issue": "The sentence gives the fall in points without the years it spans.",
+              "basis": {
+                "projectId": "project-1",
+                "objectId": "claim-1",
+                "revisionId": "sha3-256:29909970492a645d9de43cb1ac597eae8e8d9c6a512e3708e9cc9fd09486640b"
+              },
+              "change": "Say the fall ran from 1979 to 2019."
+            },
+            {
+              "sentence": 2,
+              "issue": "The computed share rests on one table.",
+              "basis": {
+                "projectId": "project-1",
+                "objectId": "evidence-2",
+                "revisionId": "sha3-256:95c0dfdcc81572ba4264cf63f324ff7153ca98ed876e403e1a7e25b82a9a298d"
+              },
+              "change": "Name the table the share is computed from."
+            }
+          ]
+        },
+        "revisionId": "sha3-256:07766b693557383c1b3685169d179214e2bb80182dce9a3ce9475a181a7706e8"
+      }
+    },
+    {
+      "name": "decision review acceptance",
+      "seq": 13,
+      "revision": {
+        "projectId": "project-1",
+        "kind": "decision",
+        "schema": "decision@1",
+        "objectId": "sha3-256:fae4d47071326946e7e10387e73856013f138609411ad1625a0acca0fea81210",
+        "parent": "none",
+        "author": {
+          "voice": "researcher",
+          "id": "owner"
+        },
+        "context": "none",
+        "body": {
+          "type": "review-acceptance",
+          "reason": "The years belong in the sentence.",
+          "attestation": {
+            "level": "tty",
+            "surface": "cli"
+          },
+          "review": {
+            "projectId": "project-1",
+            "objectId": "judgment-review",
+            "revisionId": "sha3-256:07766b693557383c1b3685169d179214e2bb80182dce9a3ce9475a181a7706e8"
+          },
+          "finding": 1,
+          "answer": {
+            "projectId": "project-1",
+            "objectId": "artifact-answer",
+            "revisionId": "sha3-256:e38a805621f2306eebb1363b552c9d8f08833c49e22874c4104bf6a5004bec66"
+          },
+          "rests": "sha3-256:8945b91e0e2430f7c5dbf8b2792d74f1b7dda66ccf44e74eedd9a0c6174a6649"
+        },
+        "revisionId": "sha3-256:4e0e0e64b978e0c593c37e3084b3b3083ddd454cef3b9ea7c0565b182db4c343"
+      }
     }
   ],
   "fragments": [

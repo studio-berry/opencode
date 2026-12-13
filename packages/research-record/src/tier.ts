@@ -6,7 +6,21 @@ import { ResearchRecord } from "./record.js"
 import { Ref } from "./ref.js"
 
 export type Tier = "unsupported" | "quoted" | "computed" | "adopted"
-export type Flag = "abstract-only" | "secondary" | "ocr" | "agent-metadata" | "contested" | "stale" | "rejected"
+export type Flag =
+  | "abstract-only"
+  | "secondary"
+  | "ocr"
+  | "agent-metadata"
+  | "doi-unverified"
+  | "contested"
+  | "stale"
+  | "rejected"
+
+/**
+ * The identifier scheme a source keeps a DOI under when the DOI could not be confirmed against the copy it came with:
+ * it may name another work. A claim reading a copy of such a source carries the flag of the same name (revision 6).
+ */
+export const DOI_UNVERIFIED = "doi-unverified"
 
 /** Facts the record cannot state about itself; the store and replay establish them. */
 export interface Facts {
@@ -112,11 +126,28 @@ export function derive(input: {
     )
       ? ["agent-metadata" as const]
       : []),
+    ...(copies.some((copy) => doiUnverified(graph, copy.body.source, input.asOfSeq))
+      ? ["doi-unverified" as const]
+      : []),
     ...(evidence.some((item) => open(ResearchRecord.refOf(item))) || read.some(upheld) ? ["contested" as const] : []),
     ...(fragments.some((fragment) => stale(graph, fragment, input.asOfSeq)) ? ["stale" as const] : []),
     ...(adoption?.ruling === "reject" ? ["rejected" as const] : []),
   ]
   return { tier, flags: flags.toSorted() }
+}
+
+/**
+ * The source's head revision at the fence keeps a DOI it could not confirm. The head, not the revision the copy names:
+ * a later revision that confirms the DOI clears the flag for every copy of the source, like a citation amendment.
+ */
+export function doiUnverified(graph: Graph.Graph, source: Ref.Exact, asOfSeq: number) {
+  return headSource(graph, source, asOfSeq).body.identifiers.some((each) => each.scheme === DOI_UNVERIFIED)
+}
+
+/** A source object's head revision at the fence; the named revision when the head is somehow not a source. */
+export function headSource(graph: Graph.Graph, source: Ref.Exact, asOfSeq: number): ResearchRecord.Revision<"source"> {
+  const head = graph.latest(source.objectId, asOfSeq)?.revision
+  return head?.kind === "source" ? head : graph.get(source, "source")
 }
 
 /** The head evidence on exactly this claim revision at the fence, in commit order. */
@@ -154,12 +185,12 @@ export interface Field {
 /**
  * A source's effective citation fields at a fence: the program's, overridden by attested researcher decisions, with
  * agent judgments filling only the fields neither has. Each field says whose it is, so an agent's never reads as
- * measured. Among amendments in one voice, the latest commit wins.
+ * measured. Among amendments in one voice, the latest commit wins, and within one commit the greater revision id: the
+ * result depends on the revisions and their sequences alone, not on the order the graph was given them in.
  */
 export function citation(graph: Graph.Graph, source: Ref.Exact, asOfSeq: number): Readonly<Record<string, Field>> {
-  const heads = referring(graph, source.objectId, asOfSeq)
-  const head = graph.latest(source.objectId, asOfSeq)?.revision
-  const program = head?.kind === "source" ? head.body.fields : graph.get(source, "source").body.fields
+  const heads = inCommitOrder(graph, referring(graph, source.objectId, asOfSeq))
+  const program = headSource(graph, source, asOfSeq).body.fields
   const amendments = (revisions: readonly ResearchRecord.Revision[], from: "researcher" | "agent") =>
     revisions.flatMap((revision) =>
       (revision.kind === "judgment" || revision.kind === "decision") &&
@@ -178,8 +209,25 @@ export function citation(graph: Graph.Graph, source: Ref.Exact, asOfSeq: number)
     ...Object.fromEntries(
       Object.entries(program).map(([name, field]) => [name, { value: field.value, from: "program" as const }]),
     ),
-    ...Object.fromEntries(amendments(attested(graph, asOfSeq), "researcher")),
+    ...Object.fromEntries(amendments(inCommitOrder(graph, attested(graph, asOfSeq)), "researcher")),
   }
+}
+
+/**
+ * Revisions by commit sequence, then by revision id within a commit, so that a later entry wins a tie the same way
+ * for every reader. A store keeps its insertion order, but a graph rebuilt from revisions and sequences alone (an
+ * export, a snapshot's members) need not.
+ */
+function inCommitOrder<R extends ResearchRecord.Revision>(graph: Graph.Graph, revisions: readonly R[]): readonly R[] {
+  return revisions
+    .map((revision) => ({ revision, seq: graph.entry(ResearchRecord.refOf(revision)).seq }))
+    .toSorted((a, b) => a.seq - b.seq || compareIds(a.revision.revisionId, b.revision.revisionId))
+    .map((item) => item.revision)
+}
+
+/** Code unit order, the same in every locale. */
+function compareIds(a: string, b: string) {
+  return a < b ? -1 : a > b ? 1 : 0
 }
 
 /** The latest attested revision of each decision object at the fence, in commit order: the researcher's standing rulings. */

@@ -152,3 +152,108 @@ export function makeScanPdf(width: number, height: number, layout: ScanLayout = 
   out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF\n`
   return new TextEncoder().encode(out)
 }
+
+/** One run of a Type 3 page: `text` holds raw font codes (`\x0c` is OT1's fi); a number moves right by that many ems. */
+export type Type3Run = readonly (string | number)[]
+
+/**
+ * A one-page PDF in Type 3 fonts whose glyphs are named by their codes alone, as old dvips bitmap fonts are: `/a` for
+ * a, `/#0C` for code 12. pdf.js decodes each glyph to the character with its code, so OT1's ligatures at 11 to 15
+ * come out as control characters, some of them whitespace. `text` lines use font T (a text font, OT1); `math` lines use
+ * font M, whose code 0 is a minus. Word gaps are moves, as TeX writes them, never space glyphs.
+ *
+ * `overdrawn` lines use font L, which has a real ligature glyph named `/fi` at code 1 and a space glyph, and are drawn
+ * the way some typesetters draw a ligature: the run ends after the ligature, and the next run moves back over it and
+ * starts with a space ("fi ndings").
+ */
+export function makeType3Pdf(lines: readonly { y: number; font: "text" | "math" | "overdrawn"; runs: Type3Run }[]) {
+  const size = 10
+  const em = 1000
+  const objects: string[] = []
+  const add = (body: string) => objects.push(body)
+  const widthOf = (code: number) =>
+    code >= 11 && code <= 15 ? 556 : code === 0 ? 778 : code === 1 ? 556 : code === 32 ? 250 : 500
+  const name = (code: number) =>
+    code >= 0x61 && code <= 0x7a ? String.fromCharCode(code) : `#${code.toString(16).toUpperCase().padStart(2, "0")}`
+  const type3 = (codes: number[], names: (code: number) => string) => {
+    const procs = codes.map((code) => {
+      const w = widthOf(code)
+      const draw = code === 32 ? `${w} 0 d0` : `${w} 0 0 0 ${w} 700 d1 0 0 ${w - 50} 700 re f`
+      return { code, ref: add(`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`) }
+    })
+    const first = Math.min(...codes)
+    const last = Math.max(...codes)
+    const widths = Array.from({ length: last - first + 1 }, (_, index) =>
+      codes.includes(first + index) ? widthOf(first + index) : 0,
+    )
+    return add(
+      `<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 700] /FontMatrix [0.001 0 0 0.001 0 0] ` +
+        `/CharProcs << ${procs.map((proc) => `/${names(proc.code)} ${proc.ref} 0 R`).join(" ")} >> ` +
+        `/Encoding << /Type /Encoding /Differences [${codes.map((code) => `${code} /${names(code)}`).join(" ")}] >> ` +
+        `/FirstChar ${first} /LastChar ${last} /Widths [${widths.join(" ")}] /Resources << >> >>`,
+    )
+  }
+  const letters = Array.from({ length: 26 }, (_, index) => 0x61 + index)
+  const text = type3([11, 12, 13, 14, 15, ...letters], name)
+  const math = type3([0, ...letters], name)
+  const lig = type3([1, 32, ...letters], (code) => (code === 1 ? "fi" : code === 32 ? "space" : name(code)))
+  const escape = (value: string) =>
+    [...value]
+      .map((char) => (/[a-z]/.test(char) ? char : `\\${char.charCodeAt(0).toString(8).padStart(3, "0")}`))
+      .join("")
+  const stream = lines
+    .map((line) => {
+      const font = line.font === "text" ? "/T" : line.font === "math" ? "/M" : "/L"
+      if (line.font !== "overdrawn")
+        return `BT ${font} ${size} Tf 72 ${line.y} Td [${line.runs.map((run) => (typeof run === "number" ? -run * em : `(${escape(run)})`)).join(" ")}] TJ ET`
+      // Each string after the first starts again where the last one's ligature began, and draws a space over it.
+      let x = 72
+      return line.runs
+        .map((run, index) => {
+          if (typeof run === "number") {
+            x += run * size
+            return ""
+          }
+          const start = x
+          x += [...run].reduce((sum, char) => sum + widthOf(char.charCodeAt(0)), 0) * (size / em)
+          const shown = index === 0 ? run : ` ${run}`
+          const back = index === 0 ? 0 : (widthOf(32) * size) / em
+          return `BT ${font} ${size} Tf ${start - back} ${line.y} Td (${escape(shown)}) Tj ET`
+        })
+        .join("\n")
+    })
+    .join("\n")
+  const content = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`)
+  const parent = add("")
+  const page = add(
+    `<< /Type /Page /Parent ${parent} 0 R /MediaBox [0 0 612 792] /Resources << /Font << /T ${text} 0 R /M ${math} 0 R /L ${lig} 0 R >> >> /Contents ${content} 0 R >>`,
+  )
+  objects[parent - 1] = `<< /Type /Pages /Kids [${page} 0 R] /Count 1 >>`
+  const catalog = add(`<< /Type /Catalog /Pages ${parent} 0 R >>`)
+  let out = "%PDF-1.4\n"
+  const offsets = objects.map((body, index) => {
+    const offset = out.length
+    out += `${index + 1} 0 obj\n${body}\nendobj\n`
+    return offset
+  })
+  const xref = out.length
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  out += offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("")
+  out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return new TextEncoder().encode(out)
+}
+
+/**
+ * A page drawn in Type 3 bitmap fonts as old dvips output draws them: OT1 ligature slots, a control character in a
+ * math font, and a space drawn back over a ligature. Frozen for the extractor (FREEZE.md), beside PAPER.
+ */
+export const TYPE3 = makeType3Pdf([
+  {
+    y: 700,
+    font: "text",
+    runs: ["we", 0.333, "\x0cnd", 0.333, "di\x0berential", 0.333, "employment", 0.333, "growth"],
+  },
+  { y: 686, font: "text", runs: ["e\x0ecient", 0.333, "sta\x0b", 0.333, "\x0crms", 0.333, "and", 0.333, "e\x0bect"] },
+  { y: 672, font: "math", runs: ["one", 0.333, "\x00", 0.333, "two"] },
+  { y: 658, font: "overdrawn", runs: ["the", 0.25, "\x01", "ndings", 0.25, "were", 0.25, "certi\x01", "cation"] },
+])

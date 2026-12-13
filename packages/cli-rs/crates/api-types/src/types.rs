@@ -14530,6 +14530,47 @@ impl ConfigEntryDocumentInfoExperimentalAdvisorModel {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
+pub enum ConfigEntryDocumentInfoExperimentalAdvisorOutside {
+    String(String),
+    Array(Vec<String>),
+    Bool(bool),
+    /// A shape this client does not know, kept as it arrived.
+    Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for ConfigEntryDocumentInfoExperimentalAdvisorOutside {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::de::union(deserializer, Self::from_raw)
+    }
+}
+
+impl ConfigEntryDocumentInfoExperimentalAdvisorOutside {
+    fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
+        if let Ok(member) = raw.decode() {
+            return Ok(Self::String(member));
+        }
+        if let Ok(member) = raw.decode() {
+            return Ok(Self::Array(member));
+        }
+        if let Ok(member) = raw.decode() {
+            return Ok(Self::Bool(member));
+        }
+        raw.unknown().map(Self::Unknown)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigEntryDocumentInfoExperimentalAdvisor {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ConfigEntryDocumentInfoExperimentalAdvisorModel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outside: Option<ConfigEntryDocumentInfoExperimentalAdvisorOutside>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_per_run: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
 pub enum ConfigEntryDocumentInfoExperimentalLocationIdleTimeout {
     String(String),
     Bool(bool),
@@ -14651,7 +14692,15 @@ pub struct ConfigEntryDocumentInfoExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_tiers: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advisor: Option<ConfigEntryDocumentInfoExperimentalAdvisor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub small_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_tiers: Option<IndexMap<String, serde_json::Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub advisor_model: Option<ConfigEntryDocumentInfoExperimentalAdvisorModel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consult_model: Option<ConfigEntryDocumentInfoExperimentalAdvisorOutside>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location_idle_timeout: Option<ConfigEntryDocumentInfoExperimentalLocationIdleTimeout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

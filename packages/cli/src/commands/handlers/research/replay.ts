@@ -1,6 +1,6 @@
 import { Integrity } from "@opencode/research/integrity"
 import { Ratings } from "@opencode/research/ratings"
-import { Compute, Script } from "@opencode/research-library"
+import { Compute, Script, Searched } from "@opencode/research-library"
 import { Replay } from "@opencode/research-store"
 import { Effect, Option } from "effect"
 import { Commands } from "../../commands"
@@ -18,6 +18,8 @@ export default Runtime.handler(
       try: () =>
         Replay.runAsync(reader, {
           script: Replay.engines(Compute.replay, Script.replay),
+          // A search reads its stored answers again, with no network: the works it recorded must be theirs.
+          recheck: Searched.recheck,
           // An integrity verdict runs its check again over the record at the fence it recorded.
           // So do the authority ratings an answer was composed under, by the rubric they name.
           rerun: (tool, version, bytes) =>

@@ -167,6 +167,48 @@ describe("agent citation amendments: the latest commit wins", () => {
   })
 })
 
+describe("agent citation amendments: a tie within one commit", () => {
+  const metadata = named("judgment metadata")
+  const { revisionId: _, ...preimage } = metadata
+  const field = (metadata.body as { field: string }).field
+  const amend = (objectId: string, value: string) =>
+    ResearchRecord.create({ ...preimage, objectId, body: { ...preimage.body, value } })
+  const a = amend("judgment-metadata-a", "Value A")
+  const b = amend("judgment-metadata-b", "Value B")
+  const winner = [a, b].toSorted((x, y) => (x.revisionId < y.revisionId ? -1 : 1)).at(-1)!
+
+  test("the greater revision id wins, whichever entry the graph was given last", () => {
+    for (const order of [
+      [a, b],
+      [b, a],
+    ]) {
+      const graph = graphWith(...order.map((revision) => ({ seq: 12, revision })))
+      expect(Tier.citation(graph, refOf("source"), graph.lastSeq)[field]).toEqual({
+        value: (winner.body as { value: string }).value,
+        from: "agent",
+      })
+    }
+  })
+
+  test("every source reads the same fields for any order of the entries within each commit", () => {
+    const entries = [...base, { seq: 12, revision: a }, { seq: 12, revision: b }]
+    const sources = entries.filter((entry) => entry.revision.kind === "source").map((entry) => entry.revision)
+    const read = (graph: Graph.Graph) =>
+      sources.map((source) => Tier.citation(graph, ResearchRecord.refOf(source), graph.lastSeq))
+    const expected = read(Graph.make(file.projectId, entries))
+    // A seeded shuffle, so a failure reproduces.
+    let state = 157
+    const random = () => (state = (state * 1103515245 + 12345) % 2 ** 31) / 2 ** 31
+    for (let round = 0; round < 50; round++) {
+      const shuffled = entries
+        .map((entry) => ({ entry, key: random() }))
+        .toSorted((x, y) => x.key - y.key)
+        .map((item) => item.entry)
+      expect(read(Graph.make(file.projectId, shuffled))).toEqual(expected)
+    }
+  })
+})
+
 describe("claim-basis", () => {
   test("a snapshot of a corrected claim carries the history it needs to load", () => {
     const claim = named("claim")
@@ -359,5 +401,49 @@ describe("a tier is a claim's", () => {
     const graph = graphWith()
     expect(refusal(() => tierOf(graph, refOf("source")))).toBe("wrong-kind")
     expect(refusal(() => tierOf(graph, refOf("evidence")))).toBe("wrong-kind")
+  })
+})
+
+describe("a source whose DOI was not confirmed (revision 6)", () => {
+  const source = named("source") as ResearchRecord.Revision<"source">
+  const unverified = next(source, {
+    identifiers: [
+      { scheme: Tier.DOI_UNVERIFIED, value: "10.1111/1467-9213.00273" },
+      { scheme: "openalex", value: "W1" },
+    ],
+  })
+  const confirmed = next(unverified, { identifiers: source.body.identifiers })
+
+  test("flags every claim that quotes a copy of it", () => {
+    const graph = graphWith({ seq: 12, revision: unverified })
+    expect(tierOf(graph, refOf("claim")).flags).toContain("doi-unverified")
+    expect(tierOf(graph, refOf("claim computed")).flags).toContain("doi-unverified")
+  })
+
+  test("reads the source's head, so a later revision that confirms the DOI clears the flag", () => {
+    const graph = graphWith({ seq: 12, revision: unverified }, { seq: 13, revision: confirmed })
+    expect(tierOf(graph, refOf("claim")).flags).not.toContain("doi-unverified")
+    // A derivation fenced before the confirmation still shows it.
+    expect(Tier.derive({ graph, claim: refOf("claim"), asOfSeq: 12, facts: all }).flags).toContain("doi-unverified")
+  })
+
+  test("a source that never held an unconfirmed DOI gives no flag", () => {
+    expect(tierOf(graphWith(), refOf("claim")).flags).not.toContain("doi-unverified")
+  })
+
+  test("claim-basis@2 already carries the source's head, so a snapshot's members recompute the flag", () => {
+    const graph = graphWith({ seq: 12, revision: unverified }, { seq: 13, revision: confirmed })
+    const membership = Basis.claim(graph, { selected: [refOf("claim")], asOfSeq: 12, rule: "claim-basis@2" })
+    const members = new Set(membership.members.map(Ref.key))
+    expect(members.has(Ref.key(ResearchRecord.refOf(unverified)))).toBe(true)
+    // Nothing past the fence.
+    expect(members.has(Ref.key(ResearchRecord.refOf(confirmed)))).toBe(false)
+    const subset = Graph.make(
+      file.projectId,
+      graph.entries.filter((entry) => members.has(Ref.key(ResearchRecord.refOf(entry.revision)))),
+    )
+    expect(Tier.derive({ graph: subset, claim: refOf("claim"), asOfSeq: 12, facts: all }).flags).toContain(
+      "doi-unverified",
+    )
   })
 })

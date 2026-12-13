@@ -6,7 +6,8 @@ The research harness's library: it acquires works into the research record and r
 
 ## Adding a work (`Add`)
 
-`library_add` takes a DOI, a URL or a file. `library_add_many` takes several DOIs or URLs and fetches them 6 at a time;
+`library_add` takes a DOI, a URL, a file or a ClinicalTrials.gov id (`trial`, see `trial.ts`). `library_add_many` takes
+several DOIs, URLs or trial ids and fetches them 6 at a time;
 works on one site still wait their turn, and one failing does not stop the rest. Each add commits, with its receipt, a
 source, a copy of the bytes, and the text extracted from them, as far as each could be had. Identical bytes resolve to
 the source that already holds them.
@@ -29,7 +30,7 @@ tags (Highwire `citation_*`, Open Graph, `<title>`) are read too. Fields are sto
 ### Checking a given DOI (`Match`)
 
 A DOI given with a file or a URL is looked up (Crossref, then DataCite) and its citation is matched, field by field and
-without a model, against the copy it came with (#55). A real DOI for another work passes a link check; it does not
+without a model, against the copy it came with. A real DOI for another work passes a link check; it does not
 pass this. The copy's own citation tags are compared first; failing those, the opening of its text (a PDF's first two
 pages, otherwise its first 8,000 characters, stopping at a reference list, which names other works).
 
@@ -94,15 +95,15 @@ answer and each record's result, and the thresholds (`Title.RULES`).
 
 Measured with `bench/title-eval.ts` and `bench/title-search-eval.ts` (Dec 2026):
 
-| Set                                                                                 | Title right | Partial | Wrong | None |
-| ----------------------------------------------------------------------------------- | ----------- | ------- | ----- | ---- |
-| C3 corpus, 41 PDFs with known titles (rules tuned here, and on 24 other arXiv PDFs) | 25          | 2       | 1     | 13   |
-| 24 arXiv PDFs, untouched while tuning                                               | 24          | 0       | 0     | 0    |
-| The same 24, layout only (metadata ignored)                                         | 16          | 4       | 3     | 1    |
+| Set                                                                                   | Title right | Partial | Wrong | None |
+| ------------------------------------------------------------------------------------- | ----------- | ------- | ----- | ---- |
+| Test corpus, 41 PDFs with known titles (rules tuned here, and on 24 other arXiv PDFs) | 25          | 2       | 1     | 13   |
+| 24 arXiv PDFs, untouched while tuning                                                 | 24          | 0       | 0     | 0    |
+| The same 24, layout only (metadata ignored)                                           | 16          | 4       | 3     | 1    |
 
-On the C3 PDFs with known DOIs (40), the search found the right DOI for 16 and a wrong one for none. Known limits: a
+On the corpus PDFs with known DOIs (40), the search found the right DOI for 16 and a wrong one for none. Known limits: a
 bilingual paper's first title may be the one not registered; the layout rule can run a title into an author line set
-in the same large type; a TeX ligature or split glyph survives into the title (#158); OCR'd scans and cover sheets in
+in the same large type; a word that an old TeX bitmap font's spacing splits ("memb ership") stays split in the title; OCR'd scans and cover sheets in
 body type (NBER's, a repository's) get no title.
 
 ### A source's standing (`standing.ts`, #59)
@@ -159,7 +160,7 @@ not looked up yet, so the venue flag is always unknown unless a list is configur
 ### Authority rating (`rating.ts`, #59 part 2)
 
 `Rating.rate(card, rubric, venues?)` turns a card into a grade (A to D, or unknown) with written reasons, by rubric v1:
-the #59 draft as Michael adopted it on 2026-12-07 (social-science defaults). Gates: retracted, or the ISSN on a
+the #59 draft as adopted (social-science defaults). Gates: retracted, or the ISSN on a
 configured venue list, fails; no author or issuing body leaves it unknown, never failed. A grade is given only on a
 positive reading of the card: A for a peer-reviewed journal article (DOAJ, or presumed for a core journal) without an
 expression of concern, or a preprint later published in a core journal; B for a preprint with a listed institution or
@@ -169,12 +170,15 @@ A book, a conference paper, or a journal whose review is not on record is unknow
 accuracy (a correction), currency (a published version or newer version), reception (high from the 90th percentile, low
 under the 25th, too new under two years) and contest (Crossref comments and replies). Author pillars: affiliation is met
 by any institution the work lists for the author (a company included); peer review is met when the work is grade A;
-community respect is unknown until author records are looked up. `useOf` applies Michael's precedence: grade A stands
+community respect is unknown until author records are looked up. `useOf` applies this precedence: grade A stands
 whatever its authors; a declined author makes a B to D work an object of study only.
 
 The rubric is pinned like a skill (`Rating.source()`: `SKILL.md` and `rubric.json`), not given to agents. The research
 package records the cited sources' ratings when an answer is composed (`research.rating@1`, a `research.rating` receipt
 that pins the rubric and that replay reruns), and the answer names that artifact among its inputs.
+
+Rubric v1 is frozen (2026-12-11): its code, parameters and 30 rated cases are pinned, and any change to a rating fails
+the freeze test until it is made v2. See [FREEZE.md](FREEZE.md).
 
 ### Finding the full text (`resolve.ts`)
 
@@ -212,19 +216,24 @@ most 5), and bodies are capped at 50 MiB.
   `Add.Options.ocr` swaps the engine, or turns OCR off; `Pdf.Options.forceOcr` reads a page's scan even when it has a
   text layer, for measuring OCR on scans that already carry one.
 - OCR text is marked three ways: the representation's `ocr` is true (claims citing it carry the `ocr` tier flag), the
-  extractor's version names the engine (`3+pdfjs-6.4.299+ocr-tesseract-5.4.0.20240606-eng`, or
+  extractor's version names the engine (`4+pdfjs-6.4.299+ocr-tesseract-5.4.0.20240606-eng`, or
   `...+ocr-tesseract-wasm-5.1.0-288-g2a9c1+core-7.0.0-simd+model-4.0.0-best-int-eng` for the carried one), and the tree lists the
   pages OCR read (`ocr`), so its error rate can be measured apart from text layers'. A PDF with a text layer on every
   page extracts exactly as before.
 - The extractor's version names pdf.js too, since another pdf.js can lay the same bytes out differently.
+- A glyph whose Unicode decodes to a control character is never stored raw. In an old TeX Type 3 bitmap font, whose
+  glyphs are named by their codes, OT1's ligature codes 11 to 15 read as ff, fi, fl, ffi and ffl inside the word they
+  print in (pdf.js alone gives "di erent" and "We nd"); any other control character reads as U+FFFD. A space drawn back
+  over a ligature, as some typesetters do for every ligature ("fi ndings"), is not read as a word gap.
 - The structure tree (`research-tree@1`) is built once per copy and extractor version and stored, so nothing later
   depends on re-running extraction.
+- Extractor `4+pdfjs-6.4.299` is frozen (2026-12-12; version 3 reads the test corpus identically): `pdf.ts`, `ocr.ts` and the pdf.js version are pinned, so a
+  heuristic change fails the freeze test until `VERSION` is bumped. See [FREEZE.md](FREEZE.md).
 
 Known limits: reading order follows the PDF's content stream, which is wrong for some two-column layouts and tables;
 sentence splitting leaves abbreviations for later; and quote boxes are whole lines.
 
-PDF extraction is measured against the C3 corpus in studio-berry/research-assistant
-(`planning/checks/c3-pdf-extraction`). The pass limit is 2% damaged sentences; run 3 measured 0.45% on held-out files. OCR
+PDF extraction is measured against a 48-PDF test corpus kept outside this repository. The pass limit is 2% damaged sentences; run 3 measured 0.45% on held-out files. OCR
 was measured on the corpus scans with their text layers ignored (`forceOcr`): 1.95% of held-out sentences damaged
 (1.22% on journal articles, where the scans' own OCR layers score 1.41%; 3.14% on government bulletins, mostly tables),
 at about 2 s a page on one core.
@@ -244,6 +253,22 @@ so adding a work never changes an address already written down. A sentence's add
 
 `Find.warm` decodes every text in the background when a record opens, so the first search is as fast as later ones.
 `bench/scale.ts` checks search and grep over 1,000 works and 10 million words.
+
+## Searching providers (`Search`, `Searched`, `Trial`)
+
+`Search.find` asks one provider, or in `auto` the chain OpenAlex, Crossref, Semantic Scholar; `Search.findAll` asks
+several at once and keeps each one's answer, one failing not stopping the rest. Providers: `openalex`, `crossref`,
+`semanticscholar`, `europepmc`, `clinicaltrials` (`Search.PROVIDERS`). Every result carries the raw answer it was read
+from, and `Search.read(provider, bytes)` reads an answer exactly as a search does.
+
+`Searched.store` writes each answer as a program `artifact` (no inputs, transformation `search.<provider>@1`, blob
+schema `search-response-body@1`), reusing the artifact already written for the same bytes, and gives the output entries
+of `library.find-output@3`, each with its origin `{ by: "service", service, response }`. `Searched.recheck` is the
+replay hook (`Replay.Options.recheck`) that reads the stored answers again and compares the recorded works, with no
+network. `Searched.providers` reads which providers a find receipt shows answering, for versions 1 to 3.
+
+`Trial.read` turns a ClinicalTrials.gov API v2 study into citation fields and text blocks; `Add` uses it for `trial`.
+The Europe PMC and ClinicalTrials.gov shapes follow their documentation and await a live check.
 
 ## Computing (`Compute`)
 

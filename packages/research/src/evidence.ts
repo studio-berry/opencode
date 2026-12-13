@@ -1,7 +1,7 @@
 export * as Evidence from "./evidence.js"
 
 import { Canonical, Fragment, Graph, Ref, ResearchRecord, Tier } from "@opencode/research-record"
-import { Compute, Find, Rating, Receipt, Script, Standing, Tree, Workspace } from "@opencode/research-library"
+import { Compute, Find, Rating, Receipt, Script, Searched, Standing, Tree, Workspace } from "@opencode/research-library"
 import { Replay, type Store } from "@opencode/research-store"
 import { Option, Schema } from "effect"
 import { randomBytes } from "node:crypto"
@@ -10,6 +10,8 @@ import { Critic } from "./critic.js"
 import { cutIn, facts } from "./facts.js"
 import { Integrity } from "./integrity.js"
 import { Ratings } from "./ratings.js"
+import { Review } from "./review.js"
+import { Screening } from "./screening.js"
 
 /** One tool call: who acts, in which context, and the call's idempotency key. */
 export type Call = Receipt.Actor
@@ -436,18 +438,23 @@ export function gap(
 
 /**
  * One setting sets every budget, and it is written into the protocol so two runs can be compared. The deep setting is
- * the run the layer gates were sized for (board #21, #27): 8 sub-questions with 12 sources each, read in full text, in
- * up to 3 loop passes, inside 60 minutes, 500 model calls and 60 million input tokens (Michael, 2026-12-06: every input
+ * the run the budget limits were sized for: 8 sub-questions with 12 sources each, read in full text, in
+ * up to 3 loop passes, inside 60 minutes, 500 model calls and 60 million input tokens (every input
  * token counts, cache reads included, and the 25M first set left a deep run 4 of its 8 sub-questions).
- * The standard setting is 260 model calls and 13M input tokens (Michael, 2026-12-07; 200 and 10M could not fit four
- * readers and their critics before the wrap-up in C8).
+ * The standard setting is 260 model calls and 13M input tokens (200 and 10M could not fit four
+ * readers and their critics before the wrap-up in an evaluation run).
  *
  * `reserve` is the share of each limit kept for the wrap-up: once a run has used the rest of any limit, it stops
  * researching (no searching, no readers, no critics; running readers and critics are stopped) and the lead and writer
  * compose the answer from what the run holds. At the limit itself, every model call of the run is stopped.
  *
- * `critic` is the share of each sub-question's slice of the budget kept for its critic (C8: at standard effort 15 of 16
+ * `critic` is the share of each sub-question's slice of the budget kept for its critic (evaluation: at standard effort 15 of 16
  * runs reached the wrap-up with readers, and only 11 of 54 sub-questions got the critic's judgment). See `spent`.
+ *
+ * `review` is the share of each limit the independent review of the composed answer may spend (default 0.1). The
+ * review comes after the answer, when the run's limits no longer bind, so the share is the review's own: it is not taken
+ * from research, whose shares above were measured on live runs, and a reviewed run may spend up to that much past its
+ * limits. See `Review.share`.
  */
 export function budgets(effort: Effort) {
   if (effort === "fast")
@@ -461,6 +468,7 @@ export function budgets(effort: Effort) {
       inputTokens: 2_000_000,
       reserve: RESERVE,
       critic: CRITIC_SHARE,
+      review: Review.SHARE,
     }
   if (effort === "deep")
     return {
@@ -473,6 +481,7 @@ export function budgets(effort: Effort) {
       inputTokens: 60_000_000,
       reserve: RESERVE,
       critic: CRITIC_SHARE,
+      review: Review.SHARE,
     }
   return {
     subquestions: 4,
@@ -484,6 +493,7 @@ export function budgets(effort: Effort) {
     inputTokens: 13_000_000,
     reserve: RESERVE,
     critic: CRITIC_SHARE,
+    review: Review.SHARE,
   }
 }
 
@@ -493,7 +503,7 @@ export const RESERVE = 0.1
 /**
  * The share of each sub-question's slice of the budget (each limit less the wrap-up reserve, split evenly over the
  * sub-questions) kept for the critic's pass on it: at standard effort 21 model calls and about 1M input tokens. An
- * estimate (the deep gate run spent 48% of its calls on critics, C8's standard runs 6 to 27% while being cut short),
+ * estimate (a deep live run spent 48% of its calls on critics, the evaluation's standard runs 6 to 27% while being cut short),
  * to be measured again on the next live runs.
  */
 export const CRITIC_SHARE = 0.35
@@ -758,6 +768,8 @@ export function status(graph: Graph.Graph, run: string, now = new Date(), usage?
     open: budget.over ? bare : [...owed, ...bare],
     unfinished: budget.over ? owed : [],
     budget,
+    // The PRISMA-style counts under the run's protocol: added, included, excluded, unsure and unscreened.
+    ...(protocol === undefined ? {} : { screening: Screening.counts(graph, run)! }),
   }
 }
 
@@ -883,7 +895,7 @@ function criticReserve(
   if (share === undefined || share <= 0 || subquestions.length === 0) return undefined
   const part = (Math.min(share, 0.9) * (1 - reserve)) / subquestions.length
   // A gap stands in for the critic's pass only when it was recorded before any claim answered its sub-question.
-  // Readers record gaps for what they could not reach (a paywalled full text) after their claims; in both #141 live runs
+  // Readers record gaps for what they could not reach (a paywalled full text) after their claims; in both live runs
   // such gaps settled every answered sub-question by about call 130, and the critic's share was never kept. Reading the
   // order, not the current claims, keeps a settled sub-question settled.
   const answeredAt = new Map<string, number>()
@@ -940,6 +952,8 @@ export interface Listed {
   readonly subquestion?: string
   readonly by: string
   readonly tier: string
+  /** The flags that qualify the tier, as the answer renders them. */
+  readonly flags: readonly string[]
   readonly critic: "disputed" | "stands" | "none"
   readonly evidence: readonly {
     readonly evidence: string
@@ -978,12 +992,14 @@ export function claims(
     )
     .map((item) => {
       const ref = ResearchRecord.refOf(item)
+      const derived = Tier.derive({ graph, claim: ref, asOfSeq: graph.lastSeq, facts: known })
       return {
         claim: item.objectId,
         text: item.body.text,
         ...(item.body.addresses === "none" ? {} : { subquestion: item.body.addresses.subquestion }),
         by: item.author.id,
-        tier: Tier.derive({ graph, claim: ref, asOfSeq: graph.lastSeq, facts: known }).tier,
+        tier: derived.tier,
+        flags: derived.flags,
         critic: criticOf(graph, item),
         evidence: evidenceOf(graph, ref).flatMap((link): Listed["evidence"][number][] => {
           const shared = {
@@ -1036,11 +1052,13 @@ export async function check(store: Store.Store, run: string | undefined) {
 
 /**
  * Replays receipts: computations run again in their engine, and Code Mode scripts run again in their interpreter with
- * every tool call answered from its log, so a script that called tools replays with no live call (C6).
+ * every tool call answered from its log, so a script that called tools replays with no live call.
  */
 export function replay(store: Store.Reader, run: string | undefined) {
   return Replay.runAsync(store, {
     script: Replay.engines(Compute.replay, Script.replay),
+    // A search reads its stored answers again: the works it recorded must be the ones they list.
+    recheck: Searched.recheck,
     rerun: (tool, version, input) =>
       Integrity.rerun(store)(tool, version, input) ?? Ratings.rerun(store)(tool, version, input),
     ...(run === undefined ? {} : { run }),
@@ -1078,7 +1096,7 @@ export function answer(
   )
   // What the run had spent when it answered, kept with the answer: a later read has no session usage to recount.
   const spentThen = budget(graph, call.context.run, new Date(), usage)
-  // The integrity check (#63): recorded whether it passes or not, and refusing while a finding is open. It reads the
+  // The integrity check: recorded whether it passes or not, and refusing while a finding is open. It reads the
   // critic's thin-evidence judgments by this build's critic pin, which the input records for replay.
   const checked: Integrity.Input = {
     run: call.context.run,
@@ -1093,7 +1111,7 @@ export function answer(
   const verdict = Integrity.check(store, graph, checked)
   const verdictArtifact = recordVerdict(store, call, checked, verdict)
   if (Integrity.blocking(verdict).length > 0) throw new Error(Integrity.refusal(verdict, verdictArtifact.objectId))
-  // The cited sources' authority ratings (#59), recorded under the rubric this build pins; the answer names them.
+  // The cited sources' authority ratings, recorded under the rubric this build pins; the answer names them.
   const cited = [
     ...new Set(
       claims.flatMap((item) =>
@@ -1241,6 +1259,8 @@ export function view(
     readonly integrity?: { readonly artifact: string; readonly verdict: Integrity.Verdict }
     /** The cited sources' ratings the answer was composed under; absent for an answer written before them. */
     readonly ratings?: { readonly asOfSeq: number; readonly ratings: readonly Rating.Rated[] }
+    /** The independent reviews of the answer; absent when none was recorded. */
+    readonly reviews?: readonly AnswerRender.Review[]
   },
 ): AnswerRender.View {
   const graph = store.graph()
@@ -1316,7 +1336,7 @@ export function view(
       citedBy: [index + 1],
     })
   }
-  // Notices on the sources each claim quotes (#59), read at the head: shown beside the claim, its tier untouched. One the
+  // Notices on the sources each claim quotes, read at the head: shown beside the claim, its tier untouched. One the
   // answer's integrity check did not see is marked as learned since.
   const standings = new Map<string, Standing.Read>()
   const standingOf = (source: string) =>
@@ -1346,7 +1366,7 @@ export function view(
     })
     if (notices.length > 0) built.set(number, { ...claim, notices: notices.toSorted((a, b) => a.source - b.source) })
   }
-  // A claim resting only on grade C or D sources is shown as such (#59): the writer may not present it as established.
+  // A claim resting only on grade C or D sources is shown as such: the writer may not present it as established.
   // Its supporting sources are read at the position the ratings were made, so a later read of the answer marks the same.
   const rating = new Map((input.ratings?.ratings ?? []).map((item) => [item.source, item]))
   for (const item of input.claims) {
@@ -1451,6 +1471,7 @@ export function view(
       detail: `${item.agent}: ${item.action}${item.resources.length === 0 ? "" : ` ${item.resources.join(", ")}`}`,
     })),
     ...(input.integrity === undefined ? {} : { integrity: integrityView(input.integrity) }),
+    ...(input.reviews === undefined || input.reviews.length === 0 ? {} : { reviews: input.reviews }),
   }
 }
 
@@ -1481,7 +1502,7 @@ function integrityView(input: {
 /**
  * The numbers a sentence states that its evidence does not: none within rounding of a number its claim, quotes or
  * computations state, read as written, as a percentage of a fraction, or as a fraction of a percentage. A sentence's
- * "67%" is backed by a computed 66.67 or 0.6667. Rendering marks them; refusing them is the integrity check's (#63).
+ * "67%" is backed by a computed 66.67 or 0.6667. Rendering marks them; refusing them is the integrity check's.
  */
 export function unbacked(text: string, stated: readonly number[]) {
   return [
@@ -1550,7 +1571,7 @@ export function claimsOf(graph: Graph.Graph, run: string) {
 
 /** The run's protocol: the newest protocol revision written under that run. */
 /**
- * A sub-question is named by its id alone. The refusal lists the ids: in C8 a reader that was briefed with a
+ * A sub-question is named by its id alone. The refusal lists the ids: in an evaluation run a reader that was briefed with a
  * sub-question's text passed that text, "Q3", "sq2" or "1" dozens of times, and the refusal never told it what to pass.
  */
 function known(protocol: NonNullable<ReturnType<typeof protocolOf>>, subquestion: string) {
