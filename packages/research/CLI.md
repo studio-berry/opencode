@@ -34,7 +34,7 @@ records that the researcher asked again (and any text, DOI check or standing tha
 digest move on every run of a build script, even when no work is new. Pin a snapshot by its seq and digest after the
 last add, and do not re-run the build against a pinned store.
 
-`research_answer` also runs the integrity check (board #63) before it writes an answer: every number a sentence states
+`research_answer` also runs the integrity check before it writes an answer: every number a sentence states
 must be in a quote or computation result of its claim (years in context, page and section labels are skipped); a
 sentence about the run's own method ("we searched X", "a systematic review", "we found N studies") must match the
 protocol and the run's receipts; the critic (a model, not a rule) must have judged each sub-question's evidence
@@ -50,10 +50,9 @@ A refused draft names its verdict (an artifact). `accept <verdict>` lists its op
 the finding rests on the same claim and evidence revisions. `replay` reruns each verdict at its recorded fence.
 
 A run that ends with open sub-questions recorded as gaps, or that finds the sources do not support the question, has
-finished: it exits 0. The answer discloses each gap. 1 means the run could not finish (board #31 item 1, decided
-2026-12-04). 2 means a run it started (a protocol written since the command began) has no answer: `research_answer`
+finished: it exits 0. The answer discloses each gap. 1 means the run could not finish (#31 item 1). 2 means a run it started (a protocol written since the command began) has no answer: `research_answer`
 composes one only once every sub-question is answered by an evidenced claim or disclosed as a gap or as unfinished, so a
-run without one did not account for what it was asked (#23).
+run without one did not account for what it was asked.
 
 `run` uses the running server, or starts one for itself when none is running. The server needs the `research` flag
 (`OPENCODE_FLAGS=research` or `experimental.research`; on by default in local and dev builds). With

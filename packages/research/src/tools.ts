@@ -10,6 +10,7 @@ import {
   Receipt,
   Script,
   Search,
+  Searched,
   Standing,
   Workspace,
 } from "@opencode/research-library"
@@ -25,10 +26,12 @@ import path from "node:path"
 import { Evidence } from "./evidence.js"
 import { GATE, local } from "./gate.js"
 import { Integrity } from "./integrity.js"
+import { Screening } from "./screening.js"
+import { Searches } from "./searches.js"
 import { choose, chosen, DEFAULT, registry, sources } from "./skills.js"
 
 /**
- * A count the model passes. Models often send it as a string ("10"); in C8 that refused about 900 calls in 16 standard
+ * A count the model passes. Models often send it as a string ("10"); in an evaluation run that refused about 900 calls in 16 standard
  * runs, each one a retry against the call budget, so a numeric string is read as its number.
  */
 export const Count = Schema.Union([Schema.Number, Schema.NumberFromString.check(Schema.isFinite())])
@@ -268,7 +271,8 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     )
   const SPENDS = new Set(["reader", "critic"])
   // Looking up a cited source's standing spends no model call, and the lead must do it before the writer composes.
-  const FREE = new Set(["library_standing", "library_card"])
+  // Screening records a judgment on sources the run already holds, like a claim or a gap: it spends nothing either.
+  const FREE = new Set(["library_standing", "library_card", "library_screen"])
   const spends = (event: { readonly tool: string; readonly input: unknown }) =>
     (event.tool.startsWith("library_") && !FREE.has(event.tool)) ||
     (event.tool === "subagent" &&
@@ -363,7 +367,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     })
 
   // The writer cannot search or record a gap, so it cannot act on research_answer's refusal while a sub-question is
-  // neither answered nor disclosed (#22). The lead can: its call to send the writer is refused until answered plus
+  // neither answered nor disclosed. The lead can: its call to send the writer is refused until answered plus
   // disclosed equals asked, counted as research_answer counts it, with the run's usage (past the wrap-up point, what is
   // left is disclosed as unfinished).
   const sendsAgent = (event: { readonly tool: string; readonly input: unknown }, agent: string) =>
@@ -385,7 +389,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     })
 
   // A refused tool does not stop a model call already under way: a reader or critic sent before the wrap-up point keeps
-  // calling the model, and so does everyone once the limit itself is reached (gate #27: 15 calls ran past it). So the
+  // calling the model, and so does everyone once the limit itself is reached. So the
   // model call is stopped where it starts. Once a run is past the wrap-up point of its model calls or input tokens, a
   // reader's or critic's session is interrupted, and its lead hears that it was cancelled. Minutes start the wrap-up but
   // never interrupt. At the limit itself every session of the run is interrupted. Each session is stopped once per run and
@@ -441,7 +445,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
   /**
    * The run a session joined through its parent, when it wrote no protocol of its own: a subagent sent by a lead. Such a
-   * session never starts a run (#56 live check: a critic wrote a protocol and began a second run).
+   * session never starts a run (a critic wrote a protocol and began a second run).
    */
   const subagentRun = (sessionID: Session.ID) =>
     Effect.gen(function* () {
@@ -460,7 +464,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     })
 
   // Every Code Mode program a run's agents execute is kept as a script receipt: its code, each call it made with its
-  // input and what came back, and its result, so replay can run it again from the record with no live call (C6). A
+  // input and what came back, and its result, so replay can run it again from the record with no live call. A
   // program outside a research run is not kept. Keeping it never fails the call.
   yield* ctx.tool.hook("execute.after", (event) =>
     event.script === undefined
@@ -515,12 +519,10 @@ export const install = Effect.fn("ResearchTools.install")(function* (
       name: "find",
       description: FIND_DESCRIPTION[searchMode],
       options: { namespace: "library", permission: "library" },
-      input: Schema.Struct({
-        query: Schema.String.annotate({ description: "Keywords in the field's own vocabulary." }),
-        limit: Schema.optional(Count.annotate({ description: "How many works, from 1 to 50." })),
-      }),
+      // A run that pins its provider keeps the input it had before providers could be named, so its prompt is the same.
+      input: searchMode === "auto" ? FindInput : PinnedFindInput,
       output: FindOutput,
-      execute: (raw, tool) =>
+      execute: (raw: { query: string; limit?: unknown; provider?: unknown }, tool) =>
         Effect.gen(function* () {
           // A Code Mode program's call reaches here undecoded, so a limit may arrive as "5". The receipt keeps the
           // number the search used, never the string.
@@ -531,47 +533,88 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                 message: `limit must be a whole number from 1 to 50, not ${JSON.stringify(raw.limit)}`,
               }),
             )
-          const input = { ...raw, limit }
+          const asked = askedOf(raw.provider)
+          if (asked === undefined)
+            return yield* Effect.fail(
+              new Tool.Error({
+                message: `provider must be auto, or one or more of ${Search.PROVIDERS.join(", ")}, not ${JSON.stringify(raw.provider)}`,
+              }),
+            )
+          // A pinned run searches its one provider: no call may mix another into the cell.
+          if (searchMode !== "auto" && asked !== "auto" && asked !== searchMode)
+            return yield* Effect.fail(
+              new Tool.Error({
+                message: `this run pins its search to ${Search.NAME[searchMode]} (${Search.VARIABLE}); search without naming a provider`,
+              }),
+            )
+          const wanted = searchMode === "auto" ? asked : searchMode
+          const input = {
+            query: raw.query,
+            limit,
+            ...(raw.provider === undefined || searchMode !== "auto" ? {} : { provider: asked }),
+          }
           const call = yield* callOf(tool)
           const started = Receipt.now(call)
-          const asked = yield* allow(tool)
+          const allowed = yield* allow(tool)
           const quiet = yield* unattendedSession(tool.sessionID)
+          const options = { allow: (url: URL) => allowed(url).catch(() => false) }
           const found = yield* Effect.tryPromise({
             try: () =>
               pinned(quiet, () =>
-                Search.find(input.query, limit, { allow: (url) => asked(url).catch(() => false), mode: searchMode }),
+                typeof wanted === "string"
+                  ? Search.find(input.query, limit, { ...options, mode: wanted }).then((result) => ({
+                      results: [result],
+                      missed: result.missed,
+                    }))
+                  : Search.findAll(input.query, limit, wanted, options),
               ),
             catch: failure,
           })
-          const { works, source, missed, cachedAt } = found
-          // Output v2 names the source that answered and those that failed first: results from different indexes are
-          // not comparable, so the record must say which one each search came from (v1 was the bare list of works).
+          // Output v3 keeps each provider's raw answer as an artifact the receipt writes, and cites it as the works'
+          // origin, so a recheck reads the stored answer and needs no network (v2 named the source alone; v1 was the
+          // bare list of works).
           const written = yield* Effect.try({
-            try: () =>
-              Receipt.commit(
+            try: () => {
+              const kept = Searched.store(store(), call, found.results)
+              return Receipt.commit(
                 store(),
                 call,
                 started,
                 stored(
-                  "library.find",
+                  Searched.TOOL,
                   input,
-                  { works, source, missed, ...(cachedAt === undefined ? {} : { cachedAt }) },
-                  2,
+                  { asked: wanted, searches: kept.entries, missed: found.missed } satisfies Searched.Output,
+                  Searched.OUTPUT_VERSION,
                 ),
-                [],
-              ),
+                kept.revisions,
+              )
+            },
             catch: failure,
           })
+          const works = found.results.flatMap((result) =>
+            result.works.map((work) => ({ ...work, provider: result.source })),
+          )
+          const missed = found.missed
+          const several = found.results.length > 1
           return {
-            output: { works, source, ...(missed.length === 0 ? {} : { missed }), receipt: written.receipt.objectId },
+            output: {
+              works,
+              source: found.results[0]!.source,
+              providers: found.results.map((result) => result.source),
+              ...(missed.length === 0 ? {} : { missed }),
+              receipt: written.receipt.objectId,
+            },
             content: [
-              ...works.map(
-                (work) => `- ${work.title} (${work.year ?? "n.d."})${work.doi === undefined ? "" : ` doi:${work.doi}`}`,
-              ),
+              ...found.results.flatMap((result) => [
+                ...(several ? [`${Search.NAME[result.source]} (${result.works.length}):`] : []),
+                ...result.works.map(workLine),
+              ]),
               ...(missed.length === 0
                 ? []
                 : [
-                    `searched ${SEARCH_NAME[source]}: ${missed.map((miss) => `${SEARCH_NAME[miss.source]} could not answer (${miss.reason})`).join("; ")}`,
+                    several || typeof wanted !== "string"
+                      ? `could not answer: ${missed.map((miss) => `${Search.NAME[miss.source]} (${miss.reason})`).join("; ")}`
+                      : `searched ${Search.NAME[found.results[0]!.source]}: ${missed.map((miss) => `${Search.NAME[miss.source]} could not answer (${miss.reason})`).join("; ")}`,
                   ]),
               `receipt ${written.receipt.objectId}`,
             ].join("\n"),
@@ -582,12 +625,15 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     editor.add({
       name: "add",
       description:
-        "Add a work by DOI, URL or file: store its bytes, extract its text and build its structure tree. A URL may be the paper's landing page (a journal, OJS, arXiv, bioRxiv, a repository or archive.org): the PDF it leads to is found and stored, and a DOI's open-access PDF is found through OpenAlex. Sites' robots.txt is obeyed. A PDF is read from its text layer, and every passage says its page; a scanned PDF is stored but has no text until OCR is built. In an unattended research run (opencode research run) a URL you type is never fetched: add by DOI, and given both, the DOI is used.",
+        "Add a work by DOI, URL or file, or a registered trial by its ClinicalTrials.gov id (trial, from a library_find result): store its bytes, extract its text and build its structure tree. A trial is a dataset whose text is the registry record's fields (summary, design, interventions, outcomes, eligibility). A URL may be the paper's landing page (a journal, OJS, arXiv, bioRxiv, a repository or archive.org): the PDF it leads to is found and stored, and a DOI's open-access PDF is found through OpenAlex. Sites' robots.txt is obeyed. A PDF is read from its text layer, and every passage says its page; a scanned PDF is stored but has no text until OCR is built. In an unattended research run (opencode research run) a URL you type is never fetched: add by DOI, and given both, the DOI is used.",
       options: { namespace: "library", permission: "library" },
       input: Schema.Struct({
         doi: Schema.optional(Schema.String),
         url: Schema.optional(Schema.String),
         file: Schema.optional(Schema.String.annotate({ description: "A path, relative to the project." })),
+        trial: Schema.optional(
+          Schema.String.annotate({ description: "A ClinicalTrials.gov id, such as NCT02432287." }),
+        ),
         title: Schema.optional(Schema.String),
       }),
       output: AddOutput,
@@ -645,13 +691,14 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     editor.add({
       name: "add_many",
       description:
-        "Add several works at once, by DOI or URL: each is fetched and stored as library_add would, works on different sites are fetched at the same time, and each gets its own receipt. Works the library already holds are not fetched again. One failing does not stop the rest. In an unattended research run (opencode research run) a URL you type is never fetched: give DOIs.",
+        "Add several works at once, by DOI or URL, or trials by their ClinicalTrials.gov id: each is fetched and stored as library_add would, works on different sites are fetched at the same time, and each gets its own receipt. Works the library already holds are not fetched again. One failing does not stop the rest. In an unattended research run (opencode research run) a URL you type is never fetched: give DOIs.",
       options: { namespace: "library", permission: "library" },
       input: Schema.Struct({
         works: Schema.Array(
           Schema.Struct({
             doi: Schema.optional(Schema.String),
             url: Schema.optional(Schema.String),
+            trial: Schema.optional(Schema.String),
             title: Schema.optional(Schema.String),
           }),
         ),
@@ -843,7 +890,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
             output: result,
             content: [
               ...result.sentences.map(passage),
-              // Never an empty answer: a reader took one for an unreadable work (#56 live check).
+              // Never an empty answer: a reader took one for an unreadable work.
               result.sentences.length === 0
                 ? `no sentences at or after ${result.address}; library_outline lists the sections that hold text`
                 : "",
@@ -922,6 +969,35 @@ export const install = Effect.fn("ResearchTools.install")(function* (
           Effect.map((result) => ({
             output: result,
             content: [...result.entries.map(passage), result.note].filter((line) => line !== "").join("\n\n"),
+          })),
+        ),
+    })
+
+    editor.add({
+      name: "screen",
+      description: `Screen sources this run added against the protocol's eligibility criteria: include, exclude or unsure, with the reason (an exclusion names the criterion it fails). Writes one screening judgment per source; screening a source again revises its judgment. At most ${Screening.BATCH} sources per call. Returns the run's counts: added, included, excluded, unsure and unscreened. An answer may call the run a systematic review only once every source it added is included or excluded.`,
+      options: { namespace: "library", permission: "library" },
+      input: Schema.Struct({
+        sources: Schema.Array(Schema.String).annotate({
+          description: "The sources, by short address (ab12) or object id, each added in this run.",
+        }),
+        call: Schema.Literals(["include", "exclude", "unsure"]),
+        reason: Schema.optional(Schema.String).annotate({
+          description: "Why, against the protocol's criteria. Required to exclude.",
+        }),
+      }),
+      output: ScreenOutput,
+      execute: (input, tool) =>
+        run(tool, (call) => Screening.screen(store(), call, input)).pipe(
+          Effect.map((result) => ({
+            output: result,
+            content: [
+              `${input.call}: ${result.screened.map((item) => item.source).join(", ")}${result.changed === result.screened.length ? "" : ` (${result.screened.length - result.changed} already so)`}`,
+              result.counts === undefined ? "" : Screening.line(result.counts),
+              `receipt ${result.receipt}`,
+            ]
+              .filter((line) => line !== "")
+              .join("\n"),
           })),
         ),
     })
@@ -1167,7 +1243,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
         run(tool, (call) => {
           const graph = store().graph()
           const listed = Evidence.claims(store(), graph, call.context.run, input)
-          // Each cited source's grade, from its card, so no agent weighs a source from memory (#59).
+          // Each cited source's grade, from its card, so no agent weighs a source from memory.
           const rated = new Map<string, string>()
           const gradesOf = (claim: string) =>
             Integrity.sourcesOf(graph, ResearchRecord.refOf(graph.latest(claim)!.revision), graph.lastSeq).map(
@@ -1209,7 +1285,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     editor.add({
       name: "status",
       description:
-        "What this run still owes: sub-questions with neither a claim nor a gap, claims the critic has not passed over, and claims with no evidence. In an unattended run, also what was denied because nobody was present to approve it. Also sub-questions whose evidence the critic has not judged enough or thin, and the integrity check's verdict on the last draft composed (invented numbers, misdescribed method, thin evidence), and what the run has spent against its budget: minutes, model calls and input tokens (fresh, cache read and cache write apart). Once the budget is spent, what is left is listed as unfinished, and the answer discloses it.",
+        "What this run still owes, and which databases its searches reached (each provider's searches and works, for the method sentence): sub-questions with neither a claim nor a gap, claims the critic has not passed over, and claims with no evidence. In an unattended run, also what was denied because nobody was present to approve it. Also sub-questions whose evidence the critic has not judged enough or thin, the screening counts under the protocol (sources added, included, excluded, unsure and unscreened), and the integrity check's verdict on the last draft composed (invented numbers, misdescribed method, thin evidence), and what the run has spent against its budget: minutes, model calls and input tokens (fresh, cache read and cache write apart). Once the budget is spent, what is left is listed as unfinished, and the answer discloses it.",
       options: { namespace: "research", permission: "research" },
       input: Schema.Struct({}),
       output: StatusOutput,
@@ -1224,6 +1300,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                 ...Evidence.status(graph, call.context.run, new Date(), usage),
                 ...(integrity === undefined ? {} : { integrity }),
                 standing: Integrity.standing(store(), graph, call.context.run),
+                searched: Searches.ofRun(store(), call.context.run),
                 denied: Evidence.denials(store(), call.context.run).map(({ action, resources, agent, receipt }) => ({
                   action,
                   resources,
@@ -1244,6 +1321,8 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                 : [
                     `${result.question}: ${result.claims} claims, ${result.gaps} gaps`,
                     `asked ${result.account.asked.length}: ${result.account.answered.length} answered, ${result.account.disclosed.length} disclosed, ${result.account.missing.length} neither`,
+                    Searches.line(result.searched),
+                    result.screening === undefined ? "" : Screening.line(result.screening),
                     ...result.open.map((item) => `- ${item.detail}. To close: ${item.close}.`),
                     result.open.length === 0 ? "nothing is open" : "",
                     ...(result.unfinished.length === 0
@@ -1276,7 +1355,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
       execute: (input, tool) =>
         runOf(tool.sessionID).pipe(
           // In a run only the writer composes, so the answer is written by the one agent that never saw a reader's
-          // prose (#22). The lead, readers and critic hold the same `research` permission for claims and status.
+          // prose. The lead, readers and critic hold the same `research` permission for claims and status.
           Effect.tap((owner) =>
             owner !== "none" && tool.agent !== "writer"
               ? Effect.fail(
@@ -1305,21 +1384,58 @@ const Sentence = Schema.Struct({ ...Passage.fields, start: Schema.Number, end: S
 
 const Located = { source: Ref.Exact, short: Schema.String, title: Schema.String }
 
+const Provider = Schema.Literals(Search.PROVIDERS)
+
+const PinnedFindInput = Schema.Struct({
+  query: Schema.String.annotate({ description: "Keywords in the field's own vocabulary." }),
+  limit: Schema.optional(Count.annotate({ description: "How many works, from 1 to 50." })),
+})
+
+const FindInput = Schema.Struct({
+  ...PinnedFindInput.fields,
+  provider: Schema.optional(
+    Schema.Union([Schema.Literal("auto"), Provider, Schema.Array(Provider)]).annotate({
+      description:
+        "auto (the default), one provider, or several to search each and keep each one's results: openalex, crossref, semanticscholar, europepmc, clinicaltrials.",
+    }),
+  ),
+})
+
 const FindOutput = Schema.Struct({
   works: Schema.Array(
-    Schema.Struct({ title: Schema.String, doi: Schema.optional(Schema.String), year: Schema.optional(Schema.Number) }),
+    Schema.Struct({
+      title: Schema.String,
+      doi: Schema.optional(Schema.String),
+      year: Schema.optional(Schema.Number),
+      trial: Schema.optional(Schema.String),
+      pmid: Schema.optional(Schema.String),
+      provider: Provider,
+    }),
   ),
-  source: Schema.Literals(Search.SOURCES),
-  missed: Schema.optional(
-    Schema.Array(Schema.Struct({ source: Schema.Literals(Search.SOURCES), reason: Schema.String })),
-  ),
+  /** The first provider that answered: the only one, unless several were asked. */
+  source: Provider,
+  providers: Schema.Array(Provider),
+  missed: Schema.optional(Schema.Array(Schema.Struct({ source: Provider, reason: Schema.String }))),
   receipt: Schema.String,
 })
 
-const SEARCH_NAME: Record<Search.Source, string> = {
-  openalex: "OpenAlex",
-  crossref: "Crossref",
-  semanticscholar: "Semantic Scholar",
+/** One work as a search lists it. */
+const workLine = (work: Search.Work) =>
+  `- ${work.title} (${work.year ?? "n.d."})${work.doi === undefined ? "" : ` doi:${work.doi}`}${work.trial === undefined ? "" : ` trial:${work.trial}`}`
+
+/**
+ * What a call asks to search: `auto`, one provider, or several, each named once. Code Mode passes input undecoded, so
+ * a comma-separated string is read too. Undefined when a name is not a provider.
+ */
+export function askedOf(value: unknown): Search.Mode | readonly Search.Provider[] | undefined {
+  if (value === undefined || value === null) return "auto"
+  const names = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : undefined
+  if (names === undefined) return undefined
+  const cleaned = names.map((name) => (typeof name === "string" ? name.trim().toLowerCase() : ""))
+  if (cleaned.length === 1 && cleaned[0] === "auto") return "auto"
+  if (cleaned.length === 0 || !cleaned.every(Search.isProvider)) return undefined
+  const unique = [...new Set(cleaned)]
+  return unique.length === 1 ? unique[0] : unique
 }
 
 /**
@@ -1333,7 +1449,11 @@ const FIND_DESCRIPTION: Record<Search.Mode, string> = {
     "Search Crossref for works matching a query. Returns titles, years and DOIs, and a receipt id a gap can cite.",
   semanticscholar:
     "Search Semantic Scholar for works matching a query. Returns titles, years and DOIs, and a receipt id a gap can cite.",
-  auto: "Search OpenAlex for works matching a query, or Crossref or Semantic Scholar when OpenAlex cannot answer; the result names which. Returns titles, years and DOIs, and a receipt id a gap can cite.",
+  europepmc:
+    "Search Europe PMC (the life sciences: PubMed, PMC and preprints) for works matching a query. Returns titles, years, DOIs and PubMed ids, and a receipt id a gap can cite.",
+  clinicaltrials:
+    "Search ClinicalTrials.gov for registered trials matching a query. Returns titles, start years and trial ids (add one with library_add's trial), and a receipt id a gap can cite.",
+  auto: "Search scholarly indexes for works matching a query. By default OpenAlex, or Crossref or Semantic Scholar when OpenAlex cannot answer; the result names which. Name a provider, or several to search each at once and keep each one's results: openalex, crossref, semanticscholar, europepmc (the life sciences: PubMed, PMC, preprints) or clinicaltrials (ClinicalTrials.gov, for trials journals miss; add one with library_add's trial). Each provider searched is recorded, so the method can name every database. Returns titles, years and DOIs or trial ids, and a receipt id a gap can cite.",
 }
 
 const AddOutput = Schema.Struct({
@@ -1439,6 +1559,21 @@ const CitesOutput = Schema.Struct({
   note: Schema.String,
 })
 
+const ScreenCounts = Schema.Struct({
+  added: Schema.Number,
+  included: Schema.Number,
+  excluded: Schema.Number,
+  unsure: Schema.Number,
+  unscreened: Schema.Number,
+})
+
+const ScreenOutput = Schema.Struct({
+  screened: Schema.Array(Schema.Struct({ source: Schema.String, judgment: Schema.String })),
+  changed: Schema.Number,
+  counts: Schema.optional(ScreenCounts),
+  receipt: Schema.String,
+})
+
 const QuoteOutput = Schema.Struct({
   fragment: Schema.String,
   address: Schema.String,
@@ -1542,6 +1677,10 @@ const OpenItem = Schema.Struct({
 
 const StatusOutput = Schema.Struct({
   protocol: Schema.optional(Schema.String),
+  /** Each search provider the run's receipts show answering, with its searches and works. */
+  searched: Schema.Array(
+    Schema.Struct({ provider: Provider, name: Schema.String, calls: Schema.Number, works: Schema.Number }),
+  ),
   account: Schema.Struct({
     asked: Schema.Array(Schema.String),
     answered: Schema.Array(Schema.String),
@@ -1551,6 +1690,8 @@ const StatusOutput = Schema.Struct({
   question: Schema.optional(Schema.String),
   claims: Schema.Number,
   gaps: Schema.Number,
+  /** The run's screening counts under its protocol, as a PRISMA 2020 flow diagram reports them. */
+  screening: Schema.optional(ScreenCounts),
   open: Schema.Array(OpenItem),
   unfinished: Schema.Array(OpenItem),
   budget: Schema.Struct({

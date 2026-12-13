@@ -41,7 +41,19 @@ export interface Options {
    * return why the script cannot be replayed as `{ unverifiable }`. Without it, every script is unverifiable.
    */
   readonly script?: (step: ScriptStep, script: Uint8Array, read: (digest: string) => Uint8Array) => Engine
+  /**
+   * Rechecks a tool recorded as `stored` from what it stored, once its files are intact: a search reads its stored
+   * answers again and compares the works it recorded. Returns `undefined` for a step it has no recheck for, which is
+   * then judged on intact files alone, as without it.
+   */
+  readonly recheck?: (
+    step: ToolStep,
+    output: Uint8Array,
+    read: (digest: string) => Uint8Array,
+  ) => { readonly ok: boolean; readonly detail: string } | undefined
 }
+
+export type ToolStep = Extract<Receipt["body"]["step"], { kind: "tool" }>
 
 /** What an engine gives back for a script: its result bytes, or why it cannot replay it here. */
 export type Engine = Uint8Array | { readonly unverifiable: string } | undefined
@@ -144,7 +156,15 @@ function check(reader: Store.Reader, receipt: Receipt, options: Options): Checke
     return stored(reader, [step.request, step.response], "answered from the stored response, with no model call")
   }
   if (step.output === "none") return unverifiable("the tool recorded no output to compare")
-  if (step.replay === "stored") return stored(reader, [step.input, step.output], "the stored output is intact")
+  if (step.replay === "stored") {
+    const intact = stored(reader, [step.input, step.output], "the stored output is intact")
+    if (intact.status !== "match" || options.recheck === undefined) return intact
+    const output = load(reader, step.output.digest)
+    if (typeof output === "string") return { status: "mismatch" as const, detail: output }
+    const rechecked = options.recheck(step, output, reading(reader))
+    if (rechecked === undefined) return intact
+    return { status: rechecked.ok ? ("match" as const) : ("mismatch" as const), detail: rechecked.detail }
+  }
   const input = load(reader, step.input.digest)
   if (typeof input === "string") return { status: "mismatch" as const, detail: input }
   if (options.rerun === undefined) return unverifiable(`no rerun for ${step.tool}`)

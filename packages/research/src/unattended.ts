@@ -48,7 +48,7 @@ export const denials = Evidence.denials
  * by one, so an MCP server called `library` cannot slip its tools in by prefix.
  */
 export const OFFERED: ReadonlySet<string> = new Set([
-  ...["find", "add", "add_many", "standing", "card", "outline", "read", "grep", "search", "cites"].map(
+  ...["find", "add", "add_many", "standing", "card", "outline", "read", "grep", "search", "cites", "screen"].map(
     (name) => `library_${name}`,
   ),
   ...["quote", "compute", "claim", "gap", "dispute", "stands", "thin", "check"].map((name) => `evidence_${name}`),

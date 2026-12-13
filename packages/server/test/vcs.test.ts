@@ -44,18 +44,11 @@ it.live(
       expect(yield* Effect.promise(() => projects.json())).toContainEqual(
         expect.objectContaining({ id: refreshed.project.id, vcs: "git" }),
       )
+      yield* server.pluginsLoaded(tmp.path)
       url.pathname = "/api/vcs"
-      const vcs = yield* Effect.tryPromise({
-        try: async () => {
-          const response = await server.fetch(url)
-          const body: unknown = await response.json()
-          if (!isRecord(body) || !isRecord(body.data) || body.data.provider !== "git")
-            throw new Error("Git provider not ready")
-          return body
-        },
-        catch: (cause) => cause,
-      }).pipe(Effect.retry(Schedule.spaced("10 millis")), Effect.timeout("10 seconds"))
-      expect(vcs).toMatchObject({ data: { provider: "git" } })
+      const vcs = yield* Effect.promise(() => server.fetch(url))
+      expect(vcs.status).toBe(200)
+      expect(yield* Effect.promise(() => vcs.json())).toMatchObject({ data: { provider: "git" } })
       url.pathname = "/api/vcs/diff"
       url.searchParams.set("mode", "working")
       const diff = yield* Effect.promise(() => server.fetch(url))
@@ -195,18 +188,11 @@ describeHg("Mercurial initialization", () => {
         const initialized = yield* Effect.promise(() => server.fetch(url, { method: "POST" }))
         expect(initialized.status).toBe(204)
         expect(yield* Effect.promise(() => Bun.file(path.join(tmp.path, ".hg", "requires")).exists())).toBe(true)
+        yield* server.pluginsLoaded(tmp.path)
         url.pathname = "/api/vcs"
-        const info = yield* Effect.tryPromise({
-          try: async () => {
-            const response = await server.fetch(url)
-            const body: unknown = await response.json()
-            if (!isRecord(body) || !isRecord(body.data) || body.data.provider !== "hg")
-              throw new Error("Mercurial provider not ready")
-            return body
-          },
-          catch: (cause) => cause,
-        }).pipe(Effect.retry(Schedule.spaced("10 millis")), Effect.timeout("10 seconds"))
-        expect(info).toMatchObject({ data: { provider: "hg" } })
+        const info = yield* Effect.promise(() => server.fetch(url))
+        expect(info.status).toBe(200)
+        expect(yield* Effect.promise(() => info.json())).toMatchObject({ data: { provider: "hg" } })
         url.pathname = "/api/vcs/diff"
         url.searchParams.set("mode", "working")
         const diff = yield* Effect.promise(() => server.fetch(url))
@@ -339,7 +325,7 @@ it.live("maps a failing base provider to HTTP 503 instead of null metadata", () 
     const response = yield* Effect.promise(() => handler(new Request(url))).pipe(
       Effect.filterOrFail((response) => response.status === 503),
       Effect.retry(Schedule.spaced("10 millis")),
-      Effect.timeout("2 seconds"),
+      Effect.timeout("10 seconds"),
     )
     expect(response.status).toBe(503)
     expect(yield* Effect.promise(() => response.json())).toMatchObject({

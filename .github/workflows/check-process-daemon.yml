@@ -50,7 +50,8 @@ jobs:
 
   test:
     name: Core (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    # Forks have no Blacksmith runners; use the GitHub-hosted arm64 macOS image there.
+    runs-on: ${{ github.repository != 'anomalyco/opencode' && matrix.os == 'blacksmith-6vcpu-macos-15' && 'macos-15' || matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false

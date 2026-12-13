@@ -309,6 +309,19 @@ describe("library_find's limit", () => {
     expect(Tools.findLimit("")).toBeUndefined()
   })
 
+  test("provider: auto, one provider, or several each once; a comma list from Code Mode reads the same", () => {
+    expect(Tools.askedOf(undefined)).toBe("auto")
+    expect(Tools.askedOf("auto")).toBe("auto")
+    expect(Tools.askedOf(" EuropePMC ")).toBe("europepmc")
+    expect(Tools.askedOf(["openalex", "europepmc", "openalex"])).toEqual(["openalex", "europepmc"])
+    expect(Tools.askedOf("openalex, clinicaltrials")).toEqual(["openalex", "clinicaltrials"])
+    expect(Tools.askedOf(["openalex"])).toBe("openalex")
+    expect(Tools.askedOf("pubmed")).toBeUndefined()
+    expect(Tools.askedOf(["openalex", 3])).toBeUndefined()
+    expect(Tools.askedOf([])).toBeUndefined()
+    expect(Tools.askedOf(5)).toBeUndefined()
+  })
+
   test("a count's schema reads a numeric string as its number, so the call is not refused before it runs", () => {
     const input = Schema.Struct({ limit: Schema.optional(Tools.Count) })
     expect(Schema.decodeUnknownSync(input)({ limit: "10" })).toEqual({ limit: 10 })

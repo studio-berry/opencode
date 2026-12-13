@@ -1,0 +1,2030 @@
+{
+  "rubric": {
+    "id": "authority-rubric",
+    "version": 1,
+    "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+  },
+  "ratings": {
+    "journal article, core journal, review presumed": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-beda3488a4e4da2e",
+      "grade": "A",
+      "reasons": ["peer reviewed: a journal article in an OpenAlex core journal (review presumed)"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "met",
+              "reason": "this work is peer reviewed, in its own field"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "stands"
+        }
+      ],
+      "authorStanding": "stands",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-1d06260bebd311f0",
+          "revisionId": "sha256:7da153fe2d9604df248a04afbf62b28525e560c01168c080290c958bb5db90f1"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-80e81b7d57343a3d",
+          "revisionId": "sha256:bd1ee3c61f1a3075c8092d3a61157923aed81e42768cbc17b2af67c73620c93b"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-8ba4f42dc1f399a7",
+          "revisionId": "sha256:034fc188f7909edae2ae9609c83b3a6c0d32847875ea88cb900582e99dffd9b5"
+        }
+      ]
+    },
+    "journal article, DOAJ journal, review stated": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-6d88f170d101e6b4",
+      "grade": "A",
+      "reasons": ["peer reviewed: a journal article in a DOAJ journal"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "met",
+              "reason": "this work is peer reviewed, in its own field"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "stands"
+        }
+      ],
+      "authorStanding": "stands",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-760db00c2c04073f",
+          "revisionId": "sha256:ad616624112560f9eeead64e8f201f37fc5590673bb1214681fa34223eca4847"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-878e5c9d51ea10a2",
+          "revisionId": "sha256:efac1be29186d75ba6ff3c4d90d5696be8fd7e72d179d7b893991a4f64cbdfa3"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-ce657610ecde4f40",
+          "revisionId": "sha256:9d0d1f18a75f85810a91020670854d0d979abb851493166262afb9034b8b05be"
+        }
+      ]
+    },
+    "retraction notice on record": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-c3715051420733d6",
+      "grade": "A",
+      "reasons": [
+        "peer reviewed: a journal article in an OpenAlex core journal (review presumed)",
+        "not scholarly: retracted (notice 10.1093/sf/retraction1, 2021-03-02, Crossref, from Retraction Watch)"
+      ],
+      "gates": {
+        "retraction": {
+          "result": "fail",
+          "reason": "retracted (notice 10.1093/sf/retraction1, 2021-03-02, Crossref, from Retraction Watch)"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": false,
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "met",
+              "reason": "this work is peer reviewed, in its own field"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "stands"
+        }
+      ],
+      "authorStanding": "stands",
+      "use": "object-of-study",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-5639bcfc57235e36",
+          "revisionId": "sha256:afa836bb1df4196563dd95937dbaa2e3c6de9f421c18387acccbe870df71dfe0"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-8aeb0a17394a405a",
+          "revisionId": "sha256:6947df31a63cec1379e5a9d7f1b1c60eb3c37550a0aba6b8ffb4d36072709e8d"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-a4187b40c3c089fd",
+          "revisionId": "sha256:61909f77824cc7d53ebb22498f1ce8de1e744d78b83e55a43188906049b33278"
+        }
+      ]
+    },
+    "expression of concern": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-20c4f9d795504026",
+      "grade": "B",
+      "reasons": [
+        "a journal article in an OpenAlex core journal (review presumed), but with an expression of concern on record"
+      ],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "unknown",
+              "reason": "the author's other work is not looked up yet"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "unknown"
+        }
+      ],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-7cd361ba1d582ac9",
+          "revisionId": "sha256:b6a7a9b6107bc63fd5396ac5bb645688285435f9ebc4f1f8d31355de22ed6c08"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-db571617c08ea0b5",
+          "revisionId": "sha256:4748d43cb96de43324d1141b3c7fc48eb967fedc899de786cadadc6acb03e2c1"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-faf619405d0bdbfb",
+          "revisionId": "sha256:49255bbcc3775f9d3826dda996cd4361bd2273a337589176627281003aecf86a"
+        }
+      ]
+    },
+    "correction on record, and a published reply": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-e9b872b2b6c6c5eb",
+      "grade": "A",
+      "reasons": ["peer reviewed: a journal article in an OpenAlex core journal (review presumed)"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "met",
+              "reason": "this work is peer reviewed, in its own field"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "stands"
+        }
+      ],
+      "authorStanding": "stands",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": ["a correction is on record (2012-01-05)"],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": ["Crossref lists a reply: 10.1093/sf/reply1"]
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-4294ca55f04df89f",
+          "revisionId": "sha256:8bca6270b3f8bf3060acac136652c91254b1f5e57c4f1285b89382297bc3fbc6"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-7d8a487390846856",
+          "revisionId": "sha256:e95f676a6ed1139b8d9e5e39d68a148eee6f7c58197bc1c65d3a84d68d2473f3"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-88d17ce41ddb0e23",
+          "revisionId": "sha256:e89964d3e5e5e7158651266fbdeacdc9cb57d2a602847d0bf3c306ea075d879e"
+        }
+      ]
+    },
+    "on a configured predatory-venue list": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-9614a6324e26a6ea",
+      "grade": "A",
+      "reasons": [
+        "peer reviewed: a journal article in an OpenAlex core journal (review presumed)",
+        "not scholarly: the venue (ISSN 0037-7732) is on a test list"
+      ],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "fail",
+          "reason": "the venue (ISSN 0037-7732) is on a test list"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": false,
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "met",
+              "reason": "this work is peer reviewed, in its own field"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "stands"
+        }
+      ],
+      "authorStanding": "stands",
+      "use": "object-of-study",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-bd915c40e1381f3d",
+          "revisionId": "sha256:6877720eccd1e3bd3ce7c060a8a0257f2b03f098301ff6db0d5b1a748a230305"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-cbe5ef4537d93841",
+          "revisionId": "sha256:1f85646488d744b89d45516d3c6b16546e840fd6148fb48fc32ab93e62316397"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-fb9bde3c5e7d9f8e",
+          "revisionId": "sha256:c83ef4b7a7a9f399b33505ddf8d8ceed55762eec1881ed648a87296f25ae5c77"
+        }
+      ]
+    },
+    "not on a configured venue list": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-71825f25e486659f",
+      "grade": "A",
+      "reasons": ["peer reviewed: a journal article in an OpenAlex core journal (review presumed)"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "pass",
+          "reason": "the venue is not on a test list"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": true,
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "met",
+              "reason": "this work is peer reviewed, in its own field"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "stands"
+        }
+      ],
+      "authorStanding": "stands",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-42cc63ef0bd2688b",
+          "revisionId": "sha256:f7c720ee9513f01c48e36120653625756653f9a5d8d2be3b8de6b5ae7fdbf896"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-7e0d8918cf1718df",
+          "revisionId": "sha256:f3f8f49fab5057990026860a3e2bd3a74f14beb81e91b70efd6d1fed7c2312f4"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-dfda69eae3da844d",
+          "revisionId": "sha256:a2000f6e2ab44dc9cb51da4f3a6280db09c90221a18af311523d27e4ccb0fa4f"
+        }
+      ]
+    },
+    "low reception": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-97abeeba46228d8b",
+      "grade": "A",
+      "reasons": ["peer reviewed: a journal article in an OpenAlex core journal (review presumed)"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "met",
+              "reason": "this work is peer reviewed, in its own field"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "stands"
+        }
+      ],
+      "authorStanding": "stands",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "low",
+          "reason": "the 10th percentile of its field and year; low citation is not low quality"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-47c30ca3c06af126",
+          "revisionId": "sha256:54c7884f78c2f589a2e278c3f7112cf85573e3f3851ace07d8b4cb6b8c2a720d"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-7123b286fb384934",
+          "revisionId": "sha256:ad1df186a409a40310d3125656cea7e17e04ad4da496a5c2406f6464cbc54d9f"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-fbffd35d9e6b16b6",
+          "revisionId": "sha256:95f538345cac215ba2262388bb23730e45c12a58d46362afaa90f224468f60aa"
+        }
+      ]
+    },
+    "reception exactly at the high threshold": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-868f7283a2ed1f24",
+      "grade": "A",
+      "reasons": ["peer reviewed: a journal article in an OpenAlex core journal (review presumed)"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "met",
+              "reason": "this work is peer reviewed, in its own field"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "stands"
+        }
+      ],
+      "authorStanding": "stands",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 90th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-46df5f975dada15d",
+          "revisionId": "sha256:636ff7a7a817b34b0b79d1a6e746938a45817e66c2a25d249452785e28167bf3"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-4b68ebcf7fa3b75c",
+          "revisionId": "sha256:74931052ef578027af080e2579437c9beb6ba6fd706ae09c5711d815075b7611"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-550e84533c4db7f6",
+          "revisionId": "sha256:17c6954a48e2024a46e9daadaef16870d423afe9d462dacfd89225b73ffc4ce6"
+        }
+      ]
+    },
+    "reception exactly at the low threshold": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-7a71542c5368c163",
+      "grade": "A",
+      "reasons": ["peer reviewed: a journal article in an OpenAlex core journal (review presumed)"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "met",
+              "reason": "this work is peer reviewed, in its own field"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "stands"
+        }
+      ],
+      "authorStanding": "stands",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "typical",
+          "reason": "the 25th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-2f443f67ef39a519",
+          "revisionId": "sha256:3247232d1eaf7a15f297d058eff06013a954c92c255a025dadadff6ed4129ce5"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-6a40f800fe7f8e0d",
+          "revisionId": "sha256:a07f3505141563826439111ba840cc51a1923300089230f9613e794d93fbad2c"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-ade114c9aff70a05",
+          "revisionId": "sha256:c2bd64c45e135420ee569c834e1595d3e4c3b79f920cd6bb412ae6ec1e22d4c8"
+        }
+      ]
+    },
+    "two years old: just old enough to judge reception": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-4e7b67604b47483f",
+      "grade": "A",
+      "reasons": ["peer reviewed: a journal article in an OpenAlex core journal (review presumed)"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "met",
+              "reason": "this work is peer reviewed, in its own field"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "stands"
+        }
+      ],
+      "authorStanding": "stands",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-3868943748bf6911",
+          "revisionId": "sha256:25ca2fc03a763b3463211e9d2590cecda70b6bf89f2115fbc8683a457ecb272f"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-a90c5171295776c9",
+          "revisionId": "sha256:1fe8f8666f9a83a20e759c174eecf4cfd84ff94e401dc8f25ec1a677dfaf1eb0"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-e903328bdeb65f05",
+          "revisionId": "sha256:d60791254818d5ea39792ca84cbd1216d837c928f1a8a7469b7b0ccc6f4dd5c4"
+        }
+      ]
+    },
+    "too new to judge reception": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-26214cbd1390655b",
+      "grade": "A",
+      "reasons": ["peer reviewed: a journal article in an OpenAlex core journal (review presumed)"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "met",
+              "reason": "this work is peer reviewed, in its own field"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "stands"
+        }
+      ],
+      "authorStanding": "stands",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "too-new",
+          "reason": "0 years from publication to retrieval"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-4573b58fa82ad076",
+          "revisionId": "sha256:81d7416e7a80f75b11d6d7931205bd5e1189173826442e1cfb7023032aabebbf"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-5878a84632d2ebe4",
+          "revisionId": "sha256:5a517c69edf7c223d89eb79d1e2c93a7782e10a508d283eaa2321d734c4cfa9f"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-d1681abba2f65e88",
+          "revisionId": "sha256:536091c6c85479625816ce457f01dd0f11689dc9458adc1b8faffcec0661dcc4"
+        }
+      ]
+    },
+    "preprint later published in a core journal": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-7ce664734ff42568",
+      "grade": "A",
+      "reasons": [
+        "a preprint later published as 10.1093/sf/soaa001 in Social Forces, a core journal: upgraded, and both are kept"
+      ],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "unknown",
+          "reason": "no author or issuing body is on record"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": ["superseded by the published version 10.1093/sf/soaa001; both are kept"],
+        "reception": {
+          "level": "unknown",
+          "reason": "OpenAlex holds this DOI as a version of another work and answered only for that work"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-93e0212219919c30",
+          "revisionId": "sha256:13913f99a68dea30ecb0fcceb05c20fc7ec658c2477f574bab79e97a75164916"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-a303f5290dfc8b2e",
+          "revisionId": "sha256:688479942edf299e4141ddbb5bbdbd5f9b35c0388d3dad6127a3c20dd209c738"
+        }
+      ]
+    },
+    "preprint whose published version is listed as retracted": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-45fb7243814b08d5",
+      "grade": "unknown",
+      "reasons": [
+        "a preprint whose authors' institutions were not read (OpenAlex holds this DOI as a version of another work and answered only for that work)"
+      ],
+      "gates": {
+        "retraction": {
+          "result": "unknown",
+          "reason": "OpenAlex lists the published version 10.1093/sf/soaa001 as retracted; its notices were not looked up"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "unknown",
+          "reason": "no author or issuing body is on record"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": ["superseded by the published version 10.1093/sf/soaa001; both are kept"],
+        "reception": {
+          "level": "unknown",
+          "reason": "OpenAlex holds this DOI as a version of another work and answered only for that work"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-100b6842fb0e7737",
+          "revisionId": "sha256:93d027807769bb0a66a79a33ee8ccffa7bf3ad2a75f9541989c06f4b5822d3de"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-c9b1f90285f99921",
+          "revisionId": "sha256:3d9ba3eb4c8c0053f120c49a67858bb327e95e49b164ccdc112d4b530e2a4901"
+        }
+      ]
+    },
+    "preprint, author with an institution": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-79cbf0dece5d0f66",
+      "grade": "B",
+      "reasons": ["a preprint or working paper by an author with a listed institution, not peer reviewed"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "unknown",
+              "reason": "the author's other work is not looked up yet"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "unknown"
+        }
+      ],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "unknown",
+          "reason": "OpenAlex gives no field-normalized percentile for this work (too new, or not a type it ranks)"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-2b12a8234747896d",
+          "revisionId": "sha256:6f6dee30792f6828e0fed1c5154fad4f48b6c2bba85ffed45abb8d34f8606d91"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-46434d63706188e3",
+          "revisionId": "sha256:aef7aca933c997d591dc1ee2095a26e07f1cb6d1558ec59b3522f57f4e6536e6"
+        }
+      ]
+    },
+    "preprint in a repository series, no institution": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-755413814fa4f2ca",
+      "grade": "B",
+      "reasons": ["a preprint or working paper in a repository series, not peer reviewed"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "A. Writer",
+          "pillars": {
+            "affiliation": {
+              "result": "unknown",
+              "reason": "the work lists no institution for the author"
+            },
+            "peerReviewed": {
+              "result": "unknown",
+              "reason": "the author's other work is not looked up yet"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "unknown"
+        }
+      ],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "unknown",
+          "reason": "OpenAlex gives no field-normalized percentile for this work (too new, or not a type it ranks)"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-7e8efe3209c2251c",
+          "revisionId": "sha256:9d7941995946043dd2f7825bafc0e127a735f9af8df372661abe5190b1646028"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-8a9c984f671f73cb",
+          "revisionId": "sha256:bcd421b8a3f6eba31a993a6d89936ee2ae2233681ed76da9903c55d129df676f"
+        }
+      ]
+    },
+    "preprint, no institution, outside a repository": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-3f4afb9412fa825a",
+      "grade": "C",
+      "reasons": ["a preprint whose listed authors give no institution, outside a repository series"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "A. Writer",
+          "pillars": {
+            "affiliation": {
+              "result": "unknown",
+              "reason": "the work lists no institution for the author"
+            },
+            "peerReviewed": {
+              "result": "unknown",
+              "reason": "the author's other work is not looked up yet"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "unknown"
+        }
+      ],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": true,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "unknown",
+          "reason": "OpenAlex gives no field-normalized percentile for this work (too new, or not a type it ranks)"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-212952f38bb22fdf",
+          "revisionId": "sha256:96302c084b1d6a41bfd7097abb3010f6c8e701f22bed9d5611473254a24097cf"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-d6d664fdd503658b",
+          "revisionId": "sha256:b156c08b592fec7d1271b56a5d5127feee8959ff8b2ede771773f9baea7a3d56"
+        }
+      ]
+    },
+    "preprint OpenAlex does not know: authors not read": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-9dcc2419f5a86535",
+      "grade": "unknown",
+      "reasons": ["a preprint whose authors' institutions were not read (OpenAlex does not know this DOI)"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "unknown",
+          "reason": "no author or issuing body is on record"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "unknown",
+          "reason": "OpenAlex does not know this DOI"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-c4b6cfa03fac77e1",
+          "revisionId": "sha256:e489015f0807f539be705c731d7a5feb3cc66582da55cfb6a7e18c4289d64f19"
+        }
+      ]
+    },
+    "report, author at a university": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-bb708a11f0ede5b5",
+      "grade": "B",
+      "reasons": ["a report or working paper by an author at Harvard University (education)"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "unknown",
+              "reason": "the author's other work is not looked up yet"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "unknown"
+        }
+      ],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-64f8acb3d6688278",
+          "revisionId": "sha256:77597b16a320830293de099b662ee87a33eb32a81c2fc28df3234bac38eff88b"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-89be43be7331ddc3",
+          "revisionId": "sha256:2fd96b7a09dea9aa7dce0e4f2b791a3888497e640159095862136914602c8369"
+        }
+      ]
+    },
+    "report, author at a company": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-7a6c316d83586db8",
+      "grade": "C",
+      "reasons": ["a report whose listed authors give no university, government body or research institute"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "A. Writer",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at A Consulting Firm at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "unknown",
+              "reason": "the author's other work is not looked up yet"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "unknown"
+        }
+      ],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": true,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-28cbe8589f0d8b5e",
+          "revisionId": "sha256:bd2f45163d5198a22e3b3cb5047d890da71ca15b49d232366e68b53f69d08830"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-9da6c8362888e504",
+          "revisionId": "sha256:3df3c005850bfa4532c02b6c10f36766600f9ae2c73ae694525db53cb29687a4"
+        }
+      ]
+    },
+    "dissertation": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-bb498da0c4775d0a",
+      "grade": "C",
+      "reasons": ["a dissertation"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "unknown",
+              "reason": "the author's other work is not looked up yet"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "unknown"
+        }
+      ],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": true,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-6960178eb3575ccb",
+          "revisionId": "sha256:b440da60a6d5d97603458bf5463652e93cc920e88fc5bb4d603a2a512f0ef288"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-dcca3ed66e86ef6c",
+          "revisionId": "sha256:b64b284a4fa86d796a048bf39a9ef5b58a13d087e99c1c0d495292295f8d93ee"
+        }
+      ]
+    },
+    "dissertation by Crossref's type only": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-0faea50da9ede965",
+      "grade": "C",
+      "reasons": ["a dissertation"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "unknown",
+              "reason": "the author's other work is not looked up yet"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "unknown"
+        }
+      ],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": true,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-080206b95d0b67c7",
+          "revisionId": "sha256:72a19ec61007f615869c570aecda2df606ee39b50d82204547f4429c6a0d274f"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-acd72bc75e8e48a0",
+          "revisionId": "sha256:3df33fb2c8a9cc2d8e0b966c519736f94b5f040c829d1b3bbaf34b4b18656664"
+        }
+      ]
+    },
+    "no author listed, issued by a publisher": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-ed69999f82da42ff",
+      "grade": "C",
+      "reasons": ["a report whose listed authors give no university, government body or research institute"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "issued by A Statistics Office"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": true,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-64da7e2558cdbba5",
+          "revisionId": "sha256:dd40fb4e0a0c595263a9fd1137d6c65d5183459412d6dae8c59dda2d7ad89110"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-ef72bf4e52aea54a",
+          "revisionId": "sha256:9d2fd597b47e1ceb48c1abe72a06060910212db238936951d268bd0b1e99441f"
+        }
+      ]
+    },
+    "editorial: not a research work": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-8b947fe3f9d6d3a3",
+      "grade": "D",
+      "reasons": ["not a research work: OpenAlex types it as editorial"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "unknown",
+              "reason": "the author's other work is not looked up yet"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "unknown"
+        }
+      ],
+      "authorStanding": "unknown",
+      "use": "context",
+      "weak": true,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-330bbb12fb725a6d",
+          "revisionId": "sha256:35d346fe4fa577ad407029f0a385fd5793afb0257b4eb71b41e5ec5217ac58d3"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-8a8546281d9ea61a",
+          "revisionId": "sha256:c1f383742ca4fd1a2cb7eae8dce9f6159566b65303b6e23ee0f07fdbc9491bb0"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-b8fe973721ada13d",
+          "revisionId": "sha256:0568eb767eab70ac75ee3ef2b79f477b4ef79d9cbf88d2210b6b6b0e83872d14"
+        }
+      ]
+    },
+    "book chapter": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-efa033e1786eb6ea",
+      "grade": "unknown",
+      "reasons": ["a book or chapter: whether its press is a university or academic press is not in the metadata"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "unknown",
+              "reason": "the author's other work is not looked up yet"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "unknown"
+        }
+      ],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-3d0f1919df3829bb",
+          "revisionId": "sha256:946beebc545b6622aa54c4381f1f52532a4f2b96af5c327330a934de1c71b6da"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-e16863971d9f1916",
+          "revisionId": "sha256:053e10f90068fbc40faa2dc1c38f649c1981961fe42f41111b181626e6a07e93"
+        }
+      ]
+    },
+    "conference paper": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-d819b5938ba61949",
+      "grade": "unknown",
+      "reasons": ["a conference paper: whether the conference reviewed it is not on record"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "unknown",
+              "reason": "the author's other work is not looked up yet"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "unknown"
+        }
+      ],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-486e814c7f3b083a",
+          "revisionId": "sha256:36b3d53ea165b8f1f1be2c4b9510899f1234336423fce393e83c577c9db6813b"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-8c2b185dd5b1e79c",
+          "revisionId": "sha256:13fd5a198dde00604456ebddb02cbcf9a164f73eedebd2d157d2b9c15a3ee77f"
+        }
+      ]
+    },
+    "journal neither in DOAJ nor core": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-7da4265076a7eea2",
+      "grade": "unknown",
+      "reasons": [
+        "a journal piece whose review is not on record: the journal is neither in DOAJ nor an OpenAlex core journal"
+      ],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "pass",
+          "reason": "1 author is listed"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [
+        {
+          "name": "Bruce Western",
+          "pillars": {
+            "affiliation": {
+              "result": "met",
+              "reason": "listed at Harvard University at the time of the work"
+            },
+            "peerReviewed": {
+              "result": "unknown",
+              "reason": "the author's other work is not looked up yet"
+            },
+            "community": {
+              "result": "unknown",
+              "reason": "author records and citing works are not looked up yet"
+            }
+          },
+          "standing": "unknown"
+        }
+      ],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "high",
+          "reason": "the 97th percentile of its field and year"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-3d15d46fe5d1831b",
+          "revisionId": "sha256:51f0c47afaa5a9d81026740dc8780c686ed11c08ba172eaff092d7d690db123c"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-92467b8155a32006",
+          "revisionId": "sha256:a076d7c3e15af28b394a5337d81f5fb8af8701ffc7338df522b8bb3267b879f8"
+        },
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-f82698e984cd45bb",
+          "revisionId": "sha256:d653fa59873e51c8414b7bb05dfc9f356f4f3f8ce306a40525fc8cb8f1055ad8"
+        }
+      ]
+    },
+    "journal article OpenAlex does not know": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-3e841ce77ce92b04",
+      "grade": "unknown",
+      "reasons": ["the metadata does not say what kind of work it is"],
+      "gates": {
+        "retraction": {
+          "result": "pass",
+          "reason": "no retraction notice on record"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "unknown",
+          "reason": "no author or issuing body is on record"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "unknown",
+          "reason": "OpenAlex does not know this DOI"
+        },
+        "contest": []
+      },
+      "basis": [
+        {
+          "projectId": "project-1",
+          "objectId": "artifact-8386a957a143be45",
+          "revisionId": "sha256:ce7e3c630356b091e1ee2a87d448ced6f4ad4cd65c91177bc0056edb4e2d042a"
+        }
+      ]
+    },
+    "neither service knows the DOI": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-3707d2835a16c776",
+      "grade": "unknown",
+      "reasons": ["nothing was looked up: the source has no confirmed DOI"],
+      "gates": {
+        "retraction": {
+          "result": "unknown",
+          "reason": "its standing was never looked up"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "unknown",
+          "reason": "no author or issuing body is on record"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "unknown",
+          "reason": "the source has no confirmed DOI, so nothing was looked up"
+        },
+        "contest": []
+      },
+      "basis": []
+    },
+    "source with no DOI": {
+      "rubric": {
+        "id": "authority-rubric",
+        "version": 1,
+        "digest": "sha256:b07a56464faa04863fcebc01c370015790626a4b8669137f641fa42b204f43d1"
+      },
+      "source": "source-add67dbf0e224166",
+      "grade": "unknown",
+      "reasons": ["nothing was looked up: the source has no confirmed DOI"],
+      "gates": {
+        "retraction": {
+          "result": "unknown",
+          "reason": "its standing was never looked up"
+        },
+        "venue": {
+          "result": "unknown",
+          "reason": "no list of predatory or hijacked venues is configured"
+        },
+        "author": {
+          "result": "unknown",
+          "reason": "no author or issuing body is on record"
+        }
+      },
+      "scholarly": "unknown",
+      "authors": [],
+      "authorStanding": "unknown",
+      "use": "evidence",
+      "weak": false,
+      "modifiers": {
+        "accuracy": [],
+        "currency": [],
+        "reception": {
+          "level": "unknown",
+          "reason": "the source has no confirmed DOI, so nothing was looked up"
+        },
+        "contest": []
+      },
+      "basis": []
+    }
+  },
+  "lines": {
+    "journal article, core journal, review presumed": "grade A (peer reviewed: a journal article in an OpenAlex core journal (review presumed)); reception high",
+    "journal article, DOAJ journal, review stated": "grade A (peer reviewed: a journal article in a DOAJ journal); reception high",
+    "retraction notice on record": "grade A; object of study only (peer reviewed: a journal article in an OpenAlex core journal (review presumed); not scholarly: retracted (notice 10.1093/sf/retraction1, 2021-03-02, Crossref, from Retraction Watch)); reception high",
+    "expression of concern": "grade B (a journal article in an OpenAlex core journal (review presumed), but with an expression of concern on record); reception high",
+    "correction on record, and a published reply": "grade A (peer reviewed: a journal article in an OpenAlex core journal (review presumed)); a correction is on record (2012-01-05); reception high; Crossref lists a reply: 10.1093/sf/reply1",
+    "on a configured predatory-venue list": "grade A; object of study only (peer reviewed: a journal article in an OpenAlex core journal (review presumed); not scholarly: the venue (ISSN 0037-7732) is on a test list); reception high",
+    "not on a configured venue list": "grade A (peer reviewed: a journal article in an OpenAlex core journal (review presumed)); reception high",
+    "low reception": "grade A (peer reviewed: a journal article in an OpenAlex core journal (review presumed)); reception low",
+    "reception exactly at the high threshold": "grade A (peer reviewed: a journal article in an OpenAlex core journal (review presumed)); reception high",
+    "reception exactly at the low threshold": "grade A (peer reviewed: a journal article in an OpenAlex core journal (review presumed)); reception typical",
+    "two years old: just old enough to judge reception": "grade A (peer reviewed: a journal article in an OpenAlex core journal (review presumed)); reception high",
+    "too new to judge reception": "grade A (peer reviewed: a journal article in an OpenAlex core journal (review presumed)); reception too-new",
+    "preprint later published in a core journal": "grade A (a preprint later published as 10.1093/sf/soaa001 in Social Forces, a core journal: upgraded, and both are kept); superseded by the published version 10.1093/sf/soaa001; both are kept",
+    "preprint whose published version is listed as retracted": "grade unknown (a preprint whose authors' institutions were not read (OpenAlex holds this DOI as a version of another work and answered only for that work)); superseded by the published version 10.1093/sf/soaa001; both are kept",
+    "preprint, author with an institution": "grade B (a preprint or working paper by an author with a listed institution, not peer reviewed)",
+    "preprint in a repository series, no institution": "grade B (a preprint or working paper in a repository series, not peer reviewed)",
+    "preprint, no institution, outside a repository": "grade C (a preprint whose listed authors give no institution, outside a repository series)",
+    "preprint OpenAlex does not know: authors not read": "grade unknown (a preprint whose authors' institutions were not read (OpenAlex does not know this DOI))",
+    "report, author at a university": "grade B (a report or working paper by an author at Harvard University (education)); reception high",
+    "report, author at a company": "grade C (a report whose listed authors give no university, government body or research institute); reception high",
+    "dissertation": "grade C (a dissertation); reception high",
+    "dissertation by Crossref's type only": "grade C (a dissertation); reception high",
+    "no author listed, issued by a publisher": "grade C (a report whose listed authors give no university, government body or research institute); reception high",
+    "editorial: not a research work": "grade D; context only (not a research work: OpenAlex types it as editorial); reception high",
+    "book chapter": "grade unknown (a book or chapter: whether its press is a university or academic press is not in the metadata); reception high",
+    "conference paper": "grade unknown (a conference paper: whether the conference reviewed it is not on record); reception high",
+    "journal neither in DOAJ nor core": "grade unknown (a journal piece whose review is not on record: the journal is neither in DOAJ nor an OpenAlex core journal); reception high",
+    "journal article OpenAlex does not know": "grade unknown (the metadata does not say what kind of work it is)",
+    "neither service knows the DOI": "grade unknown (nothing was looked up: the source has no confirmed DOI)",
+    "source with no DOI": "grade unknown (nothing was looked up: the source has no confirmed DOI)"
+  }
+}
