@@ -221,7 +221,7 @@ export type InternalPlugin = Plugin<Requirements | Scope.Scope>
  * or a larger buffer, compacts sooner.
  */
 export const RESEARCH_COMPACT_AT = 400_000
-const RESEARCH_AGENTS = ["research", "reader", "critic", "writer"]
+const RESEARCH_AGENTS = ["research", "reader", "critic", "writer", "reviewer"]
 
 // The research harness is loaded only when its flag is on, so `@opencode/research` (Bun-only, unpublished) stays out of
 // core's runtime dependencies and the packed SDK. Its plugin ids are written out here for the same reason.

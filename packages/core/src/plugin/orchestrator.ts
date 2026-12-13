@@ -30,8 +30,23 @@ export const MESSAGE_PARENT = "message_parent"
  */
 export const TIERS = ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]
 
-/** Which tier each agent takes: 0 leads, 1 does deep subagent work, 2 does narrow subagent work. */
-export const TIER_OF: Record<string, 0 | 1 | 2> = {
+/**
+ * The small tier: a cheap model from another family than the Claude tiers above, which any agent
+ * can be put on with `experimental.agent_tiers`. `experimental.small_model` picks it from the models in use, on the
+ * OpenCode Go provider; MiMo 2.6 Flash is the default. Another family is the point: model errors are correlated, more so
+ * within a family (Kim et al. 2025, arXiv:2506.07962), and a model favours its own outputs when judging (Panickssery et
+ * al. 2024, arXiv:2404.13076), so the research critic and reviewer, which check what the Claude tiers wrote, run here.
+ */
+export const SMALL = "opencode-go/mimo-v2.6-flash"
+export const SMALL_MODELS = [SMALL, "opencode-go/hy4-flash", "opencode-go/deepseek-v4.1-flash"] as const
+/** The name that stands for the small tier wherever a model or tier is named: `agent_tiers` and the subagent tool. */
+export const SMALL_TIER = "small"
+
+/** A tier: 0 leads, 1 does deep subagent work, 2 does narrow subagent work, and `small` checks the others' work. */
+export type Tier = 0 | 1 | 2 | typeof SMALL_TIER
+
+/** Which tier each agent takes, unless `experimental.agent_tiers` says otherwise. */
+export const TIER_OF: Record<string, Tier> = {
   orchestrator: 0,
   // Every primary agent starts on the lead tier, so Build and Plan do not fall back to a last-used or first-listed
   // model from another provider.
@@ -42,10 +57,12 @@ export const TIER_OF: Record<string, 0 | 1 | 2> = {
   loop: 0,
   "loop-critic": 0,
   general: 1,
-  critic: 1,
   writer: 1,
   explore: 2,
   reader: 2,
+  // The research critic and reviewer read what the Claude tiers wrote, so they run on another family.
+  critic: SMALL_TIER,
+  reviewer: SMALL_TIER,
 }
 
 /** The model for each tier: a missing tier takes the one above it. Entries that are not "providerID/modelID" are skipped. */
@@ -53,6 +70,24 @@ export function tiers(configured: ReadonlyArray<string> | undefined) {
   const parsed = parse(configured ?? TIERS)
   const chain = parsed.length > 0 ? parsed : parse(TIERS)
   return [0, 1, 2].map((tier) => chain[Math.min(tier, chain.length - 1)]!)
+}
+
+/** The small tier's model: the configured one when it is "providerID/modelID", else the default. */
+export function small(configured: string | undefined) {
+  return parse([configured ?? SMALL])[0] ?? parse([SMALL])[0]!
+}
+
+/** Each agent's tier: the built-in assignment with `experimental.agent_tiers` laid over it. */
+export function assignment(configured: Readonly<Record<string, Tier>> | undefined): Record<string, Tier> {
+  return { ...TIER_OF, ...configured }
+}
+
+/** The models of the tiers, by tier, as the config sets them: `model_tiers` and `small_model`. */
+export function models(
+  experimental: { readonly model_tiers?: ReadonlyArray<string>; readonly small_model?: string } | undefined,
+) {
+  const chain = tiers(experimental?.model_tiers)
+  return { 0: chain[0]!, 1: chain[1]!, 2: chain[2]!, [SMALL_TIER]: small(experimental?.small_model) } as const
 }
 
 function parse(values: ReadonlyArray<string>) {
@@ -232,10 +267,13 @@ export const Tiers = {
   id: "opencode.orchestrator.tiers",
   effect: Effect.fn("OrchestratorPlugin.Tiers")(function* (ctx: Context) {
     const config = yield* Config.Service
-    const chain = tiers(Config.latest(yield* config.entries(), "experimental")?.model_tiers)
-    const advisor = Config.latest(yield* config.entries(), "experimental")?.advisor_model
+    const experimental = Config.latest(yield* config.entries(), "experimental")
+    const chain = models(experimental)
+    const advisor = experimental?.advisor_model
+    // An agent put on a tier whose provider is not connected runs on the model of the agent that sent it: the subagent
+    // tool checks the agent's model is available before using it.
     yield* ctx.agent.transform((editor) => {
-      for (const [id, tier] of Object.entries(TIER_OF))
+      for (const [id, tier] of Object.entries(assignment(experimental?.agent_tiers)))
         if (editor.get(id) !== undefined) editor.update(id, (agent) => void (agent.model = chain[tier]))
     })
     // The advisor is a server tool, which the request builder has no field for, so it is added to the body as sent.

@@ -23,9 +23,11 @@ import { Cause, Duration, Effect, Option, Schema } from "effect"
 import fs from "node:fs"
 import { isIP } from "node:net"
 import path from "node:path"
+import { Answer } from "./answer.js"
 import { Evidence } from "./evidence.js"
 import { GATE, local } from "./gate.js"
 import { Integrity } from "./integrity.js"
+import { Review } from "./review.js"
 import { Screening } from "./screening.js"
 import { Searches } from "./searches.js"
 import { sources } from "./skills.js"
@@ -430,9 +432,49 @@ export const install = Effect.fn("ResearchTools.install")(function* (
               : Effect.logWarning("research could not check a model call against its run's budget", { cause }),
           ),
         )
-  yield* ctx.session.hook("http.request", stop)
+
+  /**
+   * The review comes after the answer, when the run's budget no longer binds, so it has its own: the protocol's
+   * `review` share of the run's model calls (every reviewer of the run together) and input tokens (each reviewer's
+   * session). Past it the reviewer's session is stopped, once, and the answer stands without the rest of the review.
+   */
+  const reviewSpent = (sessionID: Session.ID, run: string) =>
+    Effect.gen(function* () {
+      const graph = store().graph()
+      const share = Review.share(Evidence.protocolOf(graph, run)?.body.budgets ?? {})
+      if (share === undefined) return false
+      if (share.calls !== undefined && Review.calls(graph, run) >= share.calls) return true
+      if (share.tokens === undefined) return false
+      const usage = yield* tokensOf(sessionID)
+      return Option.isSome(usage) && Evidence.inputOf(usage.value) >= share.tokens
+    })
+  const stopReviewer = (event: { readonly sessionID: Session.ID; readonly agent: string; readonly kind: string }) =>
+    event.kind !== "primary" || String(event.agent) !== Review.ID || existing() === undefined
+      ? Effect.void
+      : Effect.gen(function* () {
+          const run = yield* runOf(event.sessionID).pipe(Effect.orElseSucceed(() => "none"))
+          if (run === "none" || !(yield* reviewSpent(event.sessionID, run))) return
+          const key = `${run}:${event.sessionID}:review-share`
+          if (stopped.has(key)) return
+          stopped.add(key)
+          yield* ctx.session.interrupt({ sessionID: event.sessionID } as never).pipe(Effect.ignore)
+          yield* Effect.logWarning("research stopped the reviewer: the run's review share is spent", {
+            sessionID: event.sessionID,
+          })
+          yield* Effect.sleep(STOP_WAIT)
+        }).pipe(
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.interrupt
+              : Effect.logWarning("research could not check the reviewer against its share", { cause }),
+          ),
+        )
+  // One hook for both checks: the reviewer is never a reader or critic, so at most one of them stops a call.
+  const stops = (event: { readonly sessionID: Session.ID; readonly agent: string; readonly kind: string }) =>
+    String(event.agent) === Review.ID ? stopReviewer(event) : stop(event)
+  yield* ctx.session.hook("http.request", stops)
   // A model call over a provider's WebSocket starts with its first frame.
-  yield* ctx.session.hook("experimental.ws.send", stop)
+  yield* ctx.session.hook("experimental.ws.send", stops)
 
   /**
    * The run a session joined through its parent, when it wrote no protocol of its own: a subagent sent by a lead. Such a
@@ -1254,7 +1296,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                 : result.claims
                     .map((item) =>
                       [
-                        `claim ${item.claim}${item.subquestion === undefined ? "" : ` (${item.subquestion})`}, ${item.tier}, by ${item.by}, critic: ${item.critic}`,
+                        `claim ${item.claim}${item.subquestion === undefined ? "" : ` (${item.subquestion})`}, ${item.tier}${item.flags.length === 0 ? "" : ` (${item.flags.join(", ")})`}, by ${item.by}, critic: ${item.critic}`,
                         item.text,
                         ...item.evidence.map((cite) =>
                           cite.quote === undefined
@@ -1283,8 +1325,19 @@ export const install = Effect.fn("ResearchTools.install")(function* (
             run(tool, (call) => {
               const graph = store().graph()
               const integrity = Integrity.latest(store(), graph, call.context.run)
+              const answer = Answer.latest(graph, call.context.run)
+              const review =
+                answer === undefined
+                  ? []
+                  : Review.open(graph, Answer.forReview(store(), answer)).map((finding) => ({
+                      review: finding.listed.review.objectId,
+                      number: finding.number,
+                      sentence: finding.sentence,
+                      issue: finding.issue,
+                    }))
               return {
                 ...Evidence.status(graph, call.context.run, new Date(), usage),
+                ...(review.length === 0 ? {} : { review }),
                 ...(integrity === undefined ? {} : { integrity }),
                 standing: Integrity.standing(store(), graph, call.context.run),
                 searched: Searches.ofRun(store(), call.context.run),
@@ -1319,6 +1372,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                           ...result.unfinished.map((item) => `- ${item.detail}`),
                         ]),
                     ...integrityLines(result.integrity),
+                    ...reviewLines(result.review),
                     ...standingLines(result.standing),
                     ...deniedLines(result.denied),
                     result.rebinding === "off" ? REBINDING_OFF : "",
@@ -1326,6 +1380,80 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                   ]
                     .filter((line) => line !== "")
                     .join("\n"),
+          })),
+        ),
+    })
+
+    editor.add({
+      name: "view",
+      description:
+        "Read this run's composed answer as stored: each sentence numbered from 1, with the id of the claim it rests on. Read the claims themselves with research_claims.",
+      options: { namespace: "research", permission: "research" },
+      input: Schema.Struct({}),
+      output: ViewOutput,
+      execute: (_input, tool) =>
+        run(tool, (call) => {
+          const stored = Answer.latest(store().graph(), call.context.run)
+          if (stored === undefined) throw new Error("this run has no answer yet")
+          const sentences = Answer.sentencesOf(store(), stored)
+          return {
+            answer: stored.artifact.objectId,
+            sentences: sentences.map((sentence, index) => ({
+              number: index + 1,
+              text: sentence.text,
+              ...(sentence.claim === "none" ? {} : { claim: sentence.claim.objectId }),
+            })),
+          }
+        }).pipe(
+          Effect.map((result) => ({
+            output: result,
+            content: [
+              `answer ${result.answer}:`,
+              ...result.sentences.map(
+                (item) =>
+                  `${item.number}. ${item.text} [${item.claim === undefined ? "no claim" : `claim ${item.claim}`}]`,
+              ),
+            ].join("\n"),
+          })),
+        ),
+    })
+
+    editor.add({
+      name: "review",
+      description:
+        "Record your review of the run's composed answer: what held up, and each finding on one sentence (its number in research_view), what is wrong, the claim, evidence or quote id it rests on, and the change you recommend. Advisory: the answer stands whatever the review finds. Only the reviewer may call it.",
+      options: { namespace: "research", permission: "research" },
+      input: Schema.Struct({
+        focus: Schema.Literals(Review.FOCUS).annotate({
+          description: "What you read the answer for, as your brief names it.",
+        }),
+        held: Schema.String.annotate({ description: "What held up in the answer, in one or two sentences." }),
+        findings: Schema.Array(
+          Schema.Struct({
+            sentence: Count.annotate({ description: "The sentence's number, from research_view." }),
+            issue: Schema.String.annotate({ description: "What is wrong with the sentence, in one sentence." }),
+            basis: Schema.String.annotate({
+              description:
+                "The id of the claim, evidence or quote (fragment) that shows it, from research_claims or research_view.",
+            }),
+            change: Schema.String.annotate({ description: "The change you recommend, in one sentence." }),
+          }),
+        ),
+      }),
+      output: ReviewOutput,
+      execute: (input, tool) =>
+        run(tool, (call) => {
+          const stored = Answer.latest(store().graph(), call.context.run)
+          if (stored === undefined) throw new Error("this run has no answer yet: a review reads a composed answer")
+          return Review.record(store(), call, Answer.forReview(store(), stored), {
+            focus: input.focus,
+            held: input.held,
+            findings: input.findings.map((finding) => ({ ...finding, sentence: Number(finding.sentence) })),
+          })
+        }).pipe(
+          Effect.map((result) => ({
+            output: result,
+            content: `review ${result.review}: ${result.findings} findings recorded, on ${result.models.reviewer}${result.sameFamily === undefined ? "" : result.sameFamily ? " (the writer's model family)" : " (another family than the writer's)"}. Only the researcher can accept a finding.`,
           })),
         ),
     })
@@ -1636,6 +1764,7 @@ const ClaimsOutput = Schema.Struct({
       subquestion: Schema.optional(Schema.String),
       by: Schema.String,
       tier: Schema.String,
+      flags: Schema.Array(Schema.String),
       critic: Schema.String,
       evidence: Schema.Array(
         Schema.Struct({
@@ -1730,6 +1859,11 @@ const StatusOutput = Schema.Struct({
       judged: Schema.Array(Schema.Struct({ key: Schema.String, detail: Schema.String, judgment: Ref.Exact })),
     }),
   ),
+  review: Schema.optional(
+    Schema.Array(
+      Schema.Struct({ review: Schema.String, number: Schema.Number, sentence: Schema.Number, issue: Schema.String }),
+    ),
+  ),
   standing: Schema.Struct({
     flagged: Schema.Array(
       Schema.Struct({
@@ -1741,6 +1875,10 @@ const StatusOutput = Schema.Struct({
       }),
     ),
     unchecked: Schema.Array(Schema.String),
+    /** Cited sources whose DOI was not confirmed against their copy: claims quoting them carry `doi-unverified`. */
+    unconfirmed: Schema.Array(
+      Schema.Struct({ source: Schema.String, doi: Schema.String, claims: Schema.Array(Schema.String) }),
+    ),
   }),
   /** What this unattended run asked for and was denied, because nobody was present to approve it. */
   denied: Schema.Array(
@@ -1798,10 +1936,34 @@ function standingLines(standing: ReturnType<typeof Integrity.standing>) {
       : [
           `${standing.unchecked.length} cited ${standing.unchecked.length === 1 ? "source was" : "sources were"} never looked up for retractions (library_standing looks them up): ${standing.unchecked.join(", ")}`,
         ]),
+    ...(standing.unconfirmed.length === 0
+      ? []
+      : [
+          "sources whose DOI the library could not confirm against their copy, so the DOI may name another work (claims quoting them carry doi-unverified; library_add with the right DOI confirms one):",
+          ...standing.unconfirmed.map(
+            (item) =>
+              `- source ${item.source}: DOI ${item.doi}; cited by ${item.claims.map((claim) => `claim ${claim}`).join(", ")}`,
+          ),
+        ]),
   ]
 }
 
 /** The last draft's integrity verdict as `research_status` prints it. */
+/** The answer's open review findings: advisory, so they are listed, never owed. */
+function reviewLines(
+  review:
+    | readonly { readonly review: string; readonly number: number; readonly sentence: number; readonly issue: string }[]
+    | undefined,
+) {
+  if (review === undefined || review.length === 0) return []
+  return [
+    "review findings no researcher has accepted (advisory; the answer stands, and only the researcher can accept one):",
+    ...review.map(
+      (item) => `- review ${item.review}, finding ${item.number}, sentence ${item.sentence}: ${item.issue}`,
+    ),
+  ]
+}
+
 function integrityLines(integrity: ReturnType<typeof Integrity.latest>) {
   if (integrity === undefined) return []
   return [
@@ -1860,6 +2022,21 @@ function budgetLine(budget: Evidence.Budget) {
     ? `${line}. The run has reached its wrap-up point: searching, reading, readers and critics are refused, and running readers and critics are stopped. Send the writer now to compose the answer from what the run holds; what is left is disclosed as unfinished. At the limit itself every session of the run is stopped, the writer's too.`
     : line
 }
+
+const ViewOutput = Schema.Struct({
+  answer: Schema.String,
+  sentences: Schema.Array(
+    Schema.Struct({ number: Schema.Number, text: Schema.String, claim: Schema.optional(Schema.String) }),
+  ),
+})
+
+const ReviewOutput = Schema.Struct({
+  review: Schema.String,
+  findings: Schema.Number,
+  models: Schema.Struct({ reviewer: Schema.String, writer: Schema.String }),
+  sameFamily: Schema.optional(Schema.Boolean),
+  receipt: Schema.String,
+})
 
 const AnswerOutput = Schema.Struct({ answer: Schema.String, receipt: Schema.String, markdown: Schema.String })
 

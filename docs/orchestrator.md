@@ -29,16 +29,26 @@ Agents get their model by tier, from the lead down:
 | Tier                | Agents                                                             | Default                                  |
 | ------------------- | ------------------------------------------------------------------ | ---------------------------------------- |
 | 0, lead             | `orchestrator`, `build`, `plan`, `research`, `loop`, `loop-critic` | `anthropic/claude-sonnet-5-5`            |
-| 1, deep subagents   | `general`, `critic`, `writer`                                      | `anthropic/claude-haiku-5-5`             |
+| 1, deep subagents   | `general`, `writer`                                                | `anthropic/claude-haiku-5-5`             |
 | 2, narrow subagents | `explore`, `reader`                                                | the tier-1 model unless a third is given |
+| `small`             | `critic`, `reviewer`                                               | `opencode-go/mimo-v2.6-flash`            |
 
 Swap the chain with `experimental.model_tiers`, lead first. A missing tier takes the one above it, and entries that are
 not `providerID/modelID` are skipped. An agent's own `model` in config still wins.
+
+The `small` tier sits outside the chain: a cheap model from another family, so the agents that check the team's work
+(the critic and the reviewer) do not share the writer's blind spots. `experimental.small_model` picks it; the choices
+are `opencode-go/mimo-v2.6-flash` (default), `opencode-go/hy4-flash` and `opencode-go/deepseek-v4.1-flash`, and any
+other `providerID/modelID` also works. `experimental.agent_tiers` moves any agent to any tier, `small` included
+(`{"critic": 1}` puts the critic back on Haiku). The `subagent` tool takes `model: "small"` too. When the small model's
+provider is not connected, the subagent runs on its sender's model, and the model receipts record what each call used.
 
 ```jsonc title="opencode.jsonc"
 {
   "experimental": {
     "model_tiers": ["anthropic/claude-opus-5-5", "anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"],
+    "small_model": "opencode-go/hy4-flash",
+    "agent_tiers": { "general": "small", "critic": 1 },
   },
 }
 ```

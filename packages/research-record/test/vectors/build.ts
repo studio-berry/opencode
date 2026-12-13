@@ -721,6 +721,48 @@ if (import.meta.main) {
       },
     ),
   )
+  // Revision 5: an independent review of the answer on another model family, and the researcher accepting a finding.
+  const reviewer = { voice: "agent", id: "reviewer" } as const
+  const review = add(
+    "judgment review",
+    12,
+    base(
+      "judgment",
+      "judgment-review",
+      reviewer,
+      { ...inSession("call-review", reviewer), session: "session-reviewer-1" },
+      {
+        type: "review",
+        reason: "The density figures match their quote.",
+        answer,
+        focus: "statistics",
+        models: { reviewer: "opencode-go/mimo-v2.6-flash", writer: "anthropic/claude-haiku-5-5" },
+        findings: [
+          {
+            sentence: 1,
+            issue: "The sentence gives the fall in points without the years it spans.",
+            basis: claim,
+            change: "Say the fall ran from 1979 to 2019.",
+          },
+          {
+            sentence: 2,
+            issue: "The computed share rests on one table.",
+            basis: evidence2,
+            change: "Name the table the share is computed from.",
+          },
+        ],
+      },
+    ),
+  )
+  decision(13, "decision review acceptance", {
+    type: "review-acceptance",
+    reason: "The years belong in the sentence.",
+    attestation: attested,
+    review,
+    finding: 1,
+    answer,
+    rests: Canonical.digest([claim], ALGORITHM),
+  })
   const bytes = encoder.encode(TEXT)
   const multibyte = "façade naïveté ✓"
   const start = encoder.encode(TEXT.slice(0, TEXT.indexOf(multibyte))).length

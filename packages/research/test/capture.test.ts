@@ -67,6 +67,7 @@ describe("budgets", () => {
       inputTokens: 60_000_000,
       reserve: 0.1,
       critic: 0.35,
+      review: 0.1,
     })
   })
 
