@@ -22049,6 +22049,9 @@
               "live_delivery": {
                 "type": "boolean"
               },
+              "loop_mode": {
+                "type": "boolean"
+              },
               "mcp_apps": {
                 "type": "boolean"
               },

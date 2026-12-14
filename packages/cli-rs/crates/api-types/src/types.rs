@@ -14804,6 +14804,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live_delivery: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loop_mode: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_apps: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sidebar_multi_select: Option<bool>,

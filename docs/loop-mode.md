@@ -1,9 +1,10 @@
 # Loop mode
 
 Fork-only (`packages/core/src/plugin/loop.ts`, `loop/model.ts`). Loop mode drives one measurable goal through an
-experiment tree, after alphaXiv/OpenResearch's auto-research loop. It also replaces upstream's `/goal`.
+experiment tree, after alphaXiv/OpenResearch's auto-research loop. While it is on, it also replaces upstream's `/goal`.
 
-It is always on: no flag is needed.
+It is off by default in every build. Turn it on with `OPENCODE_FLAGS=loop_mode` or `experimental.loop_mode: true`
+(`all` and `all_flags` leave it off). With it off, `/goal` is upstream's goal reviewer and the `loop_*` tools are absent.
 
 ## Two kinds of loop
 

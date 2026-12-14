@@ -505,15 +505,6 @@ describe("LocationServiceMap", () => {
             "edit",
             "glob",
             "grep",
-            // Fork-only: loop mode's tools (the loop plugin is not flag-gated).
-            "loop_contract",
-            "loop_judge",
-            "loop_move",
-            "loop_node",
-            "loop_propose_skill",
-            "loop_review",
-            "loop_run",
-            "loop_status",
             // Fork-only: the orchestrator plugin's subagent-to-parent messaging tool.
             "message_parent",
             "patch",
@@ -536,15 +527,6 @@ describe("LocationServiceMap", () => {
             "edit",
             "glob",
             "grep",
-            // Fork-only: loop mode's tools (the loop plugin is not flag-gated).
-            "loop_contract",
-            "loop_judge",
-            "loop_move",
-            "loop_node",
-            "loop_propose_skill",
-            "loop_review",
-            "loop_run",
-            "loop_status",
             // Fork-only: the orchestrator plugin's subagent-to-parent messaging tool.
             "message_parent",
             "patch",

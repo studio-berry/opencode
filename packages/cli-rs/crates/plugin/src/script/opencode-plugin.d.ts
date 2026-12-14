@@ -1495,6 +1495,7 @@ declare module "opencode:plugin" {
       rich_media?: boolean
       research?: boolean
       live_delivery?: boolean
+      loop_mode?: boolean
       mcp_apps?: boolean
       sidebar_multi_select?: boolean
       env_secrets?: boolean
