@@ -41,7 +41,9 @@ const frozen = JSON.parse(fs.readFileSync(path.join(root, "frozen.json"), "utf8"
  * Every rubric version this build can rate under, by number. A frozen version stays here after the next one ships, and
  * keeps rating its frozen cards as it did, so that rating receipts made under it still replay (FREEZE.md).
  */
-const RUBRICS: Record<string, Rating.Rubric> = { "1": Rating.V1 }
+const RUBRICS: Record<string, Rating.Rubric> = Object.fromEntries(
+  Rating.RUBRICS.map((rubric) => [String(rubric.version), rubric]),
+)
 
 /** A source file's digest, with line endings made LF first, so a Windows checkout pins the same as CI. */
 function sourceDigest(file: string) {
@@ -67,7 +69,7 @@ describe("the authority rubric is frozen", () => {
 
   test("new ratings use the current frozen version", () => {
     expect(Object.keys(rubrics.versions)).toContain(String(rubrics.current))
-    expect(Rating.V1.version).toBe(rubrics.current)
+    expect(Rating.CURRENT.version).toBe(rubrics.current)
   })
 
   test("the current rubric's code is the frozen code", () => {
@@ -111,17 +113,19 @@ describe("the authority rubric is frozen", () => {
     }),
   )
 
-  test("the same answers, read into cards again by library.add, still get the frozen v1 ratings", async () => {
-    // A change in how a card is read from stored answers would change a replayed rating receipt under the same rubric.
-    const ratings = ratingsAt(rubrics.versions["1"]!.cases[1])
-    const built = await build()
-    expect(built.map((item) => item.name)).toEqual(Object.keys(ratings.ratings))
-    // A fresh store gives the source and its stored answers new ids, so those are left out of the comparison.
-    built.forEach((item) => {
-      expect(judgment(item.rated), item.name).toEqual(judgment(ratings.ratings[item.name]!))
-      expect(item.line, item.name).toBe(ratings.lines[item.name]!)
-    })
-  })
+  Object.keys(rubrics.versions).forEach((version) =>
+    test(`the same answers, read into cards again by library.add, still get the frozen v${version} ratings`, async () => {
+      // A change in how a card is read from stored answers would change a replayed rating receipt under the same rubric.
+      const ratings = ratingsAt(rubrics.versions[version]!.cases[1])
+      const built = await build(Number(version))
+      expect(built.map((item) => item.name)).toEqual(Object.keys(ratings.ratings))
+      // A fresh store gives the source and its stored answers new ids, so those are left out of the comparison.
+      built.forEach((item) => {
+        expect(judgment(item.rated), item.name).toEqual(judgment(ratings.ratings[item.name]!))
+        expect(item.line, item.name).toBe(ratings.lines[item.name]!)
+      })
+    }),
+  )
 })
 
 describe("the PDF extractor is frozen", () => {
