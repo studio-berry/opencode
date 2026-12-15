@@ -227,6 +227,12 @@ import type {
   ExperimentalSkillFileOutput,
   RpcCallInput,
   RpcCallOutput,
+  ExperimentalResearchStartInput,
+  ExperimentalResearchStartOutput,
+  ExperimentalResearchStatusInput,
+  ExperimentalResearchStatusOutput,
+  ExperimentalResearchAnswerInput,
+  ExperimentalResearchAnswerOutput,
   EventSubscribeInput,
   EventSubscribeOutput,
   PtyListInput,
@@ -1588,6 +1594,45 @@ export function make(options: ClientOptions) {
               declaredStatuses: [400, 401, 404, 502],
               empty: false,
               binary: true,
+            },
+            requestOptions,
+          ),
+      },
+      research: {
+        start: (input: ExperimentalResearchStartInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalResearchStartOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/research/runs`,
+              query: { location: input["location"] },
+              body: { question: input["question"], effort: input["effort"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 500, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        status: (input: ExperimentalResearchStatusInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalResearchStatusOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/research/runs/${encodeURIComponent(input.id)}`,
+              query: { location: input["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 500, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        answer: (input: ExperimentalResearchAnswerInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalResearchAnswerOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/research/runs/${encodeURIComponent(input.id)}/answer`,
+              query: { location: input["location"], format: input["format"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 500, 503],
+              empty: false,
             },
             requestOptions,
           ),

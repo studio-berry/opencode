@@ -2193,6 +2193,114 @@ export interface RpcApi<E = never> {
   readonly call: RpcCallOperation<E>
 }
 
+export type ExperimentalResearchStartInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly question: string
+  readonly effort?: "fast" | "standard" | "deep" | undefined
+}
+export type ExperimentalResearchStartOutput = {
+  readonly location: Location.PublicRef
+  readonly data: { readonly id: string; readonly sessionID: string; readonly directory: string }
+}
+export type ExperimentalResearchStartOperation<E = never> = (
+  input: ExperimentalResearchStartInput,
+) => Effect.Effect<ExperimentalResearchStartOutput, E>
+
+export type ExperimentalResearchStatusInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalResearchStatusOutput = {
+  readonly location: Location.PublicRef
+  readonly data: {
+    readonly id: string
+    readonly sessionID?: string | undefined
+    readonly run?: string | undefined
+    readonly stage: "scoping" | "researching" | "answered"
+    readonly running: boolean
+    readonly outcome?: "succeeded" | "failed" | "interrupted" | undefined
+    readonly question?: string | undefined
+    readonly effort?: "fast" | "standard" | "deep" | undefined
+    readonly answer?: string | undefined
+    readonly account?:
+      | {
+          readonly asked: ReadonlyArray<string>
+          readonly answered: ReadonlyArray<string>
+          readonly disclosed: ReadonlyArray<string>
+          readonly missing: ReadonlyArray<string>
+        }
+      | undefined
+    readonly claims?: number | undefined
+    readonly gaps?: number | undefined
+    readonly open: ReadonlyArray<{
+      readonly subquestion?: string | undefined
+      readonly claim?: string | undefined
+      readonly detail: string
+      readonly close: string
+    }>
+    readonly unfinished: ReadonlyArray<{
+      readonly subquestion?: string | undefined
+      readonly claim?: string | undefined
+      readonly detail: string
+      readonly close: string
+    }>
+    readonly budget?: unknown | undefined
+    readonly cost?: { readonly usd: number; readonly sessions: number; readonly unread: number } | undefined
+    readonly denied: ReadonlyArray<{
+      readonly action: string
+      readonly resources: ReadonlyArray<string>
+      readonly agent: string
+      readonly receipt: string
+    }>
+    readonly integrity?: unknown | undefined
+    readonly standing?: unknown | undefined
+    readonly searched?:
+      | ReadonlyArray<{
+          readonly provider: string
+          readonly name: string
+          readonly calls: number
+          readonly works: number
+        }>
+      | undefined
+    readonly screening?: unknown | undefined
+    readonly review?:
+      | ReadonlyArray<{
+          readonly review: string
+          readonly number: number
+          readonly sentence: number
+          readonly issue: string
+        }>
+      | undefined
+  }
+}
+export type ExperimentalResearchStatusOperation<E = never> = (
+  input: ExperimentalResearchStatusInput,
+) => Effect.Effect<ExperimentalResearchStatusOutput, E>
+
+export type ExperimentalResearchAnswerInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly format?: "view" | "html" | "markdown" | undefined
+}
+export type ExperimentalResearchAnswerOutput = {
+  readonly location: Location.PublicRef
+  readonly data: {
+    readonly run: string
+    readonly answer: string
+    readonly view?: unknown | undefined
+    readonly text?: string | undefined
+  }
+}
+export type ExperimentalResearchAnswerOperation<E = never> = (
+  input: ExperimentalResearchAnswerInput,
+) => Effect.Effect<ExperimentalResearchAnswerOutput, E>
+
+export interface ExperimentalResearchApi<E = never> {
+  readonly start: ExperimentalResearchStartOperation<E>
+  readonly status: ExperimentalResearchStatusOperation<E>
+  readonly answer: ExperimentalResearchAnswerOperation<E>
+}
+
 export type EventSubscribeInput = {
   readonly types?:
     | ReadonlyArray<
@@ -3598,6 +3706,7 @@ export interface AppApi<E = never> {
     readonly integration: ExperimentalIntegrationApi<E>
     readonly mcp: ExperimentalMcpApi<E>
     readonly file: ExperimentalFileApi<E>
+    readonly research: ExperimentalResearchApi<E>
     readonly migration: ExperimentalMigrationApi<E>
     readonly usage: ExperimentalUsageApi<E>
     readonly flag: ExperimentalFlagApi<E>
