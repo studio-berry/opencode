@@ -66,6 +66,30 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
     description:
       'Models from the lead down, as "providerID/modelID": the orchestrator and research lead use the first, subagents such as general, critic and writer the second, and narrow subagents such as explore and reader the third (or the second when there is no third). Defaults to ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]. An agent\'s own model in config still wins.',
   }),
+  // Fork-only (studio-berry/opencode): read by core's orchestrator and consult plugins.
+  advisor: Schema.Struct({
+    model: Schema.Union([Schema.String, Schema.Literal(false)])
+      .pipe(optional)
+      .annotate({
+        description:
+          'The Anthropic advisor, as "providerID/modelID": Anthropic steps consult it through Anthropic\'s advisor tool, and research agents on Anthropic consult it through the harness so its advice reaches the record. Offered only where it ranks above the model doing the work. Defaults to "anthropic/claude-opus-5-5"; false turns it off.',
+      }),
+    outside: Schema.Union([Schema.String, Schema.Array(Schema.String), Schema.Literal(false)])
+      .pipe(optional)
+      .annotate({
+        description:
+          'The outside advisor for providers other than Anthropic, as "providerID/modelID" or a list with one per provider. A step gets it only when its provider has an entry that outranks its model. Off by default.',
+      }),
+    max_per_run: NonNegativeInt.pipe(optional).annotate({
+      description:
+        "Consults allowed per run (a root session and its subagents) through the harness-run advisor. Defaults to 8.",
+    }),
+  })
+    .pipe(optional)
+    .annotate({
+      description:
+        "The advisor: how work steps up to a stronger model. Replaces advisor_model and consult_model, which still work as aliases.",
+    }),
   // Fork-only (studio-berry/opencode): read by core's orchestrator plugin and the subagent tool.
   small_model: Schema.String.pipe(optional).annotate({
     description:
@@ -83,7 +107,14 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
     .pipe(optional)
     .annotate({
       description:
-        'The stronger model that agents consult through the Anthropic advisor tool, as "providerID/modelID". It is the only way work steps up to a bigger model. Offered only where it ranks above the model doing the work. Defaults to "anthropic/claude-opus-5-5"; false turns it off.',
+        'The stronger model that agents consult through the Anthropic advisor tool, as "providerID/modelID". It is the only way work steps up to a bigger model. Offered only where it ranks above the model doing the work. Defaults to "anthropic/claude-opus-5-5"; false turns it off. Alias of advisor.model.',
+    }),
+  // Fork-only (studio-berry/opencode): read by core's consult plugin.
+  consult_model: Schema.Union([Schema.String, Schema.Array(Schema.String), Schema.Literal(false)])
+    .pipe(optional)
+    .annotate({
+      description:
+        'The outside advisor: the stronger model that agents on providers other than Anthropic consult through the `advisor` tool, as "providerID/modelID", or a list with one per provider. A step gets the tool only when its provider has an entry that outranks its model. Anthropic steps use the Anthropic advisor (advisor_model) instead. Off by default; false turns it off. Alias of advisor.outside.',
     }),
   location_idle_timeout: Schema.Union([Schema.DurationFromString, Schema.Literal(false)])
     .pipe(optional)

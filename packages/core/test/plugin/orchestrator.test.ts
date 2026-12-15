@@ -367,6 +367,17 @@ describe("OrchestratorPlugin", () => {
     }),
   )
 
+  it.effect("leaves research agents to the harness-run advisor, so their advice reaches the record", () =>
+    Effect.gen(function* () {
+      const { http } = yield* install()
+      const step = { ...sending("primary", "claude-haiku-5-5", { tools: [{ name: "read" }] }), agent: "reader" }
+      yield* Effect.forEach(http, (hook) => hook(step as unknown as SessionHttpRequest))
+      expect(yield* Effect.promise(() => step.request.json())).toEqual({ tools: [{ name: "read" }] })
+      // The beta stays, so a history holding earlier native advice is still accepted.
+      expect(step.request.headers.get("anthropic-beta")).toBe(OrchestratorPlugin.ADVISOR_BETA)
+    }),
+  )
+
   it.effect("leaves requests alone with the advisor turned off", () =>
     Effect.gen(function* () {
       const { http } = yield* install(undefined, false)

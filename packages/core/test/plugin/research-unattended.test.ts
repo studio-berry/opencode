@@ -575,6 +575,7 @@ describe("an unattended research run", () => {
         "message_parent",
         "todowrite",
         "skill",
+        "advisor",
         "execute",
         "library_find",
         "evidence_quote",
@@ -594,6 +595,8 @@ describe("an unattended research run", () => {
       expect(Object.keys(run.tools)).toEqual(ALL.filter((name) => Unattended.offered(name)))
       expect(Object.keys(run.tools)).not.toContain("shell")
       expect(Object.keys(run.tools)).not.toContain("question")
+      // The harness-run advisor asks nobody, so an unattended run keeps it.
+      expect(Object.keys(run.tools)).toContain("advisor")
       // An MCP server named \`library\` does not get its tools in by their prefix.
       expect(Object.keys(run.tools)).not.toContain("library_from_mcp")
       expect(Object.keys(chat.tools)).toEqual(ALL)

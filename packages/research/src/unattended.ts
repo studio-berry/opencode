@@ -57,6 +57,8 @@ export const OFFERED: ReadonlySet<string> = new Set([
   "message_parent",
   "todowrite",
   "skill",
+  // core's harness-run advisor: one model call that asks nobody and returns text, recorded like any other call.
+  "advisor",
   "read",
   "glob",
   "grep",

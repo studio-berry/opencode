@@ -132,6 +132,7 @@ import { McpSkillPlugin } from "./mcp-skill.js"
 import { VcsHgPlugin } from "./vcs/hg.js"
 import { ToolInputRepairPlugin } from "./tool-input-repair.js"
 import { OptimizePlugin } from "./optimize.js"
+import { ConsultPlugin } from "./consult.js"
 import { VcsGitPlugin } from "./vcs/git.js"
 import { VerbosityPlugin } from "./verbosity.js"
 import { WarmingPlugin } from "./warming.js"
@@ -324,6 +325,8 @@ const pre = [
   Research,
   // Fork-only: model tiers for the orchestrator and subagents, after Research so they cover its agents.
   OrchestratorPlugin.Tiers,
+  // Fork-only: the outside advisor, for providers the Anthropic advisor tool does not reach.
+  ConsultPlugin.Plugin,
   WarmingPlugin.Plugin,
 ] as const satisfies readonly InternalPlugin[]
 

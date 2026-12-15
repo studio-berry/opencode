@@ -22150,6 +22150,45 @@
                   "type": "string"
                 }
               },
+              "advisor": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean",
+                        "enum": [false]
+                      }
+                    ]
+                  },
+                  "outside": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      {
+                        "type": "boolean",
+                        "enum": [false]
+                      }
+                    ]
+                  },
+                  "max_per_run": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "additionalProperties": false
+              },
               "small_model": {
                 "type": "string"
               },
@@ -22172,6 +22211,23 @@
                 "anyOf": [
                   {
                     "type": "string"
+                  },
+                  {
+                    "type": "boolean",
+                    "enum": [false]
+                  }
+                ]
+              },
+              "consult_model": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   },
                   {
                     "type": "boolean",
