@@ -3214,6 +3214,78 @@ declare module "opencode:plugin" {
 
   export type RelativePath = string
 
+  export type ResearchAnswer = {
+    run: string
+    answer: string
+    view?: unknown
+    text?: string
+  }
+
+  export type ResearchStarted = {
+    id: string
+    sessionID: string
+    directory: string
+  }
+
+  export type ResearchStatus = {
+    id: string
+    sessionID?: string
+    run?: string
+    stage: "scoping" | "researching" | "answered"
+    running: boolean
+    outcome?: "succeeded" | "failed" | "interrupted"
+    question?: string
+    effort?: "fast" | "standard" | "deep"
+    answer?: string
+    account?: {
+      asked: string[]
+      answered: string[]
+      disclosed: string[]
+      missing: string[]
+    }
+    claims?: number | "Infinity" | "-Infinity" | "NaN"
+    gaps?: number | "Infinity" | "-Infinity" | "NaN"
+    open: Array<{
+      subquestion?: string
+      claim?: string
+      detail: string
+      close: string
+    }>
+    unfinished: Array<{
+      subquestion?: string
+      claim?: string
+      detail: string
+      close: string
+    }>
+    budget?: unknown
+    cost?: {
+      usd: number | "Infinity" | "-Infinity" | "NaN"
+      sessions: number | "Infinity" | "-Infinity" | "NaN"
+      unread: number | "Infinity" | "-Infinity" | "NaN"
+    }
+    denied: Array<{
+      action: string
+      resources: string[]
+      agent: string
+      receipt: string
+    }>
+    integrity?: unknown
+    standing?: unknown
+    searched?: Array<{
+      provider: string
+      name: string
+      calls: number | "Infinity" | "-Infinity" | "NaN"
+      works: number | "Infinity" | "-Infinity" | "NaN"
+    }>
+    screening?: unknown
+    review?: Array<{
+      review: string
+      number: number | "Infinity" | "-Infinity" | "NaN"
+      sentence: number | "Infinity" | "-Infinity" | "NaN"
+      issue: string
+    }>
+  }
+
   export type RpcOutput = {
     output?: unknown
   }
@@ -5322,6 +5394,31 @@ declare module "opencode:plugin" {
             until?: number
           }) => Promise<PushSettings>
         }
+      }
+      research: {
+        answer: (input: {
+          id: string
+          location?: { directory?: string }
+          format?: "view" | "html" | "markdown"
+        }) => Promise<{
+          location: LocationPublicRef
+          data: ResearchAnswer
+        }>
+        start: (input: {
+          location?: { directory?: string }
+          question: string
+          effort?: "fast" | "standard" | "deep"
+        }) => Promise<{
+          location: LocationPublicRef
+          data: ResearchStarted
+        }>
+        status: (input: {
+          id: string
+          location?: { directory?: string }
+        }) => Promise<{
+          location: LocationPublicRef
+          data: ResearchStatus
+        }>
       }
       secret: {
         list: (input?: {

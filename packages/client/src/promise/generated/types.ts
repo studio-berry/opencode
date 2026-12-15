@@ -371,6 +371,49 @@ export type CommandInfo = { name: string; description?: string }
 
 export type RpcOutput = { output?: any }
 
+export type ResearchStarted = { id: string; sessionID: string; directory: string }
+
+export type ResearchStatus = {
+  id: string
+  sessionID?: string
+  run?: string
+  stage: "scoping" | "researching" | "answered"
+  running: boolean
+  outcome?: "succeeded" | "failed" | "interrupted"
+  question?: string
+  effort?: "fast" | "standard" | "deep"
+  answer?: string
+  account?: { asked: Array<string>; answered: Array<string>; disclosed: Array<string>; missing: Array<string> }
+  claims?: number | "Infinity" | "-Infinity" | "NaN"
+  gaps?: number | "Infinity" | "-Infinity" | "NaN"
+  open: Array<{ subquestion?: string; claim?: string; detail: string; close: string }>
+  unfinished: Array<{ subquestion?: string; claim?: string; detail: string; close: string }>
+  budget: JsonValue
+  cost?: {
+    usd: number | "Infinity" | "-Infinity" | "NaN"
+    sessions: number | "Infinity" | "-Infinity" | "NaN"
+    unread: number | "Infinity" | "-Infinity" | "NaN"
+  }
+  denied: Array<{ action: string; resources: Array<string>; agent: string; receipt: string }>
+  integrity: JsonValue
+  standing: JsonValue
+  searched?: Array<{
+    provider: string
+    name: string
+    calls: number | "Infinity" | "-Infinity" | "NaN"
+    works: number | "Infinity" | "-Infinity" | "NaN"
+  }>
+  screening: JsonValue
+  review?: Array<{
+    review: string
+    number: number | "Infinity" | "-Infinity" | "NaN"
+    sentence: number | "Infinity" | "-Infinity" | "NaN"
+    issue: string
+  }>
+}
+
+export type ResearchAnswer = { run: string; answer: string; view: JsonValue; text?: string }
+
 export type PermissionReply = "once" | "always" | "reject"
 
 export type PtyID = string
@@ -3858,6 +3901,14 @@ export type RpcInternalError = {
 export const isRpcInternalError = (value: unknown): value is RpcInternalError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "RpcInternalError"
 
+export type ResearchNotFoundError = {
+  readonly _tag: "ResearchNotFoundError"
+  readonly id: string
+  readonly message: string
+}
+export const isResearchNotFoundError = (value: unknown): value is ResearchNotFoundError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ResearchNotFoundError"
+
 export type PtyNotFoundError = { readonly _tag: "PtyNotFoundError"; readonly ptyID: string; readonly message: string }
 export const isPtyNotFoundError = (value: unknown): value is PtyNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "PtyNotFoundError"
@@ -5094,6 +5145,29 @@ export type RpcCallInput = {
 }
 
 export type RpcCallOutput = RpcOutput
+
+export type ExperimentalResearchStartInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly question: string
+  readonly effort?: "fast" | "standard" | "deep" | undefined
+}
+
+export type ExperimentalResearchStartOutput = { location: LocationPublicRef; data: ResearchStarted }
+
+export type ExperimentalResearchStatusInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalResearchStatusOutput = { location: LocationPublicRef; data: ResearchStatus }
+
+export type ExperimentalResearchAnswerInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly format?: "view" | "html" | "markdown" | undefined
+}
+
+export type ExperimentalResearchAnswerOutput = { location: LocationPublicRef; data: ResearchAnswer }
 
 export type EventSubscribeInput = {
   readonly types?:

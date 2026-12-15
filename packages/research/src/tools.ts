@@ -17,6 +17,7 @@ import {
 import { Ref, ResearchRecord } from "@opencode/research-record"
 import type { Store } from "@opencode/research-store"
 import type { Session } from "@opencode/schema/session"
+import { Research } from "@opencode/schema/research"
 import { unattended } from "@opencode/schema/session-metadata"
 import { Tool } from "@opencode/schema/tool"
 import { Cause, Duration, Effect, Option, Schema } from "effect"
@@ -30,7 +31,7 @@ import { Integrity } from "./integrity.js"
 import { Review } from "./review.js"
 import { Screening } from "./screening.js"
 import { Searches } from "./searches.js"
-import { sources } from "./skills.js"
+import { choose, chosen, DEFAULT, registry, sources } from "./skills.js"
 
 /**
  * A count the model passes. Models often send it as a string ("10"); in an evaluation run that refused about 900 calls in 16 standard
@@ -39,6 +40,8 @@ import { sources } from "./skills.js"
 export const Count = Schema.Union([Schema.Number, Schema.NumberFromString.check(Schema.isFinite())])
 
 export const PROGRAM = "research@2.3.0"
+
+const decodeEffort = Schema.decodeUnknownOption(Research.Effort)
 
 /** True once a count has reached the point where its run's wrap-up starts. */
 const reached = (spent: { readonly used: number; readonly wrapUp?: number; readonly limit?: number }) => {
@@ -54,6 +57,15 @@ const STOP_WAIT = Duration.seconds(10)
 
 /** The permission that starts a run, apart from the rest of `research`: only a lead is given it. */
 export const PROTOCOL = "research_protocol"
+
+/** How the protocol's `skills` reads to the lead: what it does and every skill there is to choose from. */
+const SKILLS = [
+  "The method skills this run works under, by id, chosen before the first search and pinned on every receipt. Leave it out for the defaults. A list replaces the defaults, so it must give every role at least one skill. Each skill goes to the agents of its roles.",
+  ...registry.map(
+    (skill) =>
+      `- ${skill.id} (${skill.roles.join(", ")}${skill.default ? "; default" : ""}${skill.required ? "; always included" : ""}): ${skill.description}`,
+  ),
+].join("\n")
 
 const failure = (error: unknown) =>
   error instanceof Tool.Error
@@ -112,8 +124,8 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     Effect.map(runOf(tool.sessionID), (run) => ({
       program: PROGRAM,
       key: keyOf(tool.id),
-      // The skills in the calling agent's instructions: every receipt the call writes pins them.
-      skills: sources(tool.agent),
+      // The skills in the calling agent's instructions, as its run chose them: every receipt the call writes pins them.
+      skills: sources(tool.agent, undefined, run === "none" ? DEFAULT : chosen(store(), run)),
       context: {
         run,
         session: tool.sessionID,
@@ -163,6 +175,13 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     ctx.session.get({ sessionID }).pipe(
       Effect.map((session) => unattended(session.metadata)),
       Effect.orElseSucceed(() => true),
+    )
+
+  /** The effort the session was started with through the research API, if any (`Research.EFFORT`). */
+  const heldEffort = (sessionID: Session.ID) =>
+    ctx.session.get({ sessionID }).pipe(
+      Effect.map((session) => Option.getOrUndefined(decodeEffort(session.metadata?.[Research.EFFORT]))),
+      Effect.orElseSucceed(() => undefined),
     )
 
   /** A session's usage so far, as OpenCode keeps it; none when the session cannot be read. */
@@ -512,7 +531,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                     {
                       program: PROGRAM,
                       key: `script:${event.id}`,
-                      skills: sources(event.agent),
+                      skills: sources(event.agent, undefined, chosen(store(), run)),
                       context: {
                         run,
                         session: event.sessionID,
@@ -532,7 +551,42 @@ export const install = Effect.fn("ResearchTools.install")(function* (
   // Read once, when the plugin loads: a run's search source cannot change under it (see Search.VARIABLE).
   const searchMode = Search.mode()
 
-  return yield* ctx.tool.transform((editor) => {
+  /** What `research_status` returns for `run`, read from the record without writing to it. */
+  const statusOf = (run: string, usage: Evidence.RunUsage | undefined, quiet: boolean, settled = false) => {
+    const graph = store().graph()
+    const integrity = Integrity.latest(store(), graph, run)
+    // Read after the run (the research API), an answered run is held to the budget its answer recorded, not to the
+    // clock now: otherwise the minutes since the answer count as spent and a finished run reads as over budget.
+    const answered = settled ? Answer.latest(graph, run) : undefined
+    const recorded = answered === undefined ? undefined : Answer.budgetOf(store(), answered)
+    // The review's open findings on the latest answer, which the lead owes a revision or a reply.
+    const latest = Answer.latest(graph, run)
+    const review =
+      latest === undefined
+        ? []
+        : Review.open(graph, Answer.forReview(store(), latest)).map((finding) => ({
+            review: finding.listed.review.objectId,
+            number: finding.number,
+            sentence: finding.sentence,
+            issue: finding.issue,
+          }))
+    return {
+      ...Evidence.status(graph, run, new Date(), usage, recorded),
+      ...(review.length === 0 ? {} : { review }),
+      ...(integrity === undefined ? {} : { integrity }),
+      standing: Integrity.standing(store(), graph, run),
+      searched: Searches.ofRun(store(), run),
+      denied: Evidence.denials(store(), run).map(({ action, resources, agent, receipt }) => ({
+        action,
+        resources,
+        agent,
+        receipt,
+      })),
+      ...(quiet && Pinned.rebindingOff() ? { rebinding: "off" as const } : {}),
+    }
+  }
+
+  yield* ctx.tool.transform((editor) => {
     editor.namespace({
       name: "library",
       description:
@@ -1226,7 +1280,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     editor.add({
       name: "protocol",
       description:
-        "Start a run: the question, scope, sub-questions, criteria, plan and effort, written before searching. Only the lead starts a run; a reader, critic or writer works in its lead's run.",
+        "Start a run: the question, scope, sub-questions, criteria, plan, effort and method skills, written before searching. Only the lead starts a run; a reader, critic or writer works in its lead's run.",
       // Its own permission, so the subagents, whose rules allow the rest of `research`, never see it.
       options: { namespace: "research", permission: PROTOCOL },
       input: Schema.Struct({
@@ -1236,6 +1290,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
         criteria: Schema.Array(Schema.String),
         plan: Schema.String,
         effort: Schema.Literals(["fast", "standard", "deep"]),
+        skills: Schema.optional(Schema.Array(Schema.String)).annotate({ description: SKILLS }),
       }),
       output: ProtocolOutput,
       execute: (input, tool) =>
@@ -1251,10 +1306,35 @@ export const install = Effect.fn("ResearchTools.install")(function* (
           Effect.andThen(
             Effect.map(tokensOf(tool.sessionID), (now) => atPrompt.get(tool.sessionID) ?? Option.getOrUndefined(now)),
           ),
-          Effect.flatMap((before) => run(tool, (call) => Evidence.protocol(store(), call, input, before))),
+          // A run started through the research API with an effort is held to it: its client asked for that effort,
+          // and the same request must start the same kind of run.
+          Effect.flatMap((before) =>
+            Effect.map(heldEffort(tool.sessionID), (held) => ({
+              before,
+              held: held === input.effort ? undefined : held,
+            })),
+          ),
+          // The choice of skills is checked and written out in full, defaults included, so the receipt says what the
+          // run chose.
+          Effect.flatMap(({ before, held }) =>
+            Effect.map(
+              run(tool, (call) =>
+                Evidence.protocol(
+                  store(),
+                  call,
+                  { ...input, skills: choose(input.skills), ...(held === undefined ? {} : { effort: held }) },
+                  before,
+                ),
+              ),
+              (result) => ({ result, held }),
+            ),
+          ),
           // A prompt's figure starts one run: a second protocol from the same prompt starts from its own moment.
           Effect.tap(() => Effect.sync(() => atPrompt.delete(tool.sessionID))),
-          Effect.map((result) => ({ output: result, content: `protocol ${result.protocol} starts ${result.run}` })),
+          Effect.map(({ result, held }) => ({
+            output: result,
+            content: `protocol ${result.protocol} starts ${result.run}${held === undefined ? "" : `, at effort ${held}: the run was started with that effort`}`,
+          })),
         ),
     })
 
@@ -1321,36 +1401,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
       execute: (_input, tool) =>
         Effect.flatMap(runOf(tool.sessionID), usageFor).pipe(
           Effect.flatMap((usage) => Effect.map(unattendedSession(tool.sessionID), (quiet) => ({ usage, quiet }))),
-          Effect.flatMap(({ usage, quiet }) =>
-            run(tool, (call) => {
-              const graph = store().graph()
-              const integrity = Integrity.latest(store(), graph, call.context.run)
-              const answer = Answer.latest(graph, call.context.run)
-              const review =
-                answer === undefined
-                  ? []
-                  : Review.open(graph, Answer.forReview(store(), answer)).map((finding) => ({
-                      review: finding.listed.review.objectId,
-                      number: finding.number,
-                      sentence: finding.sentence,
-                      issue: finding.issue,
-                    }))
-              return {
-                ...Evidence.status(graph, call.context.run, new Date(), usage),
-                ...(review.length === 0 ? {} : { review }),
-                ...(integrity === undefined ? {} : { integrity }),
-                standing: Integrity.standing(store(), graph, call.context.run),
-                searched: Searches.ofRun(store(), call.context.run),
-                denied: Evidence.denials(store(), call.context.run).map(({ action, resources, agent, receipt }) => ({
-                  action,
-                  resources,
-                  agent,
-                  receipt,
-                })),
-                ...(quiet && Pinned.rebindingOff() ? { rebinding: "off" as const } : {}),
-              }
-            }),
-          ),
+          Effect.flatMap(({ usage, quiet }) => run(tool, (call) => statusOf(call.context.run, usage, quiet))),
           Effect.map((result) => ({
             output: result,
             content:
@@ -1487,6 +1538,17 @@ export const install = Effect.fn("ResearchTools.install")(function* (
         ),
     })
   })
+
+  /**
+   * For the research API: a run's status as `research_status` reports it, with its usage counted, or none where the
+   * directory has no record (it is never created here).
+   */
+  return {
+    status: (run: string, quiet: boolean) =>
+      existing() === undefined
+        ? Effect.succeed(undefined)
+        : Effect.map(usageFor(run), (usage) => statusOf(run, usage, quiet, true)),
+  }
 })
 
 // What each tool returns to the program that called it. A tool that returns `output` must declare its schema, or core

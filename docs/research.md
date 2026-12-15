@@ -15,6 +15,42 @@ builds and off in releases.
 - `/research <question>` starts a run explicitly.
 - The `research` agent is a session that does nothing else.
 - From the command line, `opencode research run <question>`.
+- From any HTTP client or the SDK, through the server's research API (below).
+
+## HTTP API
+
+Experimental: the routes may change without compatibility guarantees. They answer `503` where the server runs no
+research plugin (the flag is off). Each takes the usual location query (`location[directory]=...`; the SDK's `location`)
+and the server's own auth. The SDK has them as `client.experimental.research.start`, `.status` and `.answer`.
+
+| Route                                            | Does                                                                                                                                                                                         |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/experimental/research/runs`           | `{ question, effort? }` starts an unattended run, as `opencode research run` does, and returns `{ id, sessionID, directory }` once its first message is queued. `400` for an empty question. |
+| `GET /api/experimental/research/runs/:id`        | The run's status. `404` when no run or session has the id.                                                                                                                                   |
+| `GET /api/experimental/research/runs/:id/answer` | The newest answer as the answer view (JSON). `?format=html` gives a standalone HTML document, `?format=markdown` Markdown. `404` until the run has an answer.                                |
+
+- `id` is the lead session's id that `start` returned, or the record's run id (`run-...`) once the protocol is written.
+- A run started with an `effort` is held to it: the session carries it as the metadata `research.effort`, and
+  `research_protocol` writes the protocol at that effort whatever the lead passes. Without one, the lead chooses.
+- The run is the same as one `opencode research run` starts: the `research` agent, the same first message (the lean arm
+  follows `OPENCODE_RESEARCH_PROMPTS` in the server's environment), and a session marked unattended, so nothing waits
+  on a permission prompt and every denial is kept on the record. The CLI's checks that the config does not deny a tool
+  the team needs are not run here.
+- Status fields: `stage` (`scoping` before the protocol, `researching`, `answered`), `running` and `outcome` (from the
+  lead session), `run`, `question`, `effort`, `answer` (the newest answer's id), `account` (sub-questions asked,
+  answered, disclosed and missing), `claims`, `gaps`, `open`, `unfinished`, `budget` (as `research_status` reports it),
+  `cost` (the server's recorded cost of the lead and every session that worked in the run, in USD, with sessions it
+  could not read counted apart), `denied`, `integrity` and `standing`. `screening` and `review` are passed through when
+  the research plugin reports them. Fields typed in the research package (`budget`, `integrity`, `standing`, the answer
+  view) are JSON here; their shapes are `Evidence.Budget`, `Integrity.latest`, `Integrity.standing` and
+  `AnswerRender.View`.
+- Reading a status or an answer never creates a `.research/` record; the run's first research call does.
+- The HTML answer is served with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`: it carries
+  quoted source text, so nothing in it runs or loads.
+- The routes call the research plugin's RPC `opencode.research` (methods `start`, `status`, `answer`; schemas in
+  `@opencode/schema/research`), which a plugin or client can also call through `POST /api/rpc/opencode.research/:method`.
+- Not here on purpose: MCP servers and connectors as research tools. Research agents are offered their own tools only;
+  a source that should reach a run comes in through the library, where its response is stored and checkable.
 
 ## How a run works
 
@@ -172,9 +208,32 @@ what the tool returns.
 
 Research agents may use only their own tools and ask you questions: no shell, no edits. Reading files outside the
 project, `.env` files, and fetching any URL ask first, so an instruction hidden in a web page cannot read a private file
-and send it elsewhere. Readers and critics may message the lead mid-task. Each agent gets its method skill's text in its
-system prompt (`scope-question`, `search-strategy`, `read-and-quote`, `find-detractors`, `write-from-claims`), and every
-receipt pins the skills it worked under.
+and send it elsewhere. Readers and critics may message the lead mid-task. Each agent gets its method skills' text in its
+system prompt, and every receipt pins the skills it worked under.
+
+### Method skills
+
+A run chooses its method skills in its protocol, before the first search: `research_protocol` takes `skills`, a list of
+skill ids. Leaving it out chooses the defaults (`scope-question`, `search-strategy`, `read-and-quote`,
+`find-detractors`, `write-from-claims`, `review-answer`), the skills every run worked under before runs could choose. Each skill serves
+one or more roles, and an agent gets the chosen skills of its role, in the order the protocol names them. The build also
+ships `scoping-review`, a lead skill for mapping questions (what has been studied, how and where), which a protocol can
+choose in place of `scope-question`.
+
+- An id no skill has is refused, and so is a list without `find-detractors`: the program recognizes the critic's work by
+  that skill's pin.
+- The choice is kept in the stored input of the receipt that wrote the protocol, so it is in the hash chain before any
+  search. The protocol body is unchanged. A run recorded before skills were chosen reads as the defaults.
+- Every receipt in the run pins the skills its agent worked under. The call that writes the protocol runs before the run
+  exists, under the default lead skill, and pins that.
+- `opencode research show <run-id>` (or the protocol's id) prints the protocol, the skills it chose and every skill
+  pinned on the run's receipts with its count and digest, so two runs can be compared on method.
+- A skill is method text only. Each lives in `packages/research/skills/<id>/SKILL.md` with Agent Skills frontmatter
+  (`name`, `description`, `metadata`: `research/title`, `research/roles`, `research/default`, `research/required`) and
+  may hold `references/*.md` files, which are appended to its text and pinned. The registry refuses any other file and
+  any other key, `allowed-tools` included, so a skill cannot add tools or permissions.
+- In the lean arm skills are offered through the skill tool instead of pasted in; it loads only the skills the run chose
+  for the agent's role.
 
 Research agents compact at about 400k tokens of context (see [orchestrator.md](orchestrator.md#compaction-for-research-agents)).
 

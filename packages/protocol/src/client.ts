@@ -57,6 +57,8 @@ export const groupNames = {
   "server.command": "command",
   "server.skill": "skill",
   "server.rpc": "rpc",
+  // Fork-only: the research API.
+  "server.research": "research",
   "server.event": "event",
   "server.pty": "pty",
   "server.experimental": "experimental",

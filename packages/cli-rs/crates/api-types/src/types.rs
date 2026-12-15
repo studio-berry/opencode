@@ -8470,6 +8470,175 @@ pub struct RpcOutput {
 /// Output of `Client::rpc_call`.
 pub type RpcCallOutput = RpcOutput;
 
+literal_enum! {
+ExperimentalResearchStartInputEffort {
+    Fast => "fast",
+    Standard => "standard",
+    Deep => "deep",
+}
+}
+
+/// Input of `Client::experimental_research_start`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalResearchStartInput {
+    pub location: Option<LocationQueryInput>,
+    pub question: String,
+    pub effort: Option<ExperimentalResearchStartInputEffort>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ResearchStarted {
+    pub id: String,
+    #[serde(rename = "sessionID")]
+    pub session_id: String,
+    pub directory: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalResearchStartOutput {
+    pub location: LocationPublicRef,
+    pub data: ResearchStarted,
+}
+
+/// Input of `Client::experimental_research_status`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalResearchStatusInput {
+    pub id: String,
+    pub location: Option<LocationQueryInput>,
+}
+
+literal_enum! {
+ResearchStatusStage {
+    Scoping => "scoping",
+    Researching => "researching",
+    Answered => "answered",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ResearchStatusAccount {
+    pub asked: Vec<String>,
+    pub answered: Vec<String>,
+    pub disclosed: Vec<String>,
+    pub missing: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ResearchStatusOpenItem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subquestion: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claim: Option<String>,
+    pub detail: String,
+    pub close: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResearchStatusCost {
+    pub usd: SessionMessageShellExit,
+    pub sessions: SessionMessageShellExit,
+    pub unread: SessionMessageShellExit,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ResearchStatusDeniedItem {
+    pub action: String,
+    pub resources: Vec<String>,
+    pub agent: String,
+    pub receipt: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResearchStatusSearchedItem {
+    pub provider: String,
+    pub name: String,
+    pub calls: SessionMessageShellExit,
+    pub works: SessionMessageShellExit,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResearchStatusReviewItem {
+    pub review: String,
+    pub number: SessionMessageShellExit,
+    pub sentence: SessionMessageShellExit,
+    pub issue: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResearchStatus {
+    pub id: String,
+    #[serde(rename = "sessionID", default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    pub stage: ResearchStatusStage,
+    pub running: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<SessionInfoOutcome>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<ExperimentalResearchStartInputEffort>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<ResearchStatusAccount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claims: Option<SessionMessageShellExit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gaps: Option<SessionMessageShellExit>,
+    pub open: Vec<ResearchStatusOpenItem>,
+    pub unfinished: Vec<ResearchStatusOpenItem>,
+    pub budget: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<ResearchStatusCost>,
+    pub denied: Vec<ResearchStatusDeniedItem>,
+    pub integrity: serde_json::Value,
+    pub standing: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub searched: Option<Vec<ResearchStatusSearchedItem>>,
+    pub screening: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<Vec<ResearchStatusReviewItem>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExperimentalResearchStatusOutput {
+    pub location: LocationPublicRef,
+    pub data: ResearchStatus,
+}
+
+literal_enum! {
+ExperimentalResearchAnswerInputFormat {
+    View => "view",
+    Html => "html",
+    Markdown => "markdown",
+}
+}
+
+/// Input of `Client::experimental_research_answer`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalResearchAnswerInput {
+    pub id: String,
+    pub location: Option<LocationQueryInput>,
+    pub format: Option<ExperimentalResearchAnswerInputFormat>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ResearchAnswer {
+    pub run: String,
+    pub answer: String,
+    pub view: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalResearchAnswerOutput {
+    pub location: LocationPublicRef,
+    pub data: ResearchAnswer,
+}
+
 /// Input of `Client::event_subscribe`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct EventSubscribeInput {
@@ -15352,6 +15521,18 @@ pub struct RpcInternalError {
 
 impl crate::TaggedError for RpcInternalError {
     const TAG: &'static str = "RpcInternalError";
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ResearchNotFoundError {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    pub id: String,
+    pub message: String,
+}
+
+impl crate::TaggedError for ResearchNotFoundError {
+    const TAG: &'static str = "ResearchNotFoundError";
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

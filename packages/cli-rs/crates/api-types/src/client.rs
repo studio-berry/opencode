@@ -1462,6 +1462,44 @@ pub fn rpc_call(input: &RpcCallInput) -> Call<RpcCallOutput> {
     call
 }
 
+/// `POST /api/experimental/research/runs` (`start`)
+pub fn experimental_research_start(input: &ExperimentalResearchStartInput) -> Call<ExperimentalResearchStartOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/research/runs".to_owned(), Reply::Json, 200, &[400, 401, 404, 500, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("question", &input.question);
+    if let Some(value) = &input.effort {
+        call.field("effort", value);
+    }
+    call
+}
+
+/// `GET /api/experimental/research/runs/:id` (`status`)
+pub fn experimental_research_status(input: &ExperimentalResearchStatusInput) -> Call<ExperimentalResearchStatusOutput> {
+    let mut call = Call::new("GET", String::new(), Reply::Json, 200, &[400, 401, 404, 500, 503]);
+    call.path = format!("/api/experimental/research/runs/{}", call.param(&input.id));
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `GET /api/experimental/research/runs/:id/answer` (`answer`)
+pub fn experimental_research_answer(input: &ExperimentalResearchAnswerInput) -> Call<ExperimentalResearchAnswerOutput> {
+    let mut call = Call::new("GET", String::new(), Reply::Json, 200, &[400, 401, 404, 500, 503]);
+    call.path = format!("/api/experimental/research/runs/{}/answer", call.param(&input.id));
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    if let Some(value) = &input.format {
+        call.query("format", value);
+    }
+    call
+}
+
 /// `GET /api/event` (`subscribe`)
 pub fn event_subscribe(input: &EventSubscribeInput) -> Call<Sse<EventSubscribeOutput>> {
     let mut call = Call::new("GET", "/api/event".to_owned(), Reply::Sse, 200, &[400, 401]);
@@ -3299,6 +3337,29 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 method: field(input, "method")?,
                 location: field(input, "location")?,
                 input: field(input, "input")?,
+            })
+            .cast())
+        })()),
+        "experimental.research.start" => Some((|| {
+            Ok(experimental_research_start(&ExperimentalResearchStartInput {
+                location: field(input, "location")?,
+                question: field(input, "question")?,
+                effort: field(input, "effort")?,
+            })
+            .cast())
+        })()),
+        "experimental.research.status" => Some((|| {
+            Ok(experimental_research_status(&ExperimentalResearchStatusInput {
+                id: field(input, "id")?,
+                location: field(input, "location")?,
+            })
+            .cast())
+        })()),
+        "experimental.research.answer" => Some((|| {
+            Ok(experimental_research_answer(&ExperimentalResearchAnswerInput {
+                id: field(input, "id")?,
+                location: field(input, "location")?,
+                format: field(input, "format")?,
             })
             .cast())
         })()),
