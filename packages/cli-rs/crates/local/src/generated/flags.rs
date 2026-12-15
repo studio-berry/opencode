@@ -24,6 +24,7 @@ pub const FLAGS: &[&str] = &[
     "rich_media",
     "research",
     "live_delivery",
+    "loop_mode",
     "mcp_apps",
     "sidebar_multi_select",
     "env_secrets",
@@ -34,6 +35,7 @@ pub const OPT_IN_ONLY: &[&str] = &[
     "todo",
     "env_secrets",
     "model_speeds",
+    "loop_mode",
 ];
 
 /// Flags that stay off outside local and dev builds, whatever turns them on.

@@ -1,8 +1,11 @@
 name: auto-queue
 
 # Fork-only. When a pull request into `main` has passed every check that ran on its head commit, mark it ready for
-# review if it is a draft, and turn on auto-merge, which puts it in the merge queue on `main` (merge commit, set by the
-# ruleset). Each check workflow's completion re-runs this, so the last check to finish queues the pull request.
+# review if it is a draft. Each check workflow's completion re-runs this, so the last check to finish marks it.
+#
+# It does not merge or queue anything: a maintainer reviews the pull request and puts it in the merge queue on `main`
+# ("Merge when ready"; merge commit, set by the ruleset). Set QUEUE_AFTER_CHECKS to "true" in the repository's
+# variables to also turn on auto-merge here once checks pass, as before.
 #
 # Skipped: the `upstream` -> `main` sync PR (its conflict table and plan need a person first), pull requests from
 # other repositories, and any pull request labelled `hold`. To take a queued pull request out, disable auto-merge on
@@ -32,6 +35,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       SHA: ${{ github.event.workflow_run.head_sha }}
+      QUEUE_AFTER_CHECKS: ${{ vars.QUEUE_AFTER_CHECKS }}
     steps:
       - name: Mark ready and queue
         run: |
@@ -75,6 +79,10 @@ jobs:
 
           if [ "$(jq -r .draft <<<"$pr")" = "true" ]; then
             gh pr ready "$number" --repo "$REPO"
+          fi
+          if [ "${QUEUE_AFTER_CHECKS:-}" != "true" ]; then
+            echo "#$number passed its checks; a maintainer reviews it and puts it in the merge queue"
+            exit 0
           fi
           if [ -n "$(jq -r '.auto_merge // empty' <<<"$pr")" ]; then
             echo "#$number already has auto-merge on"

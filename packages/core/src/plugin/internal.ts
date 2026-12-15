@@ -117,6 +117,7 @@ import { CommandPlugin } from "./command.js"
 import { IdentityPlugin } from "./identity.js"
 import { OrchestratorPlugin } from "./orchestrator.js"
 import { LoopPlugin } from "./loop.js"
+import { GoalPlugin } from "./goal.js"
 import { ForkNoticePlugin } from "./fork-notice.js"
 import { HomeMemoryPlugin } from "./home-memory.js"
 import { PlanPlugin } from "./plan.js"
@@ -266,6 +267,24 @@ const Delivery = {
   }),
 }
 
+// Fork-only: loop mode replaces upstream's GoalPlugin only while the opt-in `loop_mode` flag is on. Exactly one of the
+// two serves the goal RPC.
+const Loop = {
+  id: LoopPlugin.Plugin.id,
+  effect: Effect.fn("LoopPlugin")(function* (ctx: PluginContext) {
+    if (!(yield* Flag.enabled("loop_mode"))) return
+    yield* LoopPlugin.Plugin.effect(ctx)
+  }),
+}
+
+const Goal = {
+  id: GoalPlugin.Plugin.id,
+  effect: Effect.fn("GoalPlugin")(function* (ctx: PluginContext) {
+    if (yield* Flag.enabled("loop_mode")) return
+    yield* GoalPlugin.Plugin.effect(ctx)
+  }),
+}
+
 const pre = [
   ToolInputRepairPlugin.Plugin,
   ConfigObservers.worktree,
@@ -276,14 +295,14 @@ const pre = [
   AgentPlugin.Plugin,
   // Fork-only: makes the orchestrator the default agent and adds message_parent.
   OrchestratorPlugin.Plugin,
-  // Fork-only: loop mode, an OpenResearch-style experiment loop (loop.ts).
-  LoopPlugin.Plugin,
+  // Fork-only: loop mode, an experiment loop (loop.ts), behind the opt-in `loop_mode` flag.
+  Loop,
   ForkNoticePlugin.Plugin,
   HomeMemoryPlugin.Plugin,
   PlanPlugin.Plugin,
   CommandPlugin.Plugin,
-  // Fork-only: upstream GoalPlugin (goal.ts, kept unedited) is not registered. Loop mode supersedes it: /goal starts
-  // a quick loop, and loop serves the Goal RPC that the goal pill reads.
+  // Upstream's GoalPlugin, unless loop mode is on (see Goal above).
+  Goal,
   Delivery,
   SkillPlugin.Plugin,
   VcsHgPlugin.Plugin,

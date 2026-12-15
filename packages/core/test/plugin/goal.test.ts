@@ -61,9 +61,7 @@ const it = testEffect(
 
 const model = Model.Ref.make({ id: Model.ID.make("goal"), providerID: Provider.ID.make("test") })
 
-// Fork-only: these drive /goal through the full app, where loop mode now answers it (GoalPlugin is unregistered in
-// internal.ts). The plugin's own unit tests (goal-watchdog.test.ts) still run; loop.test.ts covers /goal as a loop.
-describe.skip("goal plugin", () => {
+describe("goal plugin", () => {
   it.live("keeps working in one execution until the reviewer finds the goal met", () =>
     Effect.gen(function* () {
       const session = yield* project()

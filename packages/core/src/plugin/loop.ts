@@ -32,8 +32,8 @@ import JUDGE from "./loop/judge.txt"
  * Loops grow the skills: at the end the lead proposes lessons, which stay proposals
  * until the researcher adopts them with `/loop adopt`. See `LoopModel.proposalBlocker` for the guards.
  *
- * Loop mode supersedes upstream's `/goal`. internal.ts no longer registers GoalPlugin; goal.ts and
- * its prompts stay untouched for clean upstream syncs. What /goal did lives on here as the objective loop: a loop with
+ * With the opt-in `loop_mode` flag on, loop mode supersedes upstream's `/goal`: internal.ts then registers this plugin
+ * instead of GoalPlugin. goal.ts and its prompts stay untouched for clean upstream syncs. What /goal did lives on here as the objective loop: a loop with
  * no metric, judged after each turn by goal's reviewer prompt (a copy in loop/judge.txt), with goal's stall and round
  * rules on top of the loop's budgets. `/goal` is kept as an alias of `/loop` that starts an objective loop, and this
  * plugin serves goal's RPC (`opencode.goal`) so the app's and TUI's existing goal pill shows the running loop.
