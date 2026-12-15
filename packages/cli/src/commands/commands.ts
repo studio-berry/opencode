@@ -179,11 +179,14 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           },
         }),
         Spec.make("show", {
-          description: "Print the newest revision of an object, by its id",
+          description:
+            "Print the newest revision of an object, by its id; for a run or its protocol, also the run's skills",
           params: {
             directory: ResearchDirectory,
             id: Argument.String("id").pipe(
-              Argument.withDescription("An object's id as the CLI prints it, such as 3880591b, or its full id"),
+              Argument.withDescription(
+                "An object's id as the CLI prints it, such as 3880591b, or its full id, or a run's id (run-...)",
+              ),
             ),
           },
         }),

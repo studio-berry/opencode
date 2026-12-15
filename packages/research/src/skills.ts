@@ -1,144 +1,223 @@
+export * as Skills from "./skills.js"
+
 import type { Skill as Pinned } from "@opencode/research-library"
+import type { Graph } from "@opencode/research-record"
+import { Canonical } from "@opencode/research-record"
+import type { Store } from "@opencode/research-store"
 import { AbsolutePath } from "@opencode/schema/schema"
 import type { Permission } from "@opencode/schema/permission"
 import { Skill } from "@opencode/schema/skill"
 import { Arm } from "./arm.js"
-
-export const skills: readonly Skill.Info[] = [
-  Skill.Info.make({
-    id: Skill.ID.make("scope-question"),
-    name: Skill.Name.make("Scope a research question"),
-    description: "Restate a question, decide what is in scope, and split it into answerable sub-questions.",
-    path: AbsolutePath.make("skill://scope-question/SKILL.md"),
-    content: [
-      "# Scope a question",
-      "",
-      "- Restate the question in one sentence, in the researcher's own terms. If two readings would produce different answers, ask before splitting it.",
-      "- Say what is out of scope. A scope that excludes nothing will pull in everything.",
-      "- Split into sub-questions that can each be answered from a source: a mechanism, a magnitude, a comparison, a counter-case. Four is usually enough; fewer if the question is narrow.",
-      "- Name the source types each sub-question needs. A magnitude needs a quantitative study; a mechanism may need theory.",
-      "- Write the protocol before searching. The record's hash chain then proves the criteria came before the evidence.",
-      "",
-      "A sub-question is only closed by a quoted claim or a disclosed gap. If you cannot imagine the quote that would answer it, split it again.",
-    ].join("\n"),
-  }),
-  Skill.Info.make({
-    id: Skill.ID.make("search-strategy"),
-    name: Skill.Name.make("Search strategy"),
-    description:
-      "Three families of query, term variation across disciplines, and when searching has stopped finding new work.",
-    path: AbsolutePath.make("skill://search-strategy/SKILL.md"),
-    content: [
-      "# Search strategy",
-      "",
-      "Use three families of query, in this order:",
-      "",
-      "1. Keyword. The field's own terms, in the field's own vocabulary: the term an abstract would use, not a paraphrase.",
-      "2. Citation chasing. Find one strong work, then look at what it cites and what cites it.",
-      "3. Semantic. Describe the finding you expect to exist and search for passages that resemble it.",
-      "",
-      "Vary the terms across disciplines. The same finding is called union decline, deunionization, collective bargaining erosion, and declining labor market institutions. Search the variants before concluding a field is empty.",
-      "",
-      "Stop when two rounds of a new term family add no work you did not already hold, and say which families you tried. A gap record names each query, its service, and the date.",
-      "",
-      "Do not treat the abstract as the finding. Add the work, then read the section that carries the number or the mechanism.",
-    ].join("\n"),
-  }),
-  Skill.Info.make({
-    id: Skill.ID.make("read-and-quote"),
-    name: Skill.Name.make("Read and quote"),
-    description: "Read the full text, cut the finding, and record counter-evidence with its role.",
-    path: AbsolutePath.make("skill://read-and-quote/SKILL.md"),
-    content: [
-      "# Read and quote",
-      "",
-      "- Read the full text. An abstract states the claim the authors want remembered; the section carries the evidence.",
-      '- Quote the finding, not the framing. "We show that X" is framing; the sentence with the estimate, the sample and the comparison is the finding.',
-      "- Cut by address with evidence.quote, one to three sentences. The program finds the bytes; you never type them.",
-      "- Quote the sentence before and after when the finding depends on them. A quote that begins mid-argument is the most common way to misrepresent a source.",
-      "- Record counter-evidence with the role challenges or qualifies. An answer built only from supporting quotes is not an answer.",
-      "- When a source is itself summarizing another work, add secondary to the quote so a reader knows the original was not read here.",
-      '- If the passage hedges, the claim hedges: keep "may have contributed".',
-      "",
-      "Then write the claim in your own words with evidence.claim. One claim per finding. If you cannot state it in one sentence, it is two claims.",
-    ].join("\n"),
-  }),
-  Skill.Info.make({
-    id: Skill.ID.make("find-detractors"),
-    name: Skill.Name.make("Find the detractors"),
-    description:
-      "Try to break the claims a sub-question rests on: failed replications, critiques, contrary findings and method problems, each quoted from a source.",
-    path: AbsolutePath.make("skill://find-detractors/SKILL.md"),
-    content: [
-      "# Find the detractors",
-      "",
-      "Your job is to break the claims you are given, the way a hostile reviewer would, and to find the published detractors the answer must recognize.",
-      "",
-      "- Read the cited passage first, in its source, and look for what the claim leaves out: the sample, the period, the comparison, the hedge.",
-      "- Search for work that disputes it: replications and failed replications, comments and replies, critiques of the method or the data, and studies with the opposite finding. Search with the cited work's title and authors, and with the finding stated as its negation.",
-      "- Look for alternative explanations of the same result, and for scope limits: does it hold outside the place, period or population studied?",
-      "- Every objection must rest on a source. Quote it with evidence.quote, then attach it to the claim it disputes with evidence.dispute, with the role challenges or qualifies, a note saying what it disputes, and the words of the claim it disputes, copied exactly, hedges included. An objection you cannot source is not recorded.",
-      "- Pass over every claim you are given. If honest searching finds no detractor of a claim, record that with evidence.stands, naming the searches. That record is the evidence that none was found; silence is not.",
-      "- Do not soften a challenge to make the answer tidier, and do not inflate a weak one. Report the strongest detractor you found.",
-      "- Then judge whether the sub-question's evidence is enough for an academic answer with evidence.thin, naming every claim you read: weigh full text against abstracts, primary studies against secondary citations, how many independent studies there are and of what design, against what the claims say.",
-    ].join("\n"),
-  }),
-  Skill.Info.make({
-    id: Skill.ID.make("write-from-claims"),
-    name: Skill.Name.make("Write from claims"),
-    description: "Compose only from claims, keep hedges, and present disagreement as disagreement.",
-    path: AbsolutePath.make("skill://write-from-claims/SKILL.md"),
-    content: [
-      "# Write from claims",
-      "",
-      "- Every sentence that asserts something rests on one claim. Structural sentences, such as a transition or a definition, may stand without one and will be shown as unsupported.",
-      '- Keep a source\'s hedges. "May" does not become "does"; an association does not become a cause.',
-      "- Where sources disagree, say so and give both claims. Disagreement is a finding; a vote count of studies is not.",
-      "- Recognize the detractors. Where the critic attached a detractor to a claim, the sentences on that claim say what it disputes; the program prints its quote beside the claim. Where the critic found none, the program says so.",
-      '- Use the number the source reports, with its scope. "About a fifth of the rise" is not "most".',
-      "- Do not add citations in text. The program numbers them from the claims.",
-      "- Do not introduce a sentence the claims cannot support, even as a conclusion. If the answer needs it, the run has a gap.",
-    ].join("\n"),
-  }),
-  Skill.Info.make({
-    id: Skill.ID.make("review-answer"),
-    name: Skill.Name.make("Review an answer"),
-    description:
-      "Read a composed answer as an outside reviewer: check each sentence against the claim and quotes it rests on, and record findings that rest on the record.",
-    path: AbsolutePath.make("skill://review-answer/SKILL.md"),
-    content: [
-      "# Review an answer",
-      "",
-      "You did not write this answer, and that is the point: read it the way a journal referee reads a submission, against its evidence, not against what you expect the answer to be.",
-      "",
-      "- Read the answer with research_view, then every claim it cites with research_claims. Read each sentence beside its claim and quotes.",
-      '- Check what the sentence says against what the quotes say: a hedge dropped ("may" became "does"), a scope widened (one country became all), an association stated as a cause, a number changed or given without its unit or period, a finding credited to the wrong study.',
-      "- With a focus, read for it first. Method: is the design described as it was, and does the answer claim more than the design allows? Statistics: do the figures, comparisons and uncertainty match the quotes? Citations: does each sentence rest on the claim that carries it, and is a secondary report named as one?",
-      "- Each finding names one sentence by its number, says what is wrong in one sentence, names the claim, evidence or quote that shows it by its id, and recommends one change. A finding you cannot tie to the record is not recorded.",
-      "- Say what held up too. A review that lists only faults misleads as much as one that lists none.",
-      "- Do not rewrite the answer and do not rank the sources. You advise; the researcher decides.",
-    ].join("\n"),
-  }),
-]
+import { FILES } from "./skill-files.js"
 
 /**
- * The skills each research agent works under. Their text is part of the agent's instructions, so the method an agent
- * was given is exactly what its receipts pin. Any other agent calling a research tool gets no skills and pins none.
+ * The research method skills. Each is a folder under `packages/research/skills/<id>/`: a SKILL.md (frontmatter,
+ * then the method text) and, optionally, `references/` files. A skill is method text only: it names no tools, asks for
+ * no permission and runs nothing, since the research agents have no shell. The registry refuses a skill that tries.
+ *
+ * A run chooses its skills in its protocol (`research_protocol` `skills`), before the first search, and every receipt
+ * of the run pins the skills the calling agent worked under. A protocol that names none gets the defaults, the six
+ * skills every run worked under before skills became selectable, so their pins are unchanged.
  */
-export const roles: Readonly<Record<string, readonly string[]>> = {
-  research: ["scope-question"],
-  reader: ["search-strategy", "read-and-quote"],
-  critic: ["search-strategy", "find-detractors"],
-  writer: ["write-from-claims"],
-  reviewer: ["review-answer"],
+
+/** The research agents' roles. The orchestrator leads a research run as `research`. */
+export type Role = "research" | "reader" | "critic" | "writer" | "reviewer"
+export const ROLES: readonly Role[] = ["research", "reader", "critic", "writer", "reviewer"]
+
+/** The role an agent works in, or `undefined` for an agent outside the research team. */
+export function roleOf(agent: string): Role | undefined {
+  if (agent === "orchestrator") return "research"
+  return (ROLES as readonly string[]).includes(agent) ? (agent as Role) : undefined
 }
 
-/** The skills `agent` works under, in the order its instructions give them. */
-export function of(agent: string): readonly Skill.Info[] {
-  return (roles[agent] ?? []).map((id) => {
-    const skill = skills.find((item) => item.id === id)
-    if (skill === undefined) throw new Error(`the ${agent} agent names a skill that does not exist: ${id}`)
-    return skill
+export interface Method {
+  readonly id: string
+  readonly title: string
+  readonly description: string
+  /** The roles whose instructions take this skill when a run chooses it. */
+  readonly roles: readonly Role[]
+  /** One of the skills a run works under when its protocol names none. */
+  readonly default: boolean
+  /** Every run must choose it: a check of the harness recognizes the agent's receipts by its pin. */
+  readonly required: boolean
+  /** The method text the agent is given: SKILL.md after its frontmatter. */
+  readonly body: string
+  /** `references/` files by path, appended to the body in path order. */
+  readonly references: Readonly<Record<string, string>>
+}
+
+const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const TOP = new Set(["name", "description", "metadata", "license"])
+const META = new Set(["research/title", "research/roles", "research/default", "research/required"])
+
+const unquote = (value: string) => {
+  const text = value.trim()
+  if (text.startsWith('"')) return JSON.parse(text) as string
+  if (text.startsWith("'") && text.endsWith("'")) return text.slice(1, -1).replaceAll("''", "'")
+  return text
+}
+
+/**
+ * `text` with every CRLF or lone CR line ending as LF. A checkout with `core.autocrlf` turns a skill's files to CRLF,
+ * and a skill's pin hashes its text, so the same skill must read the same on every platform: parse and pin the
+ * normalized text, never the bytes the checkout happened to write.
+ */
+export const lf = (text: string) => text.replace(/\r\n?/g, "\n")
+
+/** A `key: value` line split at its first colon, or `undefined` when the key does not match `name`. No backtracking. */
+function pair(line: string, name: RegExp): readonly [string, string, string] | undefined {
+  const colon = line.indexOf(":")
+  if (colon <= 0) return undefined
+  const key = line.slice(0, colon)
+  return name.test(key) ? [line, key, line.slice(colon + 1).trim()] : undefined
+}
+
+/**
+ * Reads one skill folder's files into a `Method`, or throws saying what is wrong. The frontmatter is the Agent Skills
+ * shape: `name` (the folder's name), `description`, an optional `license`, and `metadata`, where this harness reads
+ * `research/title`, `research/roles` (comma separated), `research/default` and `research/required`. Any other key is
+ * refused, `allowed-tools` included: a method skill cannot add tools.
+ */
+export function parse(folder: string, files: Readonly<Record<string, string>>): Method {
+  const fail = (problem: string): never => {
+    throw new Error(`research skill ${folder}: ${problem}`)
+  }
+  if (!ID.test(folder)) fail("its folder name must be lower case words joined by hyphens")
+  for (const path of Object.keys(files))
+    if (path !== "SKILL.md" && !/^references\/[A-Za-z0-9._-]+\.md$/.test(path))
+      fail(`${path} is not SKILL.md or a references/*.md file; a method skill holds text only`)
+  const text = lf(files["SKILL.md"] ?? fail("it has no SKILL.md"))
+  const match = /^---\n([\s\S]*?)\n---\n\n?/.exec(text) ?? fail("SKILL.md does not open with --- frontmatter ---")
+  const top = new Map<string, string>()
+  const meta = new Map<string, string>()
+  let inMeta = false
+  for (const line of match[1].split("\n")) {
+    if (line.trim() === "") continue
+    const nested = line.startsWith("  ") ? pair(line.slice(2), /^[A-Za-z0-9/_-]+$/) : undefined
+    if (nested !== undefined && inMeta) {
+      if (!META.has(nested[1])) fail(`metadata key ${nested[1]} is not one this harness reads`)
+      meta.set(nested[1], unquote(nested[2]))
+      continue
+    }
+    const key = pair(line, /^[A-Za-z0-9_-]+$/) ?? fail(`cannot read the frontmatter line "${line}"`)
+    if (!TOP.has(key[1]))
+      fail(
+        key[1] === "allowed-tools"
+          ? "a method skill cannot add tools (allowed-tools)"
+          : `frontmatter key ${key[1]} is not allowed in a method skill`,
+      )
+    inMeta = key[1] === "metadata"
+    if (!inMeta) top.set(key[1], unquote(key[2]))
+  }
+  if (top.get("name") !== folder) fail(`its name must be its folder's name, ${folder}`)
+  const description = top.get("description") ?? fail("it has no description")
+  const roles = (meta.get("research/roles") ?? fail("it names no research/roles")).split(",").map((role) => role.trim())
+  for (const role of roles) if (roleOf(role) !== role) fail(`${role} is not a research role (${ROLES.join(", ")})`)
+  const flag = (key: string) => {
+    const value = meta.get(key) ?? "false"
+    if (value !== "true" && value !== "false") fail(`${key} must be "true" or "false"`)
+    return value === "true"
+  }
+  const body = text.slice(match[0].length).replace(/\n$/, "")
+  if (body.trim() === "") fail("its SKILL.md has no method text")
+  const references = Object.fromEntries(
+    Object.keys(files)
+      .filter((path) => path !== "SKILL.md")
+      .toSorted()
+      .map((path) => [path, lf(files[path]).replace(/\n$/, "")]),
+  )
+  return {
+    id: folder,
+    title: meta.get("research/title") ?? folder,
+    description,
+    roles: roles as Role[],
+    default: flag("research/default"),
+    required: flag("research/required"),
+    body,
+    references,
+  }
+}
+
+/** Every method skill this build ships, in the order the registry lists them. */
+export const registry: readonly Method[] = FILES.map((entry) => parse(entry.folder, entry.files))
+
+{
+  const ids = registry.map((skill) => skill.id)
+  const twice = ids.find((id, index) => ids.indexOf(id) !== index)
+  if (twice !== undefined) throw new Error(`research skill ${twice} is listed twice`)
+  const bad = registry.find((skill) => skill.required && !skill.default)
+  if (bad !== undefined) throw new Error(`research skill ${bad.id} is required, so it must be a default too`)
+}
+
+/** The skills a run works under when its protocol names none. */
+export const DEFAULT: readonly string[] = registry.filter((skill) => skill.default).map((skill) => skill.id)
+
+/** The skill the registry holds under `id`, or `undefined`. */
+export const find = (id: string) => registry.find((skill) => skill.id === id)
+
+/** What an agent is given of `skill`: its method text, then each reference file. */
+export function text(skill: Method) {
+  return [skill.body, ...Object.values(skill.references)].join("\n\n")
+}
+
+/** The skills, as the skill service lists them, so the lean arm's agents can load theirs with the skill tool. */
+export const skills: readonly Skill.Info[] = registry.map((skill) =>
+  Skill.Info.make({
+    id: Skill.ID.make(skill.id),
+    name: Skill.Name.make(skill.title),
+    description: skill.description,
+    path: AbsolutePath.make(`skill://${skill.id}/SKILL.md`),
+    content: text(skill),
+  }),
+)
+
+/** The default skills of each role, as they were hard-wired before skills became selectable. */
+export const roles: Readonly<Record<Role, readonly string[]>> = Object.fromEntries(
+  ROLES.map((role) => [role, DEFAULT.filter((id) => find(id)!.roles.includes(role))]),
+) as unknown as Record<Role, readonly string[]>
+
+/**
+ * A protocol's choice of skills, checked: every id is a skill this build ships, none is named twice, and every
+ * required skill is there. Leaving it out chooses the defaults. Throws saying what is wrong and what can be chosen.
+ */
+export function choose(ids: readonly string[] | undefined): readonly string[] {
+  if (ids === undefined) return DEFAULT
+  const unknown = ids.filter((id) => find(id) === undefined)
+  if (unknown.length > 0)
+    throw new Error(
+      `no research skill has the id ${unknown.join(", ")}. The skills are: ${registry.map((skill) => skill.id).join(", ")}.`,
+    )
+  const twice = ids.find((id, index) => ids.indexOf(id) !== index)
+  if (twice !== undefined) throw new Error(`the skill ${twice} is named twice`)
+  const missing = registry.filter((skill) => skill.required && !ids.includes(skill.id))
+  if (missing.length > 0)
+    throw new Error(
+      `every run works under ${missing.map((skill) => skill.id).join(", ")}: the program recognizes the ${missing.flatMap((skill) => skill.roles).join(", ")}'s work by its pin. Add it to skills.`,
+    )
+  // A list replaces the defaults, so a role it leaves without any skill would lose its method text and pins.
+  const bare = ROLES.filter((role) => roles[role].length > 0 && !ids.some((id) => find(id)!.roles.includes(role)))
+  if (bare.length > 0)
+    throw new Error(
+      `a skills list replaces the defaults, and this one leaves the ${bare.join(", ")} with no skill. ${bare
+        .map(
+          (role) =>
+            `For the ${role}: ${registry
+              .filter((skill) => skill.roles.includes(role))
+              .map((skill) => skill.id)
+              .join(" or ")}`,
+        )
+        .join(". ")}.`,
+    )
+  return ids
+}
+
+/** The skills `agent` works under in a run that chose `chosen`, in the order the protocol named them. */
+export function of(agent: string, chosen: readonly string[] = DEFAULT): readonly Method[] {
+  const role = roleOf(agent)
+  if (role === undefined) return []
+  return chosen.flatMap((id) => {
+    const skill = find(id)
+    return skill !== undefined && skill.roles.includes(role) ? [skill] : []
   })
 }
 
@@ -146,30 +225,148 @@ export function of(agent: string): readonly Skill.Info[] {
 export const LEAN_PIN = "lean-prompt"
 
 /**
- * What a receipt pins for a call by `agent`: each skill's id and its one file. In the full arm the skills are pasted
- * into the agent's instructions; in the lean arm they are only offered through the skill tool, and the receipt also
- * pins the lean instructions (`lean-prompt`), so a record says which arm wrote it.
+ * What a receipt pins for a call by `agent`: each skill's id and its files, SKILL.md as the method text the agent is
+ * given (so the defaults' pins are those of every record before skills became selectable). In the full arm the skills are pasted into the
+ * agent's instructions; in the lean arm they are only offered through the skill tool, and the receipt also pins the
+ * lean instructions (`lean-prompt`), so a record says which arm wrote it.
  */
-export function sources(agent: string, arm: Arm.Name = Arm.current()): readonly Pinned.Source[] {
-  const pinned = of(agent).map((skill) => ({ name: skill.id, files: { "SKILL.md": skill.content } }))
-  const lean = (Arm.LEAN as Readonly<Record<string, string>>)[agent]
+export function sources(
+  agent: string,
+  arm: Arm.Name = Arm.current(),
+  chosen: readonly string[] = DEFAULT,
+): readonly Pinned.Source[] {
+  const pinned = of(agent, chosen).map((skill) => ({
+    name: skill.id,
+    files: { "SKILL.md": skill.body, ...skill.references },
+  }))
+  const role = roleOf(agent)
+  const lean = role === undefined ? undefined : Arm.LEAN[role]
   if (arm !== "lean" || lean === undefined) return pinned
   return [...pinned, { name: LEAN_PIN, files: { "PROMPT.md": lean } }]
 }
 
 /**
  * In the lean arm an agent's skills are not pasted into its instructions; it may load them with the skill tool when it
- * chooses. Only its own skills: the rest stay denied by the agent's rules.
+ * chooses. Every skill of its role is allowed here, since the rules are set before any run chooses; the tool hook in
+ * `install` refuses one its run did not choose. The rest stay denied by the agent's rules.
  */
 export function optional(agent: string): Permission.Rule[] {
-  return of(agent).map((skill) => ({ action: "skill", resource: skill.id, effect: "allow" }) as const)
+  const role = roleOf(agent)
+  return registry
+    .filter((skill) => role !== undefined && skill.roles.includes(role))
+    .map((skill) => ({ action: "skill", resource: skill.id, effect: "allow" }) as const)
 }
 
 /** The method section appended to `agent`'s instructions: its skills, in full. */
-export function method(agent: string) {
-  const given = of(agent)
+export function method(agent: string, chosen: readonly string[] = DEFAULT) {
+  const given = of(agent, chosen)
   if (given.length === 0) return ""
-  return ["", "", "Work by these skills.", "", ...given.map((skill) => skill.content).flatMap((text) => [text, ""])]
-    .join("\n")
-    .trimEnd()
+  return ["", "", "Work by these skills.", "", ...given.map(text).flatMap((item) => [item, ""])].join("\n").trimEnd()
+}
+
+/** The tool that writes a protocol; its receipt keeps the choice in its stored input. */
+export const PROTOCOL_STEP = "research.protocol"
+
+const cache = new WeakMap<object, Map<string, readonly string[]>>()
+
+/**
+ * The skills `run` chose, as its protocol's receipt records them. The receipt that wrote the protocol keeps the tool's
+ * input, `skills` included, in the same commit, so the choice is in the hash chain before the first search. A run
+ * recorded before skills became selectable, whose input has no `skills`, worked under the defaults. Ids this build does not ship are kept,
+ * so a reader sees them; `of` passes over them.
+ */
+export function chosen(reader: Pick<Store.Reader, "graph" | "readBlob">, run: string): readonly string[] {
+  if (run === "none") return DEFAULT
+  const known = cache.get(reader)?.get(run)
+  if (known !== undefined) return known
+  const graph = reader.graph()
+  const receipt = protocolReceipt(graph, run)
+  if (receipt === undefined) return DEFAULT
+  const step = receipt.body.step
+  if (step.kind !== "tool") return DEFAULT
+  let ids: readonly string[] = DEFAULT
+  try {
+    const input = JSON.parse(new TextDecoder().decode(reader.readBlob(step.input.digest as Canonical.Digest)))
+    if (Array.isArray(input?.skills) && input.skills.every((id: unknown) => typeof id === "string")) ids = input.skills
+  } catch {
+    return DEFAULT
+  }
+  const runs = cache.get(reader) ?? new Map<string, readonly string[]>()
+  runs.set(run, ids)
+  cache.set(reader, runs)
+  return ids
+}
+
+/** The receipt that started `run`: the first one in it that ran `research.protocol`. */
+function protocolReceipt(graph: Graph.Graph, run: string) {
+  for (const entry of graph.inRun(run)) {
+    const revision = entry.revision
+    if (revision.kind === "receipt" && revision.body.step.kind === "tool" && revision.body.step.tool === PROTOCOL_STEP)
+      return revision
+  }
+  return undefined
+}
+
+export interface Listing {
+  /** The skills the protocol chose, with the roles each serves. */
+  readonly chosen: readonly { readonly id: string; readonly roles: readonly Role[]; readonly known: boolean }[]
+  /** Whether the protocol's receipt records the choice. A run recorded before skills became selectable does not; it worked under the defaults. */
+  readonly recorded: boolean
+  /** Each skill pinned on the run's receipts: how many receipts pin it, and under which digests. */
+  readonly pinned: readonly { readonly name: string; readonly receipts: number; readonly digests: readonly string[] }[]
+}
+
+/** A run's skills for `research show`: what its protocol chose, and what its receipts pinned. */
+export function listing(reader: Pick<Store.Reader, "graph" | "readBlob">, run: string): Listing {
+  const graph = reader.graph()
+  const ids = chosen(reader, run)
+  const receipt = protocolReceipt(graph, run)
+  let recorded = false
+  if (receipt !== undefined && receipt.body.step.kind === "tool") {
+    try {
+      const input = JSON.parse(
+        new TextDecoder().decode(reader.readBlob(receipt.body.step.input.digest as Canonical.Digest)),
+      )
+      recorded = Array.isArray(input?.skills)
+    } catch {
+      recorded = false
+    }
+  }
+  const pins = new Map<string, { receipts: number; digests: Set<string> }>()
+  for (const entry of graph.inRun(run)) {
+    const revision = entry.revision
+    if (revision.kind !== "receipt") continue
+    for (const pin of revision.body.skills) {
+      const seen = pins.get(pin.name) ?? { receipts: 0, digests: new Set<string>() }
+      seen.receipts += 1
+      seen.digests.add(pin.digest)
+      pins.set(pin.name, seen)
+    }
+  }
+  return {
+    chosen: ids.map((id) => ({ id, roles: find(id)?.roles ?? [], known: find(id) !== undefined })),
+    recorded,
+    pinned: [...pins]
+      .toSorted(([a], [b]) => a.localeCompare(b))
+      .map(([name, seen]) => ({ name, receipts: seen.receipts, digests: [...seen.digests].toSorted() })),
+  }
+}
+
+/** `listing` as lines of text. */
+export function lines(list: Listing) {
+  return [
+    list.recorded
+      ? "Skills chosen in the protocol, before the first search:"
+      : "Skills (recorded before runs chose them: the defaults):",
+    ...list.chosen.map(
+      (skill) => `  ${skill.id}${skill.known ? ` (${skill.roles.join(", ")})` : " (not a skill this build ships)"}`,
+    ),
+    "Pinned on the run's receipts:",
+    ...(list.pinned.length === 0
+      ? ["  none"]
+      : list.pinned.map(
+          (pin) =>
+            `  ${pin.name}: ${pin.receipts} receipt${pin.receipts === 1 ? "" : "s"}, ${pin.digests.map((digest) => digest.slice(0, 19)).join(", ")}`,
+        )),
+  ]
 }

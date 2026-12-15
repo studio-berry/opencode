@@ -519,6 +519,8 @@ export function protocol(
     readonly criteria: readonly string[]
     readonly plan: string
     readonly effort: Effort
+    /** The method skills the run chose. Kept in the receipt's stored input; the protocol body is unchanged. */
+    readonly skills?: readonly string[]
   },
   before?: Usage,
 ) {

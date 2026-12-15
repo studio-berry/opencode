@@ -29,3 +29,6 @@ packages/core/src/plugin/skill/opencode/** text eol=lf
 packages/httpapi-codegen/test/generated/*.ts text eol=lf
 # The site tests compare source text and humans.txt byte for byte, so Windows checkouts keep LF.
 services/site/** text=auto eol=lf
+# Research method skills: their text is hashed into run receipts, so every checkout keeps LF (the parser also
+# normalizes line endings, so a CRLF copy still pins the same digests).
+packages/research/skills/** text eol=lf

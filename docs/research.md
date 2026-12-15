@@ -208,9 +208,32 @@ what the tool returns.
 
 Research agents may use only their own tools and ask you questions: no shell, no edits. Reading files outside the
 project, `.env` files, and fetching any URL ask first, so an instruction hidden in a web page cannot read a private file
-and send it elsewhere. Readers and critics may message the lead mid-task. Each agent gets its method skill's text in its
-system prompt (`scope-question`, `search-strategy`, `read-and-quote`, `find-detractors`, `write-from-claims`), and every
-receipt pins the skills it worked under.
+and send it elsewhere. Readers and critics may message the lead mid-task. Each agent gets its method skills' text in its
+system prompt, and every receipt pins the skills it worked under.
+
+### Method skills
+
+A run chooses its method skills in its protocol, before the first search: `research_protocol` takes `skills`, a list of
+skill ids. Leaving it out chooses the defaults (`scope-question`, `search-strategy`, `read-and-quote`,
+`find-detractors`, `write-from-claims`, `review-answer`), the skills every run worked under before runs could choose. Each skill serves
+one or more roles, and an agent gets the chosen skills of its role, in the order the protocol names them. The build also
+ships `scoping-review`, a lead skill for mapping questions (what has been studied, how and where), which a protocol can
+choose in place of `scope-question`.
+
+- An id no skill has is refused, and so is a list without `find-detractors`: the program recognizes the critic's work by
+  that skill's pin.
+- The choice is kept in the stored input of the receipt that wrote the protocol, so it is in the hash chain before any
+  search. The protocol body is unchanged. A run recorded before skills were chosen reads as the defaults.
+- Every receipt in the run pins the skills its agent worked under. The call that writes the protocol runs before the run
+  exists, under the default lead skill, and pins that.
+- `opencode research show <run-id>` (or the protocol's id) prints the protocol, the skills it chose and every skill
+  pinned on the run's receipts with its count and digest, so two runs can be compared on method.
+- A skill is method text only. Each lives in `packages/research/skills/<id>/SKILL.md` with Agent Skills frontmatter
+  (`name`, `description`, `metadata`: `research/title`, `research/roles`, `research/default`, `research/required`) and
+  may hold `references/*.md` files, which are appended to its text and pinned. The registry refuses any other file and
+  any other key, `allowed-tools` included, so a skill cannot add tools or permissions.
+- In the lean arm skills are offered through the skill tool instead of pasted in; it loads only the skills the run chose
+  for the agent's role.
 
 Research agents compact at about 400k tokens of context (see [orchestrator.md](orchestrator.md#compaction-for-research-agents)).
 

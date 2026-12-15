@@ -15,7 +15,7 @@ import { isIP } from "node:net"
 import { Evidence } from "./evidence.js"
 import { Record as ResearchRecordHandle } from "./record.js"
 import { GATE, hostnameOf, local } from "./gate.js"
-import { sources } from "./skills.js"
+import { chosen, sources } from "./skills.js"
 import { PROGRAM, resolveRun, stored } from "./tools.js"
 
 export { GATE, local }
@@ -137,7 +137,7 @@ export const install = Effect.fn("ResearchUnattended.install")(function* (
       const actor: Receipt.Actor = {
         program: PROGRAM,
         key: `denied:${randomBytes(8).toString("hex")}`,
-        skills: sources(denial.agent),
+        skills: sources(denial.agent, undefined, chosen(store(), run)),
         context: {
           run,
           session: sessionID,

@@ -17,7 +17,8 @@
     "./ratings": "./src/ratings.ts",
     "./record": "./src/record.ts",
     "./review": "./src/review.ts",
-    "./screening": "./src/screening.ts"
+    "./screening": "./src/screening.ts",
+    "./skills": "./src/skills.ts"
   },
   "scripts": {
     "test": "bun test --only-failures",
