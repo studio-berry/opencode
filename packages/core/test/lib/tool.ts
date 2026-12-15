@@ -79,6 +79,15 @@ export const registerToolPlugin = <R>(
     const tools = yield* Tool.Service
     const context = host({
       ...overrides,
+      // A plugin that serves an RPC (the research plugin's API) registers it as it loads; tool tests never call it.
+      rpc:
+        overrides.rpc ??
+        Object.assign(
+          () => {
+            throw new Error("registerToolPlugin does not support rpc clients")
+          },
+          { register: () => Effect.succeed({ dispose: Effect.void, events: { emit: () => Effect.void } }) },
+        ),
       session: {
         ...overrides.session,
         hook: overrides.session?.hook ?? (() => Effect.succeed({ dispose: Effect.void })),
