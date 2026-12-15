@@ -363,8 +363,15 @@ pub static ROOT: Spec = Spec::new("opencode", "OpenCode command line interface")
             .params(&[Param::Arg(arg("out", "A new or empty directory to write into")), RESEARCH_DIRECTORY]),
             Spec::new("replay", "Recheck every receipt without a model: stored steps from their files, reruns by digest")
                 .params(&[RESEARCH_DIRECTORY, Param::Flag(string("run", "Replay only this run"))]),
-            Spec::new("show", "Print the newest revision of an object, by its id").params(&[
-                Param::Arg(arg("id", "An object's id as the CLI prints it, such as 3880591b, or its full id")),
+            Spec::new(
+                "show",
+                "Print the newest revision of an object, by its id; for a run or its protocol, also the run's skills",
+            )
+            .params(&[
+                Param::Arg(arg(
+                    "id",
+                    "An object's id as the CLI prints it, such as 3880591b, or its full id, or a run's id (run-...)",
+                )),
                 RESEARCH_DIRECTORY,
             ]),
             Spec::new("add", "Add a file or URL to the library as the researcher; a title is confirmed at the terminal")
@@ -373,6 +380,17 @@ pub static ROOT: Spec = Spec::new("opencode", "OpenCode command line interface")
                     RESEARCH_DIRECTORY,
                     Param::Flag(string("title", "Your title for the work")),
                 ]),
+            Spec::new(
+                "venues",
+                "Record the list of predatory or hijacked venues that authority cards check works against; without a file, show the recorded list",
+            )
+            .params(&[
+                Param::Arg(optional(
+                    "file",
+                    "A JSON list: { name, source, retrieved?, licence?, entries: [{ issn?, domain?, reason? }] }",
+                )),
+                RESEARCH_DIRECTORY,
+            ]),
             Spec::new("adopt", "Adopt a claim's newest revision, confirmed at the terminal so it counts toward its tier")
                 .params(&[RESEARCH_CLAIM, RESEARCH_DIRECTORY, Param::Flag(string("reason", "Why you adopt it"))]),
             Spec::new("reject", "Reject a claim's newest revision, confirmed at the terminal").params(&[
