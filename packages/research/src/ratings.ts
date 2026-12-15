@@ -28,21 +28,25 @@ export interface Output {
   readonly ratings: readonly Rating.Rated[]
 }
 
-/** The sources' ratings at `asOfSeq`, under the rubric this build ships. */
+/** The sources' ratings at `asOfSeq`, under the rubric the input names, which this build must ship. */
 export function rate(store: Store.Reader, graph: Graph.Graph, input: Input): Output {
+  const rubric = Rating.byDigest(input.rubric.digest)
+  if (rubric === undefined)
+    throw new Error(`this build ships no authority rubric with the digest ${input.rubric.digest}`)
   return {
     rubric: input.rubric,
     asOfSeq: input.asOfSeq,
-    ratings: input.sources.map((source) => Rating.read(store, graph, source, input.asOfSeq)),
+    ratings: input.sources.map((source) => Rating.read(store, graph, source, input.asOfSeq, rubric)),
   }
 }
 
-/** The input that rates `sources` at the record's head under rubric v1. */
+/** The input that rates `sources` at the record's head under the current rubric. */
 export function inputOf(graph: Graph.Graph, sources: readonly string[]): Input {
+  const rubric = Rating.CURRENT
   return {
     asOfSeq: graph.lastSeq,
     sources: [...new Set(sources)].toSorted(),
-    rubric: { id: Rating.V1.id, version: Rating.V1.version, digest: Rating.digest(Rating.V1) },
+    rubric: { id: rubric.id, version: rubric.version, digest: Rating.digest(rubric) },
   }
 }
 
@@ -82,7 +86,7 @@ export function record(store: Store.Store, call: Receipt.Actor, input: Input) {
     {
       ...call,
       ...(call.key === undefined ? {} : { key: `${call.key}#rating` }),
-      skills: [...(call.skills ?? []), Rating.source(Rating.V1)],
+      skills: [...(call.skills ?? []), Rating.source(Rating.byDigest(input.rubric.digest)!)],
     },
     started,
     {
@@ -119,8 +123,8 @@ export function rerun(store: Store.Reader) {
   return (tool: string, version: string, input: Uint8Array) => {
     if (tool !== TOOL || version !== VERSION) return undefined
     const parsed = JSON.parse(new TextDecoder().decode(input)) as Input
-    // Only the rubric this build ships can be rerun; another is unverifiable here, not a mismatch.
-    if (parsed.rubric.digest !== Rating.digest(Rating.V1)) return undefined
+    // Only a rubric this build ships can be rerun; another is unverifiable here, not a mismatch.
+    if (Rating.byDigest(parsed.rubric.digest) === undefined) return undefined
     return new TextEncoder().encode(Canonical.json(rate(store, store.graph(), parsed)))
   }
 }

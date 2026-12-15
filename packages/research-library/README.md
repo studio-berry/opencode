@@ -146,21 +146,37 @@ retraction), which `noticeOf` drops. `Standing.history` keeps every notice by ki
 (`/sources/<id>`). The card is derived when read (`Card.read`), at a record position, from the stored answers: the
 standing answers above, the venue record (`library.card.openalex-source@1`), OpenAlex's answer when it holds the DOI as a
 version of another work (`library.card.openalex-version@1`, wrapping `{ asked, answer }`), and a service that did not
-know the DOI (`library.card.lookup-miss@1`). An answer that is the same JSON as the newest one stored is not stored again.
+know the DOI (`library.card.lookup-miss@1`). For each of the first 10 authors the work names with an OpenAlex id, it
+also stores the author record (`/authors/<id>`, `library.card.openalex-author@1`) and their works counted by OpenAlex
+field (`library.card.openalex-author-works@1`): works in core journals and works cited 10 or more times, each with the
+retracted ones counted apart and taken off (OpenAlex's `is_retracted:false` filter does not filter, so the card asks for
+`is_retracted:true` and subtracts). An answer that is the same JSON as the newest one stored is not stored again.
 
 Every field is either `{ value, origin, retrieved, basis? }`, naming the stored answer and its receipt's start, or
 `{ value: "unknown", reason }`. The card holds the venue (name, type, publisher, ISSN, DOAJ, OpenAlex core), the work
 (Crossref and OpenAlex types, version, preprint, peer review, year, venue flag), the published version of a preprint,
 reception (citations, citations a year, OpenAlex's field-and-year percentile, FWCI, age at retrieval), standing with its
-history, the authors as the work lists them (ORCID, institutions at the time of the work), the field (OpenAlex's primary
-topic) and Crossref relations. Peer review is `stated` (a journal article in a DOAJ journal), `presumed` (a journal
-article in an OpenAlex core journal) or `no` (a preprint), else unknown. Author records, citing works and venue lists are
-not looked up yet, so the venue flag is always unknown unless a list is configured.
+history, the authors as the work lists them (ORCID, institutions at the time of the work), each author's record (ORCID,
+works, citations, h-index, affiliations by year) and works by field, the field (OpenAlex's primary topic) and Crossref
+relations. Peer review is `stated` (a journal article in a DOAJ journal), `presumed` (a journal
+article in an OpenAlex core journal) or `no` (a preprint), else unknown. Citing works are not looked up yet.
+
+### Venue list (`venues.ts`)
+
+No list of predatory or hijacked venues ships: none is open, authoritative and licensed for reuse. The researcher
+records one with `opencode research venues <file>` (confirmed at a terminal), as JSON:
+`{ name, source, retrieved?, licence?, entries: [{ issn?, domain?, reason? }] }`. It is stored as a program artifact
+(`library.venue-list@1`) written by a `library.venues` receipt. The card's venue flag reads the newest list at its
+record position and checks the venue's ISSNs (OpenAlex and Crossref) and the host of the work's Crossref landing page,
+so a rating replayed at the same position reads the same list, and names it among the answers it read. A hijacked
+journal usually reuses the real journal's ISSN, so name the clone's domain, not the ISSN, or the real journal is flagged
+too.
 
 ### Authority rating (`rating.ts`, #59 part 2)
 
-`Rating.rate(card, rubric, venues?)` turns a card into a grade (A to D, or unknown) with written reasons, by rubric v1:
-the #59 draft as adopted (social-science defaults). Gates: retracted, or the ISSN on a
+`Rating.rate(card, rubric?, venues?)` turns a card into a grade (A to D, or unknown) with written reasons, by the
+current rubric (v2) unless another is named. Rubric v1 is the #59 draft as adopted (social-science defaults); v2 is v1
+with the author pillars read from author records and the venue gate read from the recorded venue list. Gates: retracted, or the ISSN on a
 configured venue list, fails; no author or issuing body leaves it unknown, never failed. A grade is given only on a
 positive reading of the card: A for a peer-reviewed journal article (DOAJ, or presumed for a core journal) without an
 expression of concern, or a preprint later published in a core journal; B for a preprint with a listed institution or
@@ -170,15 +186,20 @@ A book, a conference paper, or a journal whose review is not on record is unknow
 accuracy (a correction), currency (a published version or newer version), reception (high from the 90th percentile, low
 under the 25th, too new under two years) and contest (Crossref comments and replies). Author pillars: affiliation is met
 by any institution the work lists for the author (a company included); peer review is met when the work is grade A;
-community respect is unknown until author records are looked up. `useOf` applies this precedence: grade A stands
-whatever its authors; a declined author makes a B to D work an object of study only.
+community respect is unknown (v1). In v2, affiliation is also met by an institution the author record lists in the
+work's year; peer review is also met by at least one core-journal work in the work's field; community respect is met by
+at least three works in the field cited 10 or more times, and never fails. Affiliation and peer review fail only on an
+author record linked to an ORCID (OpenAlex merges and splits authors), so a declined author has two failures on such a
+record. `useOf` applies this precedence: grade A stands whatever its authors; a declined author makes a B to D work an
+object of study only.
 
 The rubric is pinned like a skill (`Rating.source()`: `SKILL.md` and `rubric.json`), not given to agents. The research
 package records the cited sources' ratings when an answer is composed (`research.rating@1`, a `research.rating` receipt
 that pins the rubric and that replay reruns), and the answer names that artifact among its inputs.
 
-Rubric v1 is frozen (2026-12-11): its code, parameters and 30 rated cases are pinned, and any change to a rating fails
-the freeze test until it is made v2. See [FREEZE.md](FREEZE.md).
+Rubric v1 is frozen (2026-12-11) with 30 rated cases, and v2 (2026-12-14) with 37: each version's parameters and cases
+are pinned, the current version's code too, and replay reruns a rating receipt under whichever shipped rubric its digest
+names. See [FREEZE.md](FREEZE.md).
 
 ### Finding the full text (`resolve.ts`)
 

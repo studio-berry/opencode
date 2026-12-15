@@ -195,6 +195,19 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
             title: Flag.String("title").pipe(Flag.withDescription("Your title for the work"), Flag.optional),
           },
         }),
+        Spec.make("venues", {
+          description:
+            "Record the list of predatory or hijacked venues that authority cards check works against; without a file, show the recorded list",
+          params: {
+            directory: ResearchDirectory,
+            file: Argument.String("file").pipe(
+              Argument.withDescription(
+                "A JSON list: { name, source, retrieved?, licence?, entries: [{ issn?, domain?, reason? }] }",
+              ),
+              Argument.optional,
+            ),
+          },
+        }),
         Spec.make("adopt", {
           description: "Adopt a claim's newest revision, confirmed at the terminal so it counts toward its tier",
           params: {

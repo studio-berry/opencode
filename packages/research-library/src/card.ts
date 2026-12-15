@@ -7,6 +7,7 @@ import { Match } from "./match.js"
 import { Receipt } from "./receipt.js"
 import { Resolve } from "./resolve.js"
 import { Standing } from "./standing.js"
+import { Venues } from "./venues.js"
 
 /**
  * A source's authority card (board issue #59, part 1): what looked-up metadata says about a work's venue, reception,
@@ -16,7 +17,9 @@ import { Standing } from "./standing.js"
  * The answers are stored as they arrived, as program artifacts over the source, and the card is derived from them
  * when it is read, at a record position: the Crossref works and OpenAlex work answers `Standing` stores, plus the
  * OpenAlex venue (`VENUE`), the answer OpenAlex gave for another DOI when it merged versions (`VERSION_OF`), and a
- * service that did not know the DOI (`MISS`). Author records, citing works and venue lists are not looked up yet.
+ * service that did not know the DOI (`MISS`), and, for each of the first `AUTHORS_LOOKED_UP` authors the work names
+ * with an OpenAlex id, that author's record (`AUTHOR`) and their works counted by field (`AUTHOR_WORKS`). The venue
+ * flag reads the newest venue list the researcher recorded (`Venues`). Citing works are not looked up yet.
  */
 
 export const VENUE = "library.card.openalex-source@1"
@@ -25,6 +28,14 @@ export const VERSION_OF = "library.card.openalex-version@1"
 export const VERSION_OF_SCHEMA = "library-card-openalex-version@1"
 export const MISS = "library.card.lookup-miss@1"
 export const MISS_SCHEMA = "library-card-lookup-miss@1"
+export const AUTHOR = "library.card.openalex-author@1"
+export const AUTHOR_SCHEMA = "openalex-author-response@1"
+export const AUTHOR_WORKS = "library.card.openalex-author-works@1"
+export const AUTHOR_WORKS_SCHEMA = "library-card-openalex-author-works@1"
+/** Authors past this many in a work's byline are not looked up: a large team would cost three requests each. */
+export const AUTHORS_LOOKED_UP = 10
+/** The citation count a work needs to count toward an author's cited works in a field. */
+export const CITED_AT_LEAST = 10
 export const TOOL = "library.card"
 export const VERSION = "1"
 
@@ -65,6 +76,29 @@ export interface Author {
   readonly affiliations: readonly string[]
 }
 
+/** What OpenAlex's author record says of an author: identity, output and affiliations over time. */
+export interface AuthorRecord {
+  /** The ORCID OpenAlex links the record to. A record without one may merge several people, or hold part of one. */
+  readonly orcid?: string
+  readonly works: number
+  readonly citedBy: number
+  readonly hIndex?: number
+  /** The institutions OpenAlex lists for the author, with the years it lists them there. */
+  readonly affiliations: readonly { readonly name: string; readonly type?: string; readonly years: readonly number[] }[]
+}
+
+/**
+ * An author's works counted by OpenAlex field (keyed `fields/<n>`), as OpenAlex's group-by counts them, less the works
+ * OpenAlex marks retracted: a retracted work is neither a peer-reviewed result nor a sign of respect.
+ */
+export interface AuthorWorks {
+  /** Works in a venue OpenAlex counts as a core scholarly journal (CWTS's list), not retracted. */
+  readonly core: Readonly<Record<string, { readonly name: string; readonly count: number }>>
+  /** Works cited at least `citedAtLeast` times, not retracted. OpenAlex's counts include self-citations. */
+  readonly cited: Readonly<Record<string, { readonly name: string; readonly count: number }>>
+  readonly citedAtLeast: number
+}
+
 export interface Card {
   readonly source: string
   readonly doi?: string
@@ -98,7 +132,10 @@ export interface Card {
      */
     readonly peerReview: Field<"stated" | "presumed" | "no">
     readonly year: Field<number>
-    /** A venue list (predatory or hijacked journals) has no open, authoritative source; none is configured yet. */
+    /**
+     * Whether the venue is on the venue list the researcher recorded (`Venues`), by ISSN or by the landing page's host.
+     * Unknown when no list is recorded, or when neither an ISSN nor a landing page is on record.
+     */
     readonly venueFlag: Field<boolean>
   }
   /** OpenAlex answered for another DOI of the same work: the version it merged this DOI into, such as the published one. */
@@ -125,6 +162,11 @@ export interface Card {
   readonly standing: Standing.Read & { readonly history: ReturnType<typeof Standing.history> }
   /** The authors as the work lists them: names, ids and the institutions they gave, at the time of the work. */
   readonly authors: Field<readonly Author[]>
+  /**
+   * The looked-up record of each author with an OpenAlex id, keyed by that id (`A123`). Absent on a card read before
+   * author records were looked up: a reader takes that as not looked up.
+   */
+  readonly authorRecords?: Readonly<Record<string, { readonly record: Field<AuthorRecord>; readonly works: Field<AuthorWorks> }>>
   /** The work's field, as OpenAlex classifies its primary topic. */
   readonly field: Field<{ readonly domain?: string; readonly field?: string; readonly subfield?: string; readonly topic?: string; readonly id?: string }>
   /** Crossref relations that name other works: corrections, reviews, comments and replies. */
@@ -145,11 +187,40 @@ const unknown = (reason: string): Unknown => ({ value: "unknown", reason })
 export interface Asked extends Standing.Asked {
   /** OpenAlex's venue record for the work's primary location, when OpenAlex named one. */
   readonly venue?: { readonly id: string; readonly answer: Standing.Answer }
+  /** For each of the first authors with an OpenAlex id: their record, and their core and cited works by field. */
+  readonly authors?: readonly AuthorAsked[]
+}
+
+export interface AuthorAsked {
+  readonly id: string
+  readonly record: Standing.Answer
+  readonly core: Standing.Answer
+  readonly cited: Standing.Answer
+  readonly coreRetracted: Standing.Answer
+  readonly citedRetracted: Standing.Answer
 }
 
 /** OpenAlex's sources endpoint, beside its works endpoint. */
 export function sourcesEndpoint(works: string) {
   return works.replace(/works\/?$/, "sources/")
+}
+
+/** OpenAlex's authors endpoint, beside its works endpoint. */
+export function authorsEndpoint(works: string) {
+  return works.replace(/works\/?$/, "authors/")
+}
+
+/**
+ * The OpenAlex query that counts an author's works by field: those in core journals, or those cited enough, and of
+ * each, the retracted ones. The retracted ones are counted apart and taken off, because OpenAlex's `is_retracted:false`
+ * filter does not filter (checked 2026-12-14: it returns the same count as no filter, while `is_retracted:true` does).
+ */
+export function authorWorksUrl(works: string, author: string, which: "core" | "cited", retracted = false) {
+  const filter =
+    which === "core"
+      ? `authorships.author.id:${short(author)},primary_location.source.is_core:true`
+      : `authorships.author.id:${short(author)},cited_by_count:>${CITED_AT_LEAST - 1}`
+  return `${works.replace(/\/$/, "")}?filter=${filter}${retracted ? ",is_retracted:true" : ""}&group_by=primary_topic.field.id`
 }
 
 /**
@@ -162,16 +233,39 @@ export async function lookup(
   had: { readonly crossref?: Standing.Answer; readonly openalex?: Standing.Answer } = {},
 ): Promise<Asked> {
   const asked = await Standing.lookup(doi, options, had)
-  const id = "bytes" in asked.openalex ? venueOf(json(text(asked.openalex.bytes))) : undefined
-  if (id === undefined) return asked
-  const answer = await Fetch.get(`${sourcesEndpoint(options.openalex ?? Resolve.OPENALEX)}${short(id)}`, options).then(
-    (fetched): Standing.Answer => ({ bytes: fetched.bytes }),
-    (error: unknown): Standing.Answer =>
-      error instanceof Fetch.FetchError && error.status === 404
-        ? { found: false }
-        : { error: error instanceof Error ? error.message : String(error) },
-  )
-  return { ...asked, venue: { id, answer } }
+  const work = "bytes" in asked.openalex ? json(text(asked.openalex.bytes)) : undefined
+  const works = options.openalex ?? Resolve.OPENALEX
+  const get = (url: string) =>
+    Fetch.get(url, options).then(
+      (fetched): Standing.Answer => ({ bytes: fetched.bytes }),
+      (error: unknown): Standing.Answer =>
+        error instanceof Fetch.FetchError && error.status === 404
+          ? { found: false }
+          : { error: error instanceof Error ? error.message : String(error) },
+    )
+  const id = venueOf(work)
+  const venue = id === undefined ? undefined : { id, answer: await get(`${sourcesEndpoint(works)}${short(id)}`) }
+  const authors: AuthorAsked[] = []
+  for (const author of authorIdsOf(work)) {
+    const [record, core, cited, coreRetracted, citedRetracted] = await Promise.all([
+      get(`${authorsEndpoint(works)}${short(author)}`),
+      get(authorWorksUrl(works, author, "core")),
+      get(authorWorksUrl(works, author, "cited")),
+      get(authorWorksUrl(works, author, "core", true)),
+      get(authorWorksUrl(works, author, "cited", true)),
+    ])
+    authors.push({ id: author, record, core, cited, coreRetracted, citedRetracted })
+  }
+  return { ...asked, ...(venue === undefined ? {} : { venue }), ...(authors.length === 0 ? {} : { authors }) }
+}
+
+/** The OpenAlex ids of the first `AUTHORS_LOOKED_UP` authors a work answer names, in byline order, once each. */
+function authorIdsOf(work: unknown) {
+  if (!isObject(work)) return []
+  const ids = ((work as OpenAlexWork).authorships ?? [])
+    .map((item) => item.author?.id)
+    .filter((item): item is string => typeof item === "string" && item !== "")
+  return [...new Set(ids.slice(0, AUTHORS_LOOKED_UP).map(short))]
 }
 
 /**
@@ -229,6 +323,29 @@ export function revisions(
       else if (stored.venue === undefined || !Standing.sameJson(stored.venue.text, body))
         artifact(VENUE, VENUE_SCHEMA, answer.bytes)
     }
+  }
+  for (const author of asked.authors ?? []) {
+    const record = author.record
+    if ("error" in record) notes.push(`OpenAlex could not be asked about the author ${author.id}: ${record.error}`)
+    if ("bytes" in record) {
+      const body = text(record.bytes)
+      const id = (json(body) as { id?: unknown } | undefined)?.id
+      const previous = stored.author[short(author.id)]
+      if (typeof id !== "string" || short(id) !== short(author.id))
+        notes.push(`OpenAlex's answer about the author ${author.id} names another author, so it was not used`)
+      else if (previous === undefined || !Standing.sameJson(previous.text, body)) artifact(AUTHOR, AUTHOR_SCHEMA, record.bytes)
+    }
+    const counts = [author.core, author.cited, author.coreRetracted, author.citedRetracted]
+    if (counts.every((answer) => "bytes" in answer)) {
+      const [core, cited, coreRetracted, citedRetracted] = counts.map((answer) => json(text((answer as { bytes: Uint8Array }).bytes)))
+      if ([core, cited, coreRetracted, citedRetracted].every(isObject)) {
+        const wrapped = Canonical.json({ author: short(author.id), citedAtLeast: CITED_AT_LEAST, core, cited, coreRetracted, citedRetracted })
+        const previous = stored.authorWorks[short(author.id)]
+        if (previous === undefined || !Standing.sameJson(previous.text, wrapped))
+          artifact(AUTHOR_WORKS, AUTHOR_WORKS_SCHEMA, new TextEncoder().encode(wrapped))
+      } else notes.push(`OpenAlex's counts of the works of ${author.id} could not be read, so they were not used`)
+    } else if (!counts.every((answer) => "found" in answer))
+      notes.push(`OpenAlex could not count the works of ${author.id} by field`)
   }
   return { revisions: written as ResearchRecord.Revision<"artifact">[], notes }
 }
@@ -335,6 +452,29 @@ type OpenAlexWork = {
   } | null
 }
 
+type OpenAlexAuthor = {
+  readonly id?: string
+  readonly orcid?: string | null
+  readonly works_count?: number
+  readonly cited_by_count?: number
+  readonly summary_stats?: { readonly h_index?: number } | null
+  readonly affiliations?: readonly {
+    readonly institution?: { readonly display_name?: string; readonly type?: string | null } | null
+    readonly years?: readonly number[]
+  }[]
+}
+
+type GroupBy = { readonly group_by?: readonly { readonly key?: string; readonly key_display_name?: string; readonly count?: number }[] }
+
+type StoredAuthorWorks = {
+  readonly author: string
+  readonly citedAtLeast?: number
+  readonly core?: GroupBy
+  readonly cited?: GroupBy
+  readonly coreRetracted?: GroupBy
+  readonly citedRetracted?: GroupBy
+}
+
 type OpenAlexSource = {
   readonly id?: string
   readonly display_name?: string
@@ -343,6 +483,7 @@ type OpenAlexSource = {
   readonly is_in_doaj?: boolean
   readonly is_core?: boolean
   readonly host_organization_name?: string | null
+  readonly issn?: readonly string[] | null
 }
 
 /** A source's card at `asOfSeq`, from the newest stored answer of each kind for its confirmed DOI. Pure over the record. */
@@ -465,6 +606,43 @@ export function read(store: Store.Reader, graph: Graph.Graph, sourceObjectId: st
           affiliations: item.raw_affiliation_strings ?? [],
         })), noWork, "as the work lists them, at the time of the work")
 
+  const authorRecords = Object.fromEntries(
+    authorIdsOf(work).map((id) => {
+      const record = stored.author[id]
+      const counted = stored.authorWorks[id]
+      return [
+        id,
+        {
+          record: from<AuthorRecord>(
+            record?.artifact,
+            record === undefined ? undefined : authorRecordOf(record.parsed),
+            `OpenAlex's record of the author ${id} was not looked up, or the lookup failed`,
+          ),
+          works: from<AuthorWorks>(
+            counted?.artifact,
+            counted === undefined ? undefined : authorWorksOf(counted.parsed),
+            `OpenAlex's counts of the works of ${id} by field were not looked up, or the lookup failed`,
+            "OpenAlex's group-by counts over works listing the author, less those it marks retracted",
+          ),
+        },
+      ]
+    }),
+  )
+
+  const list = Venues.current(store, graph, asOfSeq)
+  const crossrefIssns = Array.isArray(crossref?.ISSN) ? (crossref.ISSN as unknown[]).filter((item): item is string => typeof item === "string") : []
+  const issns = [...new Set([...(venue?.issn ?? []), ...(venue?.issn_l ? [venue.issn_l] : []), ...(source?.issn_l ? [source.issn_l] : []), ...crossrefIssns])]
+  const landing = (crossref?.resource as { primary?: { URL?: unknown } } | undefined)?.primary?.URL
+  const host = typeof landing === "string" ? Venues.normalDomain(landing) : undefined
+  const checked = [...(issns.length === 0 ? [] : [`ISSN ${issns.join(", ")}`]), ...(host === undefined ? [] : [`landing page host ${host}`])].join(" and ")
+  const hits = list === undefined ? [] : Venues.matches(list.list, { issns, ...(host === undefined ? {} : { host }) })
+  const venueFlag: Field<boolean> =
+    list === undefined ? unknown("no list of predatory or hijacked venues is recorded")
+    : checked === "" ? unknown(`neither the venue's ISSN nor the work's landing page is on record, so it cannot be checked against ${list.list.name}`)
+    : from(list.artifact, hits.length > 0, "", hits.length > 0
+        ? `on ${list.list.name}: ${hits.map((item) => [item.issn, item.domain].filter(Boolean).join(" / ") + (item.reason ? ` (${item.reason})` : "")).join("; ")}`
+        : `${checked} not on ${list.list.name}`)
+
   const topic = work?.primary_topic
   const field =
     topic === undefined || topic === null
@@ -522,7 +700,7 @@ export function read(store: Store.Reader, graph: Graph.Graph, sourceObjectId: st
       preprint,
       peerReview,
       year,
-      venueFlag: unknown("no list of predatory or hijacked venues is configured"),
+      venueFlag,
     },
     ...(publishedAs === undefined ? {} : { publishedAs }),
     reception: {
@@ -534,9 +712,51 @@ export function read(store: Store.Reader, graph: Graph.Graph, sourceObjectId: st
     },
     standing: { ...standing, history: Standing.history(standing) },
     authors,
+    authorRecords,
     field,
     relations,
   }
+}
+
+function authorRecordOf(parsed: OpenAlexAuthor): AuthorRecord {
+  return {
+    ...(parsed.orcid ? { orcid: parsed.orcid } : {}),
+    works: parsed.works_count ?? 0,
+    citedBy: parsed.cited_by_count ?? 0,
+    ...(typeof parsed.summary_stats?.h_index === "number" ? { hIndex: parsed.summary_stats.h_index } : {}),
+    affiliations: (parsed.affiliations ?? []).map((item) => ({
+      name: item.institution?.display_name ?? "unnamed",
+      ...(item.institution?.type ? { type: item.institution.type } : {}),
+      years: [...(item.years ?? [])].toSorted((a, b) => a - b),
+    })),
+  }
+}
+
+function authorWorksOf(parsed: StoredAuthorWorks): AuthorWorks {
+  const counts = (answer: GroupBy | undefined) =>
+    new Map(
+      (answer?.group_by ?? []).flatMap((item) =>
+        typeof item.key === "string" && typeof item.count === "number"
+          ? [[fieldKey(item.key), { name: item.key_display_name ?? item.key, count: item.count }] as const]
+          : [],
+      ),
+    )
+  const net = (all: GroupBy | undefined, retracted: GroupBy | undefined) => {
+    const less = counts(retracted)
+    return Object.fromEntries(
+      [...counts(all)].map(([key, value]) => [key, { name: value.name, count: Math.max(0, value.count - (less.get(key)?.count ?? 0)) }]),
+    )
+  }
+  return {
+    core: net(parsed.core, parsed.coreRetracted),
+    cited: net(parsed.cited, parsed.citedRetracted),
+    citedAtLeast: parsed.citedAtLeast ?? CITED_AT_LEAST,
+  }
+}
+
+/** An OpenAlex field id without its URL: `fields/33`. */
+export function fieldKey(id: string) {
+  return id.replace(/^https?:\/\/openalex\.org\//i, "").toLowerCase()
 }
 
 /** The card in a few lines, for agents and the CLI. Unknowns say why. */
@@ -551,9 +771,17 @@ export function lines(card: Card): string[] {
     ...(card.publishedAs === undefined ? [] : [`published as ${card.publishedAs.value.doi}${card.publishedAs.value.venue === undefined ? "" : ` in ${card.publishedAs.value.venue}`}`]),
     `reception: ${show(card.reception.citedBy)} citations, ${show(card.reception.perYear)} a year; field percentile ${show(card.reception.percentile, (value) => `${Math.round(value.value * 100)}${value.top1 ? " (top 1%)" : value.top10 ? " (top 10%)" : ""}`)}`,
     `standing: ${Standing.describe(card.standing)}${card.standing.history.length > 1 ? `; all notices: ${card.standing.history.map((item) => `${item.kind} ${item.date ?? ""}`.trim()).join(", ")}` : ""}`,
-    `authors: ${authors}`,
+    `authors: ${authors}${recordsLine(card)}`,
+    `venue list: ${card.work.venueFlag.value === "unknown" ? show(card.work.venueFlag) : `${card.work.venueFlag.value ? "flagged" : "not flagged"} (${(card.work.venueFlag as Known<boolean>).basis})`}`,
     `field: ${show(card.field, (value) => [value.domain, value.field, value.subfield].filter((part) => part !== undefined).join(" > "))}`,
   ]
+}
+
+function recordsLine(card: Card) {
+  const records = Object.values(card.authorRecords ?? {})
+  if (records.length === 0) return ""
+  const read = records.flatMap((item) => (item.record.value === "unknown" ? [] : [item.record.value]))
+  return `; ${read.length} of ${records.length} author records looked up, ${read.filter((item) => item.orcid !== undefined).length} linked to an ORCID`
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -565,14 +793,16 @@ function storedOf(store: Store.Reader, graph: Graph.Graph, sourceObjectId: strin
     venue?: { artifact: ResearchRecord.Revision<"artifact">; text: string; parsed: OpenAlexSource }
     versionOf?: { artifact: ResearchRecord.Revision<"artifact">; text: string; parsed: { asked: string; answer?: unknown } }
     miss: Partial<Record<"crossref" | "openalex", { artifact: ResearchRecord.Revision<"artifact">; parsed: { service: string; asked: string } }>>
-  } = { miss: {} }
+    author: Record<string, { artifact: ResearchRecord.Revision<"artifact">; text: string; parsed: OpenAlexAuthor }>
+    authorWorks: Record<string, { artifact: ResearchRecord.Revision<"artifact">; text: string; parsed: StoredAuthorWorks }>
+  } = { miss: {}, author: {}, authorWorks: {} }
   const entries = graph.referrers(sourceObjectId)
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]!
     if (entry.seq > asOfSeq || entry.revision.kind !== "artifact") continue
     const artifact = entry.revision as ResearchRecord.Revision<"artifact">
     const transformation = artifact.body.transformation
-    if (transformation !== VENUE && transformation !== VERSION_OF && transformation !== MISS) continue
+    if (![VENUE, VERSION_OF, MISS, AUTHOR, AUTHOR_WORKS].includes(transformation)) continue
     const body = blobText(store, artifact)
     const parsed = json(body)
     if (!isObject(parsed) || body === undefined) continue
@@ -581,6 +811,10 @@ function storedOf(store: Store.Reader, graph: Graph.Graph, sourceObjectId: strin
       found.versionOf = { artifact, text: body, parsed: parsed as { asked: string; answer?: unknown } }
     if (transformation === MISS && (parsed.service === "crossref" || parsed.service === "openalex") && typeof parsed.asked === "string")
       found.miss[parsed.service] ??= { artifact, parsed: parsed as { service: string; asked: string } }
+    if (transformation === AUTHOR && typeof parsed.id === "string")
+      found.author[short(parsed.id)] ??= { artifact, text: body, parsed: parsed as OpenAlexAuthor }
+    if (transformation === AUTHOR_WORKS && typeof parsed.author === "string")
+      found.authorWorks[short(parsed.author)] ??= { artifact, text: body, parsed: parsed as StoredAuthorWorks }
   }
   return found
 }
