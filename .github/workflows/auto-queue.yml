@@ -2,14 +2,28 @@ name: auto-queue
 
 # Fork-only. When a pull request into `main` has passed every check that ran on its head commit, mark it ready for
 # review if it is a draft, and turn on auto-merge, which puts it in the merge queue on `main` (merge commit, set by the
-# ruleset). Each check workflow's completion re-runs this, so the last check to finish queues the pull request.
+# ruleset). Each check workflow's completion re-runs this, so the last check to finish queues the pull request. The
+# list below must name every workflow that runs on `pull_request` (by its `name:`): if one missing from it finishes
+# last, nothing runs this again and a green pull request stays out of the queue (studio-berry/research-assistant#191).
 #
 # Skipped: the `upstream` -> `main` sync PR (its conflict table and plan need a person first), pull requests from
 # other repositories, and any pull request labelled `hold`. To take a queued pull request out, disable auto-merge on
 # it or add `hold` before its checks finish.
 on:
   workflow_run:
-    workflows: [fork-check, check-test, check-docs, check-cli-rs, check-bot-scope]
+    workflows:
+      - fork-check
+      - check
+      - check-test
+      - check-docs
+      - check-nix
+      - check-cli-rs
+      - check-ai-rs
+      - check-bot-scope
+      - Process daemon
+      - Process daemon release
+      - cli-rs release
+      - release-ai-rs
     types: [completed]
 
 permissions:
