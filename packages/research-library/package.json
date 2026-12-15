@@ -7,8 +7,7 @@
   "type": "module",
   "license": "MIT",
   "exports": {
-    ".": "./src/index.ts",
-    "./build-plugin": "./src/build-plugin.ts"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "test": "bun test --only-failures",

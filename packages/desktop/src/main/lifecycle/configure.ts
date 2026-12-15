@@ -31,17 +31,11 @@ export function configureApplication() {
 
   const build = { packaged: app.isPackaged, channel: CHANNEL }
 
-  const debug = debuggingSwitches(
-    build,
-    process.env.OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT,
-    app.commandLine.hasSwitch("remote-debugging-port")
-      ? app.commandLine.getSwitchValue("remote-debugging-port")
-      : undefined,
-    app.commandLine.hasSwitch("remote-debugging-pipe"),
-  )
+  const debug = debuggingSwitches(build, process.env.OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT,
+    app.commandLine.hasSwitch("remote-debugging-port") ? app.commandLine.getSwitchValue("remote-debugging-port") : undefined,
+    app.commandLine.hasSwitch("remote-debugging-pipe"))
 
-  for (const name of ["remote-debugging-port", "remote-debugging-pipe", "remote-debugging-address"])
-    app.commandLine.removeSwitch(name)
+  for (const name of ["remote-debugging-port", "remote-debugging-pipe", "remote-debugging-address"]) app.commandLine.removeSwitch(name)
 
   if (debug.pipe) app.commandLine.appendSwitch("remote-debugging-pipe")
 
