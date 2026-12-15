@@ -34,6 +34,28 @@ downloads the published dev CLI, `beta` downloads the beta CLI, and `prod`/`late
 `bun dev` is separate from packaging: it uses local renderer/server mode, the dev app identity, and the CLI source by
 default. `bun dev --download-server <version>` instead downloads that CLI version for local development.
 
+## Brand
+
+[`brand.ts`](brand.ts) holds the app's identity in one place: its name and app id per channel, rpm package name,
+URL scheme, installer file name, icons, Linux metainfo text, update feed, and where the bundled CLI may come from.
+Without `OPENCODE_DESKTOP_BRAND` every build is OpenCode, exactly as before.
+
+Set `OPENCODE_DESKTOP_BRAND` to a brand JSON file (a relative path is read from where you run the command) (shaped like
+[`script/fixtures/brand/brand.json`](script/fixtures/brand/brand.json)) for `bun run build` and `bun run pack` to ship a
+different app (`bun dev` follows it too, with the brand's dev name, id and icon), such as the Research Assistant desktop app in
+[mberrys/research-desktop](https://github.com/mberrys/research-desktop). A brand file:
+
+- may not reuse OpenCode's `opencode` scheme, or any of its app ids or package names on any channel, so it never
+  shares settings, links or windows with OpenCode, and its rpm never replaces OpenCode's;
+- must name its own `metainfo.homepage`, which its Linux packages carry;
+- opens links in its own scheme: the main process hands them to the web UI as `opencode:` links;
+- gets no update feed unless it names one in `updates`, so a branded build never updates itself to OpenCode;
+- with `"cli": "local"`, must bundle the CLI built in `packages/cli/dist`, never a downloaded OpenCode CLI;
+- names its icon folder relative to the file, with `dev/`, `beta/` and `prod/` sets laid out like [`icons/`](icons).
+
+Not covered yet: the background service state and the macOS "install CLI" target (`~/.opencode/bin/opencode`) are
+still shared with an installed OpenCode, and the web UI's own text still says OpenCode.
+
 ## Beta channel
 
 Every push to the `beta` branch publishes OpenCode Beta (`ai.opencode.desktop.beta`) as version `0.0.0-beta-<run>` to

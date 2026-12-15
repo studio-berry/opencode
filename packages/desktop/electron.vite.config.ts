@@ -2,6 +2,7 @@ import { defineConfig } from "electron-vite"
 import type { Plugin } from "vite"
 import { pickerPlugin } from "./script/picker"
 import { nodePtyPackage } from "./script/utils"
+import { loadBrand, runtimeBrand } from "./brand"
 
 function resolveChannel() {
   const raw = process.env.OPENCODE_CHANNEL
@@ -45,6 +46,8 @@ export default defineConfig(({ command }) => {
       define: {
         // Local renderer/server mode still uses the dev application identity and updater policy.
         "import.meta.env.OPENCODE_CHANNEL": JSON.stringify(channel === "local" ? "dev" : channel),
+        // The app's name, id and URL scheme (brand.ts): OpenCode's, or OPENCODE_DESKTOP_BRAND's.
+        "import.meta.env.OPENCODE_DESKTOP_BRAND": JSON.stringify(runtimeBrand(loadBrand())),
       },
       build: {
         minify: command === "build",

@@ -1,11 +1,11 @@
 [1mDESCRIPTION[0m
-  Print the newest revision of an object, by its id
+  Print the newest revision of an object, by its id; for a run or its protocol, also the run's skills
 
 [1mUSAGE[0m
   [36mopencode research show [flags] <id>[0m
 
 [1mARGUMENTS[0m
-  [32mid[0m [2mstring[0m    An object's id as the CLI prints it, such as 3880591b, or its full id
+  [32mid[0m [2mstring[0m    An object's id as the CLI prints it, such as 3880591b, or its full id, or a run's id (run-...)
 
 [1mFLAGS[0m
   [32m--directory[0m [2mstring[0m    The project whose .research record to use; defaults to the current directory
