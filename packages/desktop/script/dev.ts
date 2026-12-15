@@ -16,12 +16,18 @@ import {
 import { constants, homedir, hostname, setPriority, tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { loadBrand, pinBrandPath } from "../brand"
 import { prepareDevElectron } from "./dev-electron"
 import { downloadCliToResources, windowsify } from "./utils"
 
 type ServerSource = { type: "build" } | { type: "download"; version: string }
 
 type DevOptions = { server: ServerSource; electron: string[] }
+
+// The dev app's identity follows OPENCODE_DESKTOP_BRAND, as electron.vite.config.ts embeds it in the main process: a
+// branded dev app never finds, clones from or reuses OpenCode Dev's profile and server.
+pinBrandPath()
+const brand = loadBrand()
 
 async function main() {
   process.env.OPENCODE_CHANNEL = "local"
@@ -110,14 +116,14 @@ function buildWebUi() {
 
 function defaultDevUserData() {
   if (process.platform === "win32") {
-    return join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "ai.opencode.desktop.dev")
+    return join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), brand.appId.dev)
   }
 
   if (process.platform === "darwin") {
-    return join(homedir(), "Library", "Application Support", "ai.opencode.desktop.dev")
+    return join(homedir(), "Library", "Application Support", brand.appId.dev)
   }
 
-  return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "ai.opencode.desktop.dev")
+  return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), brand.appId.dev)
 }
 
 function isPidAlive(pid: number) {
@@ -183,7 +189,8 @@ function hasLiveRegisteredService(serviceFile: string) {
   }
 }
 
-// When OpenCode Dev is already running, snapshot only its small desktop profile (`drafts.sqlite` + window state)
+// When the dev app (OpenCode Dev, or the brand's) is already running, snapshot only its small desktop profile
+// (`drafts.sqlite` + window state)
 // into a per-worktree temp userData dir while sharing the main OpenCode database (`~/.local/share/opencode`) in place.
 function cloneLockedDevProfile() {
   if (process.env.OPENCODE_DESKTOP_USER_DATA || process.env.OPENCODE_DESKTOP_TEST_ROOT) return
@@ -226,7 +233,9 @@ function cloneLockedDevProfile() {
   process.env.OPENCODE_DESKTOP_REUSE_SERVER = "1"
   process.env.OPENCODE_DESKTOP_ISOLATED_SERVER = "0"
   process.env.OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT ??= "0"
-  console.log(`OpenCode Dev is already running; cloned UI state into ${cloneDir} and reusing live background server`)
+  console.log(
+    `${brand.name.dev} is already running; cloned UI state into ${cloneDir} and reusing live background server`,
+  )
 }
 
 async function startDesktop(args: string[]) {

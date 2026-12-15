@@ -5,6 +5,8 @@ import { consoleReturnWindow } from "../../shared/deep-links"
 import { DeepLinkReceived } from "../../shared/ipc-rpc/events"
 import { emitIpcEvent } from "../ipc-events"
 import { getLastFocusedWindow, getWindowByID } from "../windows"
+import { URL_SCHEME } from "../constants"
+import { toAppLink } from "./scheme"
 
 export interface Interface {
   readonly receive: (urls: readonly string[]) => void
@@ -19,14 +21,17 @@ export function make(focus: (win: BrowserWindow | null) => void): Interface {
 
   return {
     receive: (urls) => {
-      const queued = urls.filter((url) => {
-        const target = consoleReturnWindow(url)
+      // A brand's links reach the renderer in its own `opencode:` language.
+      const queued = urls
+        .map((url) => toAppLink(url, URL_SCHEME))
+        .filter((url) => {
+          const target = consoleReturnWindow(url)
 
-        // A Console return only brings back the window that started the sign-in.
-        if (target) focus(getWindowByID(target) ?? getLastFocusedWindow())
+          // A Console return only brings back the window that started the sign-in.
+          if (target) focus(getWindowByID(target) ?? getLastFocusedWindow())
 
-        return !target
-      })
+          return !target
+        })
 
       if (queued.length === 0) return
       pending.push(...queued)

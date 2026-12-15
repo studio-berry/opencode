@@ -1,48 +1,59 @@
+import { loadBrand } from "../brand"
 import { resolveChannel } from "./utils"
 
 const arg = process.argv[2]
 
 const channel = arg === "dev" || arg === "beta" || arg === "prod" ? arg : resolveChannel()
 
-const appId = channel === "prod" ? "ai.opencode.desktop" : `ai.opencode.desktop.${channel}`
+const brand = loadBrand()
 
-const productName = channel === "prod" ? "OpenCode" : `OpenCode ${channel.charAt(0).toUpperCase() + channel.slice(1)}`
+const info = brand.metainfo
 
-const summary = `Open source AI coding agent${channel !== "prod" ? ` (${channel})` : ""}`
+const appId = brand.appId[channel]
+
+const productName = brand.name[channel]
+
+const summary = `${info.summary}${channel !== "prod" ? ` (${channel})` : ""}`
+
+const escape = (value: string) =>
+  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+
+const url = (type: string, value?: string) => (value ? `\n  <url type="${type}">${escape(value)}</url>` : "")
+
+const screenshots = info.screenshot
+  ? `
+
+  <screenshots>
+    <screenshot type="default">
+      <image>${escape(info.screenshot)}</image>
+    </screenshot>
+  </screenshots>`
+  : ""
 
 const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>${appId}</id>
 
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MIT</project_license>
+  <project_license>${escape(info.license)}</project_license>
 
-  <name>${productName}</name>
-  <summary>${summary}</summary>
+  <name>${escape(productName)}</name>
+  <summary>${escape(summary)}</summary>
 
-  <developer id="ly.anoma">
-    <name>Anomaly Innovations Inc.</name>
+  <developer id="${escape(info.developer.id)}">
+    <name>${escape(info.developer.name)}</name>
   </developer>
 
   <description>
     <p>
-      OpenCode is an open source agent that helps you write and run code with any AI model.
+      ${escape(info.description)}
     </p>
   </description>
 
   <launchable type="desktop-id">${appId}.desktop</launchable>
 
   <content_rating type="oars-1.1" />
-
-  <url type="bugtracker">https://github.com/anomalyco/opencode/issues</url>
-  <url type="homepage">https://opencode.ai</url>
-  <url type="vcs-browser">https://github.com/anomalyco/opencode</url>
-
-  <screenshots>
-    <screenshot type="default">
-      <image>https://raw.githubusercontent.com/anomalyco/opencode/b75d4d1c5ec449585d515c756fc81f080a157a9a/packages/web/src/assets/lander/screenshot.png</image>
-    </screenshot>
-  </screenshots>
+${url("bugtracker", info.bugtracker)}${url("homepage", info.homepage)}${url("vcs-browser", info.vcs)}${screenshots}
 </component>
 `
 

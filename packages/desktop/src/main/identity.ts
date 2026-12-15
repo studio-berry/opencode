@@ -22,6 +22,11 @@ const appIDs: Record<Channel, string> = {
 // clicks to bare `electron.exe`.
 const LOCAL_APP_USER_MODEL_ID = "ai.opencode.desktop.local"
 
+/** The AppUserModelID of an unpackaged run, from the dev app id: `ai.opencode.desktop.dev` gives the one above. */
+export function localAppUserModelID(devAppID: string) {
+  return `${devAppID.replace(/\.dev$/, "")}.local`
+}
+
 export function resolveIdentity(channel: Channel, packaged: boolean) {
   return {
     appName: packaged ? appNames[channel] : "OpenCode Dev",

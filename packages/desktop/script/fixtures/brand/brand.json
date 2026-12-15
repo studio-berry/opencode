@@ -1,0 +1,16 @@
+{
+  "name": { "dev": "Example Dev", "beta": "Example Beta", "prod": "Example" },
+  "appId": { "dev": "org.example.app.dev", "beta": "org.example.app.beta", "prod": "org.example.app" },
+  "packageName": { "dev": "example-dev", "beta": "example-beta", "prod": "example" },
+  "scheme": "example",
+  "artifact": "example-desktop",
+  "icons": "icons",
+  "cli": "local",
+  "metainfo": {
+    "summary": "An example & test brand",
+    "description": "Used by brand.test.ts.",
+    "developer": { "id": "org.example", "name": "Example <Org>" },
+    "license": "MIT",
+    "homepage": "https://example.org"
+  }
+}
