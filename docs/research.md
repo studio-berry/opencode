@@ -340,7 +340,10 @@ The Europe PMC and ClinicalTrials.gov readers follow those services' documented 
 checked against a live answer.
 
 A passage's address names a sentence, such as `ab12:1/p1/s2`. Every passage comes back with its address, and a quote is
-cut by it. See [packages/research-library/README.md](../packages/research-library/README.md) for how works are added.
+cut by it. A quoted table row also comes with its table's title, column headings and whole row, copied by the program from
+the stored source, never typed by a model. They are kept beside the quote, in the receipt of the call that cut it, so the
+quote itself and what checks it are unchanged. Where the title or headings are not clearly that table's, they are said not
+to be found. The reader, the critic, the writer and the answer all show them. See [packages/research-library/README.md](../packages/research-library/README.md) for how works are added.
 
 ## The record
 

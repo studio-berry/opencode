@@ -12,6 +12,7 @@ import {
   Search,
   Searched,
   Standing,
+  Table,
   Workspace,
 } from "@opencode/research-library"
 import { type Graph, Ref, ResearchRecord } from "@opencode/research-record"
@@ -25,6 +26,7 @@ import fs from "node:fs"
 import { isIP } from "node:net"
 import path from "node:path"
 import { Answer } from "./answer.js"
+import { AnswerRender } from "./answer-render.js"
 import { Evidence } from "./evidence.js"
 import { GATE, local } from "./gate.js"
 import { Integrity } from "./integrity.js"
@@ -1268,7 +1270,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     editor.add({
       name: "quote",
       description:
-        "Cut a quote by address: the addressed sentence and, with sentences, the ones after it in its paragraph. Returns the fragment id a claim cites.",
+        "Cut a quote by address: the addressed sentence and, with sentences, the ones after it in its paragraph. Returns the fragment id a claim cites. A quoted table row comes with its table's title and column headings, copied from the source, or a line saying they were not found.",
       options: { namespace: "evidence", permission: "evidence" },
       input: Schema.Struct({
         address: Schema.String,
@@ -1276,10 +1278,21 @@ export const install = Effect.fn("ResearchTools.install")(function* (
       }),
       output: QuoteOutput,
       execute: (input, tool) =>
-        run(tool, (call) => Evidence.quote(store(), call, input)).pipe(
-          Effect.map((result) => ({
-            output: result,
-            content: `fragment ${result.fragment} from ${result.title} at ${result.address}\n${passage({ address: result.address, text: result.quote, page: result.page })}`,
+        // Labels are an aid to the quote: a file they cannot be read from never costs the quote itself.
+        Effect.promise(() =>
+          Promise.resolve()
+            .then(() => Evidence.tableAt(store(), input))
+            .catch(() => undefined),
+        ).pipe(
+          Effect.flatMap((table) => run(tool, (call) => Evidence.quote(store(), call, input, table))),
+          Effect.map(({ table, ...result }) => ({
+            output: { ...result, ...(table === undefined ? {} : { table: AnswerRender.tableLines(table).join("\n") }) },
+            content: [
+              `fragment ${result.fragment} from ${result.title} at ${result.address}`,
+              passage({ address: result.address, text: result.quote, page: result.page }),
+              ...(table === undefined ? [] : tableLines(table)),
+              ...(table === undefined || (table.title !== undefined && table.headings.length > 0) ? [] : [UNLABELLED]),
+            ].join("\n"),
           })),
         ),
     })
@@ -1545,7 +1558,15 @@ export const install = Effect.fn("ResearchTools.install")(function* (
           return { claims: listed, grades: new Map(listed.map((item) => [item.claim, gradesOf(item.claim)])) }
         }).pipe(
           Effect.map((result) => ({
-            output: { claims: result.claims },
+            output: {
+              claims: result.claims.map((item) => ({
+                ...item,
+                evidence: item.evidence.map(({ table, ...cite }) => ({
+                  ...cite,
+                  ...(table === undefined ? {} : { table: AnswerRender.tableLines(table).join("\n") }),
+                })),
+              })),
+            },
             content:
               result.claims.length === 0
                 ? "no claims"
@@ -1554,11 +1575,12 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                       [
                         `claim ${item.claim}${item.subquestion === undefined ? "" : ` (${item.subquestion})`}, ${item.tier}${item.flags.length === 0 ? "" : ` (${item.flags.join(", ")})`}, by ${item.by}, critic: ${item.critic}`,
                         item.text,
-                        ...item.evidence.map((cite) =>
+                        ...item.evidence.flatMap((cite) => [
                           cite.quote === undefined
                             ? `- ${cite.role}: computation ${cite.computation}`
                             : `- ${cite.role}${cite.note === "" ? "" : ` (${cite.note})`}: ${passage({ address: cite.address ?? cite.fragment ?? "", text: cite.quote, page: cite.page })}`,
-                        ),
+                          ...(cite.table === undefined ? [] : tableLines(cite.table)),
+                        ]),
                         ...(result.grades.get(item.claim) ?? []),
                       ].join("\n"),
                     )
@@ -1933,6 +1955,15 @@ const ScreenOutput = Schema.Struct({
   receipt: Schema.String,
 })
 
+/** A quoted row's labels as an agent reads them, under the quote. */
+const tableLines = (table: Table.Labels) => [
+  "Its table, as the source prints it:",
+  ...AnswerRender.tableLines(table).map((line) => `  ${line}`),
+]
+
+const UNLABELLED =
+  "What the row's figures are, or for when, is not known from the source here. Quote a sentence that says it, or say in the claim only what the row itself shows."
+
 const QuoteOutput = Schema.Struct({
   fragment: Schema.String,
   address: Schema.String,
@@ -1940,6 +1971,7 @@ const QuoteOutput = Schema.Struct({
   before: Schema.String,
   after: Schema.String,
   title: Schema.String,
+  table: Schema.optional(Schema.String),
   receipt: Schema.String,
 })
 
@@ -2021,6 +2053,7 @@ const ClaimsOutput = Schema.Struct({
           address: Schema.optional(Schema.String),
           title: Schema.optional(Schema.String),
           page: Schema.optional(Schema.Number),
+          table: Schema.optional(Schema.String),
           computation: Schema.optional(Schema.String),
         }),
       ),

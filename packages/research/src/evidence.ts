@@ -1,7 +1,18 @@
 export * as Evidence from "./evidence.js"
 
 import { Canonical, Fragment, Graph, Ref, ResearchRecord, Tier } from "@opencode/research-record"
-import { Compute, Find, Rating, Receipt, Script, Searched, Standing, Tree, Workspace } from "@opencode/research-library"
+import {
+  Compute,
+  Find,
+  Rating,
+  Receipt,
+  Script,
+  Searched,
+  Standing,
+  Table,
+  Tree,
+  Workspace,
+} from "@opencode/research-library"
 import { Replay, type Store } from "@opencode/research-store"
 import { Option, Schema } from "effect"
 import { randomBytes } from "node:crypto"
@@ -38,6 +49,8 @@ export interface Quoted {
   readonly receipt: string
   /** The printed page the quote starts on, for a text extracted from a PDF. */
   readonly page?: number
+  /** For a quote of table rows: the table's title and column headings and the whole rows, as the source prints them. */
+  readonly table?: Table.Labels
 }
 
 /** What a text holds near an address that names no sentence, so the next address is read, not guessed. */
@@ -61,16 +74,13 @@ function nearby(
   return `the text has no section ${position.section}; its sections are ${span([...new Set(sentences.map((node) => node.section ?? 0))])}`
 }
 
-/**
- * Cuts a fragment by address: from the addressed sentence, `sentences` sentences of its paragraph. The program finds
- * the bytes; no model ever locates a span. The quote is checked against the stored text before it is written.
- */
-export function quote(
-  store: Store.Store,
-  call: Call,
-  input: { readonly address: string; readonly sentences?: number },
-) {
-  const started = Receipt.now(call)
+interface Passage {
+  readonly address: string
+  readonly sentences?: number
+}
+
+/** The sentences an address names: the addressed one, and `sentences` in all of its paragraph. */
+function addressed(store: Store.Reader, input: Passage) {
   const graph = store.graph()
   const position = Workspace.parseAddress(input.address)
   const entry = Workspace.find(graph, position.short)
@@ -83,9 +93,26 @@ export function quote(
   const from = paragraph.findIndex((node) => (node.sentence ?? 0) >= (position.sentence ?? 0))
   if (from === -1) throw new Error(`no sentence at ${input.address}: ${nearby(located.tree, position)}`)
   const chosen = paragraph.slice(from, from + Math.max(1, Math.min(input.sentences ?? 1, 20)))
+  return { located, paragraph, from, chosen, start: chosen[0].start, end: chosen[chosen.length - 1].end }
+}
+
+/** The title, headings and whole rows of the table a passage is from; undefined when it holds no table row. */
+export function tableAt(store: Store.Reader, input: Passage) {
+  const { located, start, end } = addressed(store, input)
+  return Table.labels(store, located, { start, end })
+}
+
+/**
+ * Cuts a fragment by address: from the addressed sentence, `sentences` sentences of its paragraph. The program finds
+ * the bytes; no model ever locates a span. The quote is checked against the stored text before it is written.
+ *
+ * `table` is what `tableAt` read for the same passage. It is kept beside the quote, in the receipt of this call, and
+ * never in it: the quote stays the source's bytes, and what checks a quote reads only those.
+ */
+export function quote(store: Store.Store, call: Call, input: Passage, table?: Table.Labels) {
+  const started = Receipt.now(call)
+  const { located, paragraph, from, chosen, start, end } = addressed(store, input)
   const bytes = Workspace.text(store, located)
-  const start = chosen[0].start
-  const end = chosen[chosen.length - 1].end
   const selector = {
     profile: "utf8-bytes@1" as const,
     start,
@@ -110,6 +137,7 @@ export function quote(
     after: fragment.body.after,
     title: located.entry.title,
     ...(fragment.body.page === "none" ? {} : { page: fragment.body.page.number }),
+    ...(table === undefined ? {} : { table }),
   }
   const written = Receipt.commit(store, call, started, stored("evidence.quote", input, result), [fragment])
   return { ...result, receipt: written.receipt.objectId } satisfies Quoted
@@ -983,6 +1011,7 @@ export interface Listed {
     readonly address?: string
     readonly title?: string
     readonly page?: number
+    readonly table?: Table.Labels
     readonly computation?: string
   }[]
 }
@@ -1035,11 +1064,39 @@ export function claims(
               fragment: fragment.objectId,
               quote: fragment.body.selector.quote,
               ...placeOf(store, graph, fragment),
+              ...tableOf(store, graph, fragment),
             }
           })
         }),
       }
     })
+}
+
+/**
+ * The table labels kept when a fragment was cut, from its receipt. Quotes cut before labels were kept have none. A label
+ * from the stored text must still be there word for word, or none is shown.
+ */
+function tableOf(
+  store: Store.Reader,
+  graph: Graph.Graph,
+  fragment: ResearchRecord.Revision<"fragment">,
+): { readonly table?: Table.Labels } {
+  for (const { revision } of graph.writers(ResearchRecord.refOf(fragment))) {
+    if (revision.kind !== "receipt" || revision.body.step.kind !== "tool") continue
+    const step = revision.body.step
+    if (step.tool !== "evidence.quote" || step.output === "none") continue
+    try {
+      const output = JSON.parse(new TextDecoder().decode(store.readBlob(step.output.digest as Canonical.Digest))) as {
+        readonly table?: Table.Labels
+      }
+      if (output.table === undefined) continue
+      const text = store.readBlob(fragment.body.representationDigest as Canonical.Digest)
+      if (Table.holds(text, output.table)) return { table: output.table }
+    } catch {
+      // A receipt or text that cannot be read is what `research verify` reports; the quote is shown without labels.
+    }
+  }
+  return {}
 }
 
 /** Where a fragment was cut: its work's title, the address of its first sentence, and its page. */
@@ -1320,6 +1377,7 @@ export function view(
               source: numberOf(sourceOf(graph, fragment)),
               ...(fragment.body.page === "none" ? {} : { page: fragment.body.page.number }),
               quote: fragment.body.selector.quote,
+              ...tableOf(store, graph, fragment),
               role: link.body.role,
               detractor: link.body.role !== "supports" && byCritic(graph, link),
               ...(link.body.role === "supports" ? {} : withPart(disputedPart(graph, link))),

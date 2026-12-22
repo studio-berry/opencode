@@ -57,13 +57,13 @@ const model = (n: number) => ({
 })
 
 /** A standard run of four sub-questions over one stored paper, with the research plugin's hooks on a fake host. */
-async function standard(subquestions: readonly { id: string; text: string }[] = SUBQUESTIONS) {
+async function standard(subquestions: readonly { id: string; text: string }[] = SUBQUESTIONS, paper = PAPER) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "research-critic-budget-"))
   made.push(directory)
   const store = Store.open(directory, { projectId: "project-1" })
   opened.push(store)
   const file = path.join(directory, "paper.md")
-  fs.writeFileSync(file, PAPER)
+  fs.writeFileSync(file, paper)
   const added = await Add.add(store, { file }, { ...call("session-lead"), allow: () => false })
   const short = Find.outline(store, added.source).short
   const started = Evidence.protocol(store, call("session-lead"), {
@@ -147,6 +147,7 @@ async function standard(subquestions: readonly { id: string; text: string }[] = 
   return {
     store,
     started,
+    short,
     interrupted,
     join,
     /** A model call the session makes, kept on the record as capture keeps it. */
@@ -615,5 +616,49 @@ describe("the sources held", () => {
     expect(await run.use("library_sources", { from: 2 }, "session-lead", "research")).toBe(
       "The library holds 1 source:",
     )
+  })
+})
+
+describe("the quote tool", () => {
+  const table = (title: string) =>
+    ["# Gardens", "", `${title}Region  2031  2032`, "North  1,204  1,311", "South  2,518  2,497"].join("\n")
+
+  /** What the reader is told of the first row, and what the critic then reads of the claim on it. */
+  async function quoted(paper: string) {
+    const run = await standard(SUBQUESTIONS, paper)
+    run.join("session-reader")
+    run.join("session-critic")
+    const told = await run.use("evidence_quote", { address: `${run.short}:1/p1/s1` }, "session-reader", "reader")
+    const claimed = await run.use(
+      "evidence_claim",
+      {
+        text: "1,311 thousand households in the north had a garden in 2032.",
+        evidence: [{ fragment: /fragment (\S+)/.exec(told)![1]!, role: "supports" }],
+        subquestion: "unions",
+      },
+      "session-reader",
+      "reader",
+    )
+    expect(claimed).not.toContain("refused")
+    return { told, read: await run.use("research_claims", {}, "session-critic", "critic") }
+  }
+
+  test("a table row comes with its title and headings, for the reader and for whoever reads the claim", async () => {
+    const { told, read } = await quoted(table("Table 3: Households with a garden, in thousands\n"))
+    for (const text of [told, read]) {
+      expect(text).toContain("Table title: Table 3: Households with a garden, in thousands")
+      expect(text).toMatch(/Column headings: Region\s+2031\s+2032/)
+    }
+    expect(told).not.toContain("is not known from the source here")
+  })
+
+  test("a row whose table has no title says so, and what to do about it", async () => {
+    const { told, read } = await quoted(table(""))
+    for (const text of [told, read]) expect(text).toContain("Table title: not found in the source")
+    expect(told).toContain("is not known from the source here")
+  })
+
+  test("a quoted sentence of prose comes as it did", async () => {
+    expect((await quoted(PAPER)).told).not.toContain("Table title")
   })
 })
