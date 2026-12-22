@@ -524,7 +524,6 @@ describe("LocationServiceMap", () => {
             "shell",
             "skill",
             "subagent",
-            "webfetch",
             "websearch",
             "write",
           ])
@@ -557,7 +556,6 @@ describe("LocationServiceMap", () => {
             "shell",
             "skill",
             "subagent",
-            "webfetch",
             "websearch",
             "write",
           ])

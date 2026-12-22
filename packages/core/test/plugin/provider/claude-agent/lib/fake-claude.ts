@@ -163,7 +163,7 @@ function startupResponse(requestID: string, reply: SDKControlInitializeResponse)
   }
 }
 
-// The login probe's recorded no-prompt controls by model, parsed on first use. Chat controls stay in the test's script.
+// The login probe and chats share the same recorded context summaries.
 let probeControls: Map<string, any> | undefined
 
 function loadProbeControls() {
@@ -190,9 +190,10 @@ function probeResponse(message: any, model: string | undefined) {
   return { ...reply, response: { ...reply.response, request_id: message.request_id } }
 }
 
-// One `claude` the SDK started: its flags, its environment and every message the SDK wrote to it
+// One `claude` the SDK started: its flags, its folder, its environment and every message the SDK wrote to it
 export interface Run {
   readonly args: readonly string[]
+  readonly cwd: string | undefined
   readonly env: Record<string, string | undefined>
   readonly received: any[]
   readonly closed: Promise<void>
@@ -218,6 +219,7 @@ export function make(script: readonly Step[], options?: { readonly probes?: bool
     process.once("exit", () => closed.resolve())
     const run: Run = {
       args: options.args,
+      cwd: options.cwd,
       env: options.env,
       received: [],
       closed: closed.promise,
@@ -263,8 +265,10 @@ export function make(script: readonly Step[], options?: { readonly probes?: bool
           message.request?.subtype === step.input.request?.subtype &&
           message.response?.request_id === step.input.response?.request_id
         : type === step?.type
-    if (!matches && isProbe(run.args)) {
-      const model = run.received.findLast((message) => message.request?.subtype === "set_model")?.request.model
+    if (!matches && (isProbe(run.args) || type === "get_context_usage")) {
+      const model =
+        run.received.findLast((message) => message.request?.subtype === "set_model")?.request.model ??
+        run.args.find((arg) => arg.startsWith("--model="))?.slice("--model=".length)
       const reply = probeResponse(message, model)
       if (reply) {
         process.stdout.write(JSON.stringify(reply) + "\n")
