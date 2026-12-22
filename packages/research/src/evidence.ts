@@ -787,6 +787,22 @@ export function budget(graph: Graph.Graph, run: string, now = new Date(), usage?
   return spent(graph, run, protocolOf(graph, run), now, usage)
 }
 
+/** When the run's minutes began: at the protocol, or at a model call made while scoping it. None without a protocol. */
+export function startedAt(graph: Graph.Graph, run: string) {
+  const receipts = graph.inRun(run).flatMap((entry) => (entry.revision.kind === "receipt" ? [entry.revision] : []))
+  const opened = receipts.some(
+    (receipt) => receipt.body.step.kind === "tool" && receipt.body.step.tool === "research.protocol",
+  )
+  if (!opened) return undefined
+  return Math.min(
+    ...receipts
+      .filter(
+        ({ body: { step } }) => step.kind === "model" || (step.kind === "tool" && step.tool === "research.protocol"),
+      )
+      .map((receipt) => Date.parse(receipt.body.at.started)),
+  )
+}
+
 /**
  * What the run has spent against its protocol's limits: minutes since its first step, the protocol or a model call
  * made while scoping it, and the model calls captured on the record. `missing` counts calls captured but never
@@ -805,14 +821,9 @@ function spent(
   const limits = protocol?.body.budgets ?? {}
   const number = (key: string) => (typeof limits[key] === "number" ? (limits[key] as number) : undefined)
   const receipts = graph.inRun(run).flatMap((entry) => (entry.revision.kind === "receipt" ? [entry.revision] : []))
-  const opened = receipts.find(
-    (receipt) => receipt.body.step.kind === "tool" && receipt.body.step.tool === "research.protocol",
-  )
   const models = receipts.filter((receipt) => receipt.body.step.kind === "model")
-  const first = [opened, ...models].flatMap((receipt) =>
-    receipt === undefined ? [] : [Date.parse(receipt.body.at.started)],
-  )
-  const minutes = opened === undefined ? 0 : Math.floor((now.getTime() - Math.min(...first)) / 60_000)
+  const started = startedAt(graph, run)
+  const minutes = started === undefined ? 0 : Math.floor((now.getTime() - started) / 60_000)
   const limit = { minutes: number("minutes"), modelCalls: number("modelCalls"), inputTokens: number("inputTokens") }
   // A protocol written before the reserve existed keeps none: its run stopped researching at the limit, as it did then.
   const reserve = Math.min(Math.max(number("reserve") ?? 0, 0), 0.5)

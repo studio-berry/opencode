@@ -61,6 +61,15 @@ const CRITIC_VERDICTS = 2
 /** What a critic may still call then. `execute` is a Code Mode program, whose own calls are each checked here. */
 const VERDICT_TOOLS = new Set(["evidence_thin", "execute"])
 
+/** The part of the time left before the wrap-up that a reader may take, so what it was not given still has time. */
+const READER_TIME = 0.5
+
+/** The part of a reader's time it may spend searching and reading; the rest is for writing claims and gaps. */
+const READER_SEARCHES = 0.75
+
+/** Model calls a reader may always make once it may no longer search, so one slow call never costs it its claims. */
+const READER_WRITES = 3
+
 /** How many sources one `library_sources` call lists, and how many the protocol's result lists for the lead. */
 const SOURCES_LISTED = 100
 const SOURCES_AT_START = 30
@@ -215,9 +224,16 @@ export const install = Effect.fn("ResearchTools.install")(function* (
   // not what the session spent before. Kept for a few sessions, in this process only; without it, the lead's usage is
   // taken when the protocol is written.
   const atPrompt = new Map<Session.ID, Evidence.Usage>()
+  /**
+   * Each reader's time, set as its first model call starts: when it may no longer search or read (`reads`), when it is
+   * stopped (`until`), and the model calls it has made since `reads`. In milliseconds since the epoch.
+   */
+  const readers = new Map<Session.ID, { readonly reads: number; readonly until: number; readonly writes: number }>()
   yield* ctx.session.hook("prompt", (event) =>
     tokensOf(event.sessionID).pipe(
       Effect.map((usage) => {
+        // A reader sent again starts on a new share of the time left.
+        readers.delete(event.sessionID)
         if (Option.isNone(usage)) return
         atPrompt.delete(event.sessionID)
         atPrompt.set(event.sessionID, usage.value)
@@ -344,6 +360,8 @@ export const install = Effect.fn("ResearchTools.install")(function* (
             )
           const critic = event.agent === "critic" || sendsAgent(event, "critic")
           if (spent.readersOver && !critic) return readersStopped(spent, event.sessionID)
+          const time = event.agent === "reader" ? readers.get(event.sessionID) : undefined
+          if (time !== undefined && Date.now() >= time.reads) return Effect.fail(new Tool.Error({ message: READ_OUT }))
           return event.agent === "critic" && event.tool.startsWith("library_")
             ? Effect.flatMap(criticSpent(event.sessionID, spent, CRITIC_SEARCHES), (done) =>
                 done
@@ -370,15 +388,27 @@ export const install = Effect.fn("ResearchTools.install")(function* (
           )
         : Effect.void
 
-  // A critic hears after each tool how many model calls it has left, so it judges before its share stops it. A Code
-  // Mode program's inner calls return values, not text for the model: the program's own result carries the count.
+  /** What a critic or reader is told of its share after a tool, or undefined when it has none. */
+  const shareLine = (sessionID: Session.ID, agent: string) => {
+    if (agent === "critic")
+      return Effect.map(criticLeft(sessionID), (left) => (left === undefined ? undefined : leftLine(left)))
+    const time = agent === "reader" ? readers.get(sessionID) : undefined
+    if (time === undefined) return Effect.succeed(undefined)
+    return Effect.map(spentBy(sessionID), (spent) => (spent === undefined ? undefined : timeLine(time, Date.now())))
+  }
+
+  // A critic hears after each tool how many model calls it has left, so it judges before its share stops it, and a
+  // reader how much of its time is left. A Code Mode program's inner calls return values, not text for the model: the
+  // program's own result carries the line.
   yield* ctx.tool.hook("execute.after", (event) =>
-    event.agent !== "critic" || event.codemode
+    event.codemode
       ? Effect.void
-      : Effect.map(criticLeft(event.sessionID), (left) => {
-          if (left === undefined) return
+      : Effect.map(shareLine(event.sessionID, event.agent), (line) => {
+          if (line === undefined) return
           if (event.status === "error") {
-            event.error = new Tool.Error({ message: `${event.error.message}\n\n${leftLine(left)}` })
+            // The refusal for want of time says it already.
+            if (!event.error.message.includes(line))
+              event.error = new Tool.Error({ message: `${event.error.message}\n\n${line}` })
             return
           }
           const content = event.result.content
@@ -390,7 +420,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                 : typeof content === "string"
                   ? [{ type: "text" as const, text: content }]
                   : content),
-              { type: "text" as const, text: leftLine(left) },
+              { type: "text" as const, text: line },
             ],
           }
         }),
@@ -484,6 +514,22 @@ export const install = Effect.fn("ResearchTools.install")(function* (
       ),
     )
 
+  /** Counts a reader's model call against its time, which its first one sets from the time left before the wrap-up. */
+  const time = (sessionID: Session.ID, spent: Evidence.Budget, run: string) => {
+    const now = Date.now()
+    const had = readers.get(sessionID)
+    if (had !== undefined) {
+      if (now >= had.reads) readers.set(sessionID, { ...had, writes: had.writes + 1 })
+      return
+    }
+    const started = Evidence.startedAt(store().graph(), run)
+    if (started === undefined || spent.minutes.limit === undefined) return
+    const share = (started + (spent.minutes.wrapUp ?? spent.minutes.limit) * 60_000 - now) * READER_TIME
+    if (share <= 0) return
+    readers.set(sessionID, { reads: now + share * READER_SEARCHES, until: now + share, writes: 0 })
+    if (readers.size > 256) readers.delete(readers.keys().next().value!)
+  }
+
   // The writer cannot search or record a gap, so it cannot act on research_answer's refusal while a sub-question is
   // neither answered nor disclosed. The lead can: its call to send the writer is refused until answered plus
   // disclosed equals asked, counted as research_answer counts it, with the run's usage (past the wrap-up point, what is
@@ -522,6 +568,8 @@ export const install = Effect.fn("ResearchTools.install")(function* (
           if (spent === undefined) return
           const wrapped = reached(spent.modelCalls) || (spent.inputTokens !== undefined && reached(spent.inputTokens))
           const agent = String(event.agent)
+          const run = yield* runOf(event.sessionID).pipe(Effect.orElseSucceed(() => "none"))
+          const own = agent === "reader" ? readers.get(event.sessionID) : undefined
           // A reader past the readers' stop point, and a critic past a quarter more than its share, are stopped too.
           const level = spent.exhausted
             ? "limit"
@@ -529,14 +577,19 @@ export const install = Effect.fn("ResearchTools.install")(function* (
               ? "wrap-up"
               : spent.readersStopped && agent === "reader"
                 ? "readers"
-                : agent === "critic" && (yield* criticSpent(event.sessionID, spent, 1))
-                  ? "critic-share"
-                  : undefined
-          if (level === undefined) return agent === "critic" ? yield* issue(event.sessionID) : undefined
-          const run = yield* runOf(event.sessionID).pipe(Effect.orElseSucceed(() => "none"))
+                : own !== undefined && Date.now() >= own.until && own.writes >= READER_WRITES
+                  ? "reader-time"
+                  : agent === "critic" && (yield* criticSpent(event.sessionID, spent, 1))
+                    ? "critic-share"
+                    : undefined
+          if (level === undefined) {
+            if (agent === "critic") yield* issue(event.sessionID)
+            if (agent === "reader") time(event.sessionID, spent, run)
+            return
+          }
           // Keyed by level too: a reader stopped at the wrap-up point and then continued is stopped again at the limit.
           // Readers can stop again once a judgment has let them go on: each stop has fewer sub-questions owed.
-          const key = `${run}:${event.sessionID}:${level === "readers" ? `readers-${spent.critic?.owed.length}` : level}`
+          const key = `${run}:${event.sessionID}:${level === "readers" ? `readers-${spent.critic?.owed.length}` : level === "reader-time" ? `${level}-${own?.until}` : level}`
           if (stopped.has(key)) return
           stopped.add(key)
           if (stopped.size > 1024) stopped.delete(stopped.values().next().value!)
@@ -2181,6 +2234,18 @@ const leftLine = (left: number) =>
         ? `You have ${left} model calls left, and they accept only evidence_thin. Judge now every sub-question you were given that has no judgment yet, one evidence_thin call each, all in one reply. If every one is judged, finish with your report.`
         : `You have ${left} model calls left. The last ${CRITIC_VERDICTS} accept only evidence_thin.`
 
+/** What a reader hears once it may no longer search or read. */
+const READ_OUT =
+  "Your time for searching and reading is over. Now write a quoted claim, or a gap, for every sub-question you were given that has neither, as many as you can in one reply. Then finish with your report."
+
+/** What a reader hears after each tool: how long it may still search and read. */
+const timeLine = (time: { readonly reads: number }, now: number) => {
+  const left = time.reads - now
+  if (left <= 0) return READ_OUT
+  const minutes = Math.floor(left / 60_000)
+  return `You may search and read for ${minutes < 1 ? "less than a minute" : `about ${minutes} more minute${minutes === 1 ? "" : "s"}`}. Every sub-question you were given needs a quoted claim or a gap by then.`
+}
+
 /** The library's sources from the `from`th on, in the order they were added, without writing to the record. */
 function sourcesOf(reader: Store.Reader, from: number, limit: number) {
   const graph = reader.graph()
@@ -2250,7 +2315,7 @@ function budgetLine(budget: Evidence.Budget) {
   const critics =
     owed === 0 || stops.length === 0
       ? ""
-      : ` Readers stop at ${stops.join(", ")}, so the critic can still judge the ${owed === 1 ? "sub-question" : `${owed} sub-questions`} not judged yet; send the critic for a sub-question as soon as its reader returns.`
+      : ` Readers stop at ${stops.join(", ")}, so the critic can still judge the ${owed === 1 ? "sub-question" : `${owed} sub-questions`} not judged yet. Once every sub-question has had its first look, send a critic for those that have claims.`
   if (!budget.over && budget.readersOver === true)
     return `${line}. Readers have stopped: the program keeps the rest before the wrap-up${reserve.length === 0 ? "" : ` (${reserve.join(", ")})`} for the critic. Send the critic now for each sub-question that has claims, and record a gap for one that has none.`
   if (!budget.over && reserve.length > 0) return `${line}. The wrap-up starts at ${reserve.join(", ")}.${critics}`

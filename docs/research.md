@@ -175,8 +175,19 @@ can still record and judge, and at the whole share it stops the critic. Every to
 model calls it has left, and its last two calls accept only `evidence_thin`, so it judges before it is stopped. A
 judgment made then may follow little searching: `research_status` still lists each claim the critic did not pass. A
 critic sent for several sub-questions has one share for all of them. The run keeps exactly one share per
-sub-question owed, so no critic eats into another's (the lead's own calls still come out of it). The lead is told to send the critic for a sub-question as soon as its reader
-returns. A protocol written before the share existed keeps none. An evaluation run is why: at standard effort 15 of 16
+sub-question owed, so no critic eats into another's (the lead's own calls still come out of it).
+
+The lead is told to survey first: straight after the protocol one reader takes every sub-question and writes a quoted
+claim or a gap on each, then one critic judges those with claims, and further readers go deeper, one sub-question each,
+while the budget allows. A run whose readers work one at a time, as on a local model that answers one request at a
+time, otherwise spends its minutes on the first sub-question. The cost is thinner evidence where the budget ends early.
+
+A reader may use half the time left before the wrap-up when its first model call starts. For three quarters of that it
+may search and read, and each tool result says how long is left; then it may only quote what it has read and write
+claims and gaps. Once its time is over it is stopped, though never before three model calls in which to write. A
+reader sent again gets a new share.
+
+A protocol written before the critic's share existed keeps none. An evaluation run is why: at standard effort 15 of 16
 runs reached the wrap-up with readers still running, and only 11 of 54 sub-questions got the critic's judgment. The
 35% is an estimate (a deep live run spent 48% of its calls on critics), to be measured on the next live runs. The deep run's input-token limit is 60M (it was 25M, which left a deep run with 4 of
 its 8 sub-questions because cache reads count in full). The standard run's limits are 260 model calls and 13M input tokens (they were 200 and 10M,
@@ -206,7 +217,7 @@ what the tool returns.
 | Agent                       | Role                                                 | Tier   |
 | --------------------------- | ---------------------------------------------------- | ------ |
 | `orchestrator` / `research` | Lead: scope, dispatch, check status, send the writer | lead   |
-| `reader`                    | Answers one sub-question from sources                | narrow |
+| `reader`                    | Surveys the sub-questions, or answers one in depth   | narrow |
 | `critic`                    | Breaks claims and finds detractors                   | small  |
 | `writer`                    | Composes the answer from claims only                 | deep   |
 | `reviewer`                  | Reviews the finished answer, sentence by sentence    | small  |

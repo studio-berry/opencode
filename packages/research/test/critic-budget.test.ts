@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test"
+import { afterEach, describe, expect, setDefaultTimeout, setSystemTime, test } from "bun:test"
 import { Add, Find, Receipt } from "@opencode/research-library"
 import { Store } from "@opencode/research-store"
 import { Effect, Option } from "effect"
@@ -152,6 +152,8 @@ async function standard(subquestions: readonly { id: string; text: string }[] = 
     /** A model call the session makes, kept on the record as capture keeps it. */
     spend,
     use,
+    /** A prompt to the session: a new task, or a follow-up. */
+    prompted: (sessionID: string) => Effect.runPromise(hooks["session.prompt"]!({ sessionID })),
     /** Sets the session's input tokens so far, as OpenCode counts them. */
     tokens: (session: string, input: number) =>
       sessions.set(session, { parentID: "session-lead", tokens: { ...none, input } }),
@@ -310,7 +312,7 @@ describe("the critic's share of the budget", () => {
     const run = await standard()
     const answered: string[] = []
     const judged: string[] = []
-    // The lead sends a reader per sub-question and the critic as each reader returns, as its instructions say. Each
+    // A lead that sends a reader per sub-question and the critic as each reader returns. Each
     // reader keeps searching until it is refused or has made 45 calls, as the evaluation's readers did; each critic until its
     // share is spent. Every dispatch and every look at the status is a lead's call.
     for (const [index, subquestion] of SUBQUESTIONS.entries()) {
@@ -509,6 +511,75 @@ describe("the critic's share of the budget", () => {
     run.join("session-reader")
     expect(await run.use("library_grep", { pattern: "union" }, "session-reader", "reader")).not.toContain("model call")
     expect(await run.use("library_grep", { pattern: "union" }, "session-lead", "research")).not.toContain("model call")
+  })
+})
+
+describe("a reader's share of the time", () => {
+  const MINUTE = 60_000
+  /** A standard run: its wrap-up starts 27 minutes after `start`. `at` sets the clock to a number of minutes into it. */
+  async function timed() {
+    const run = await standard()
+    const start = Date.parse(run.store.graph().ofKind("receipt").at(-1)!.revision.body.at.started)
+    run.join("session-reader")
+    return { ...run, at: (minutes: number) => setSystemTime(new Date(start + minutes * MINUTE)) }
+  }
+  afterEach(() => void setSystemTime())
+
+  test("a reader may use half the time left, searches for three quarters of it, and then only writes", async () => {
+    const run = await timed()
+    // 20 minutes are left at minute 7: 10 for this reader, 7.5 of them for searching and reading.
+    run.at(7)
+    expect(await run.request("session-reader", "reader")).toBe(true)
+    const early = await run.use("library_search", { query: "union" }, "session-reader", "reader")
+    expect(early).toContain("You may search and read for about 7 more minutes.")
+    run.at(14)
+    expect(await run.use("library_search", { query: "union" }, "session-reader", "reader")).toContain(
+      "less than a minute",
+    )
+    run.at(14.6)
+    const late = await run.use("library_search", { query: "union" }, "session-reader", "reader")
+    expect(late).toStartWith("refused: Your time for searching and reading is over.")
+    // What it has read it may still quote and claim, and it may still list the sources.
+    for (const tool of ["evidence_quote", "evidence_claim", "evidence_gap", "library_sources"])
+      expect(await run.allowed(tool, {}, "session-reader", "reader")).toBe(true)
+    // The lead and the critic have no such share.
+    run.join("session-critic")
+    expect(await run.allowed("library_search", {}, "session-critic", "critic")).toBe(true)
+    expect(await run.allowed("library_search", {}, "session-lead", "research")).toBe(true)
+    expect(await run.request("session-reader", "reader")).toBe(true)
+    expect(run.interrupted).toEqual([])
+  })
+
+  test("a reader past its time is stopped, but never before three calls to write what it has", async () => {
+    const run = await timed()
+    run.at(7)
+    expect(await run.request("session-reader", "reader")).toBe(true)
+    // One slow call, such as a summary of its context, took all of its time.
+    run.at(18)
+    for (const _ of [1, 2, 3]) expect(await run.request("session-reader", "reader")).toBe(true)
+    expect(await run.request("session-reader", "reader")).toBe(false)
+    expect(run.interrupted).toEqual(["session-reader"])
+    // The next reader takes half of what is left now, 9 minutes.
+    run.join("session-reader-2")
+    expect(await run.request("session-reader-2", "reader")).toBe(true)
+    expect(await run.use("library_grep", { pattern: "union" }, "session-reader-2", "reader")).toContain(
+      "about 3 more minutes",
+    )
+  })
+
+  test("a reader sent again starts on a new share, and a run past its wrap-up gives none", async () => {
+    const run = await timed()
+    run.at(7)
+    expect(await run.request("session-reader", "reader")).toBe(true)
+    run.at(15)
+    expect(await run.allowed("library_search", {}, "session-reader", "reader")).toBe(false)
+    await run.prompted("session-reader")
+    expect(await run.request("session-reader", "reader")).toBe(true)
+    expect(await run.allowed("library_search", {}, "session-reader", "reader")).toBe(true)
+    run.at(28)
+    run.join("session-reader-2")
+    expect(await run.request("session-reader-2", "reader")).toBe(true)
+    expect(await run.refusal("library_search", {}, "session-reader-2", "reader")).toContain("has reached its budget")
   })
 })
 

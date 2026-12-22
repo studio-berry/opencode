@@ -21,7 +21,7 @@ import type { Tools } from "./tools.js"
 
 const PROMPT = [
   "Assess what the sources support; a sub-question they support only in part, or not at all, is a finding too.",
-  "Scope it first and write the protocol with research_protocol, then send one reader per sub-question.",
+  "Scope it first and write the protocol with research_protocol, then send one reader to survey every sub-question before any is studied in depth.",
   "Quote before you claim, record every gap, and once answered plus disclosed equals asked, send the writer with the claim ids to compose the answer.",
 ]
 
