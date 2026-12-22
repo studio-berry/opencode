@@ -28,7 +28,8 @@ concurrency:
 jobs:
   guardrails:
     if: ${{ !github.event.pull_request.draft }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    # Forks have no Blacksmith runners; use the GitHub-hosted image there.
+    runs-on: ${{ github.repository != 'anomalyco/opencode' && 'ubuntu-24.04' || 'blacksmith-4vcpu-ubuntu-2404' }}
     timeout-minutes: 20
     defaults:
       run:
