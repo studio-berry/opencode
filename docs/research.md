@@ -339,7 +339,7 @@ party; it counts toward the run's cap on adds.
 The Europe PMC and ClinicalTrials.gov readers follow those services' documented response shapes; they have not yet been
 checked against a live answer.
 
-A passage's address names a sentence, such as `ab12:1/p1/s2`. Every passage comes back with its address, and a quote is
+A passage's address names a sentence, such as `ab12:1/p1/s2`. A heading's own words are `p0` of its section. Every passage comes back with its address, and a quote is
 cut by it. A quoted table row also comes with its table's title, column headings and whole row, copied by the program from
 the stored source, never typed by a model. They are kept beside the quote, in the receipt of the call that cut it, so the
 quote itself and what checks it are unchanged. Where the title or headings are not clearly that table's, they are said not

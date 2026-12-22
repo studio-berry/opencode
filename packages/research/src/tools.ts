@@ -1270,7 +1270,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     editor.add({
       name: "quote",
       description:
-        "Cut a quote by address: the addressed sentence and, with sentences, the ones after it in its paragraph. Returns the fragment id a claim cites. A quoted table row comes with its table's title and column headings, copied from the source, or a line saying they were not found.",
+        "Cut a quote by address: the addressed sentence and, with sentences, the ones after it in its paragraph; a sentence cut off at a paragraph's end can run on into the next. Returns the fragment id a claim cites. A quoted table row comes with its table's title and column headings, copied from the source, or a line saying they were not found.",
       options: { namespace: "evidence", permission: "evidence" },
       input: Schema.Struct({
         address: Schema.String,

@@ -154,6 +154,41 @@ describe("quoting and claiming", () => {
     expect(run.exitCode).toBe(0)
   })
 
+  test("prose the extraction stored as headings is found, read and quoted, and the record still verifies", async () => {
+    const lib = await project()
+    const file = path.join(lib.directory, "gardens.md")
+    const share =
+      "The share of households with a garden was 41.2 percent in 2032, little changed from the year before, and higher than in any other year of the last ten."
+    const first = "In 1991, the first year of the survey, it was 58.7 percent."
+    fs.writeFileSync(
+      file,
+      `# Gardens\n\n# ${share} The number of gardens, at\n\n# 14.4 million, fell too. ${first}\n\nThe survey is yearly.\n`,
+    )
+    const { source } = await Add.add(lib.store, { file }, { ...call(), allow: () => false })
+    const short = Find.outline(lib.store, source).short
+    // A title is shown whole; a paragraph stored as one by how it opens, and where to read it.
+    expect(Find.outline(lib.store, source).sections.map((section) => section.heading)).toEqual([
+      "Gardens",
+      `${share.split(" ").slice(0, 25).join(" ")} … (2 sentences at ${short}:2/p0)`,
+      `14.4 million, fell too. ${first}`,
+    ])
+    expect(Find.search(lib.store, { query: "households garden share" }).hits[0]?.address).toBe(`${short}:2/p0`)
+    expect(Find.grep(lib.store, { pattern: "58\\.7" }).hits.map((hit) => hit.address)).toEqual([`${short}:3/p0/s2`])
+    const addresses = (address: string) => Find.read(lib.store, { address }).sentences.map((item) => item.address)
+    const rest = ["2/p0/s1", "2/p0/s2", "3/p0/s1", "3/p0/s2", "3/p1/s1"].map((item) => `${short}:${item}`)
+    expect(addresses(short)).toEqual([`${short}:1/p0/s1`, ...rest])
+    expect(addresses(`${short}:2`)).toEqual(rest)
+    expect(addresses(`${short}:3/p0/s2`)).toEqual(rest.slice(3))
+    expect(Evidence.quote(lib.store, call(), { address: `${short}:3/p0/s2` }).quote).toBe(first)
+    // A sentence cut in two is quoted whole, as the stored text has it: the break between its halves included.
+    expect(Evidence.quote(lib.store, call(), { address: `${short}:2/p0/s2`, sentences: 2 })).toMatchObject({
+      quote: "The number of gardens, at\n\n14.4 million, fell too.",
+      before: share,
+      after: first,
+    })
+    expect(lib.store.verify().ok).toBe(true)
+  })
+
   test("an address past the end of its paragraph is refused, not quoted from its first sentence", async () => {
     const lib = await project()
     expect(() => Evidence.quote(lib.store, call(), { address: `${lib.short}:1/p1/s9` })).toThrow(

@@ -79,7 +79,7 @@ interface Passage {
   readonly sentences?: number
 }
 
-/** The sentences an address names: the addressed one, and `sentences` in all of its paragraph. */
+/** The sentences an address names: the addressed one, and `sentences` in all from there (see `Tree.onward`). */
 function addressed(store: Store.Reader, input: Passage) {
   const graph = store.graph()
   const position = Workspace.parseAddress(input.address)
@@ -87,10 +87,16 @@ function addressed(store: Store.Reader, input: Passage) {
   const located = entry === undefined ? undefined : Workspace.locate(store, graph, entry)
   if (located === undefined)
     throw new Error(entry === undefined ? `nothing is stored under the address ${input.address}` : Find.noText(entry))
-  const paragraph = located.tree.nodes.filter(
-    (node) => node.kind === "sentence" && node.section === position.section && node.paragraph === position.paragraph,
+  const paragraph =
+    position.section === undefined || position.paragraph === undefined
+      ? []
+      : Tree.onward(located.tree, position.section, position.paragraph)
+  const from = paragraph.findIndex(
+    (node) =>
+      node.section === position.section &&
+      node.paragraph === position.paragraph &&
+      (node.sentence ?? 0) >= (position.sentence ?? 0),
   )
-  const from = paragraph.findIndex((node) => (node.sentence ?? 0) >= (position.sentence ?? 0))
   if (from === -1) throw new Error(`no sentence at ${input.address}: ${nearby(located.tree, position)}`)
   const chosen = paragraph.slice(from, from + Math.max(1, Math.min(input.sentences ?? 1, 20)))
   return { located, paragraph, from, chosen, start: chosen[0].start, end: chosen[chosen.length - 1].end }
@@ -103,7 +109,7 @@ export function tableAt(store: Store.Reader, input: Passage) {
 }
 
 /**
- * Cuts a fragment by address: from the addressed sentence, `sentences` sentences of its paragraph. The program finds
+ * Cuts a fragment by address: from the addressed sentence, `sentences` sentences from there. The program finds
  * the bytes; no model ever locates a span. The quote is checked against the stored text before it is written.
  *
  * `table` is what `tableAt` read for the same passage. It is kept beside the quote, in the receipt of this call, and

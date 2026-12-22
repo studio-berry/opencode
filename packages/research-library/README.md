@@ -248,6 +248,11 @@ most 5), and bodies are capped at 50 MiB.
   over a ligature, as some typesetters do for every ligature ("fi ndings"), is not read as a word gap.
 - The structure tree (`research-tree@1`) is built once per copy and extractor version and stored, so nothing later
   depends on re-running extraction.
+- A PDF whose body is set larger than most of its text, as where long tables are in small type, has whole paragraphs
+  stored as headings, and a line of prose that starts with a number can be taken for one. So `Tree.readable`, through
+  which a stored tree is read, gives every heading's own words an address too, as paragraph 0 of its section
+  (`ab12:3/p0/s1`): they can be searched, read and quoted. The stored text and tree do not change, and neither does any
+  other address. Where a heading cuts a sentence in two, a quote can run on across the cut (`Tree.onward`).
 - Extractor `4+pdfjs-6.4.299` is frozen (2026-12-12; version 3 reads the test corpus identically): `pdf.ts`, `ocr.ts` and the pdf.js version are pinned, so a
   heuristic change fails the freeze test until `VERSION` is bumped. See [FREEZE.md](FREEZE.md).
 

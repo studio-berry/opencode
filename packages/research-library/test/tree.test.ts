@@ -113,3 +113,58 @@ describe("the structure tree", () => {
     expect(() => Tree.decode(encoder.encode('{"nodes":"not a list"}'))).toThrow()
   })
 })
+
+describe("a heading's own words", () => {
+  const stored = Tree.build([
+    { kind: "heading", text: "2. Gardens and yards", level: 1 },
+    // Body text set larger than the tables, cut in two inside a sentence and stored as headings.
+    { kind: "heading", text: "The share was 41.2 percent in 2032. The number of gardens, at", level: 1 },
+    { kind: "heading", text: "14.4 million, changed little. In 1991 the share was 58.7 percent.", level: 2 },
+    { kind: "paragraph", text: "The survey is yearly. None of the fall seems to be due to changes in the" },
+    { kind: "heading", text: "1977. Virtually all of it came later", level: 1 },
+    { kind: "paragraph", text: "The end." },
+  ])
+  const read = Tree.readable(stored.tree)
+  const words = (nodes: readonly Tree.Node[]) => nodes.map((node) => node.text)
+
+  test("are sentences of paragraph 0, with their own bytes, and move no other passage", () => {
+    const bytes = encoder.encode(stored.text)
+    for (const node of read.nodes)
+      expect(new TextDecoder().decode(bytes.subarray(node.start, node.end))).toBe(node.text)
+    expect(read.nodes.filter((node) => node.kind !== "sentence" || node.paragraph > 0)).toEqual([...stored.tree.nodes])
+    expect(
+      Tree.nodesOf(read, "sentence")
+        .filter((node) => node.paragraph === 0)
+        .map((node) => [node.section, node.sentence, node.text]),
+    ).toEqual([
+      // A title's number is part of it; a year that ends the sentence before is not.
+      [1, 1, "2. Gardens and yards"],
+      [2, 1, "The share was 41.2 percent in 2032."],
+      [2, 2, "The number of gardens, at"],
+      [3, 1, "14.4 million, changed little."],
+      [3, 2, "In 1991 the share was 58.7 percent."],
+      [4, 1, "1977."],
+      [4, 2, "Virtually all of it came later"],
+    ])
+    expect(read.sentences).toBe(Tree.nodesOf(read, "sentence").length)
+  })
+
+  test("a sentence the extraction cut in two is read on across the cut, and only there", () => {
+    expect(words(Tree.onward(read, 2, 0))).toEqual([
+      "The share was 41.2 percent in 2032.",
+      "The number of gardens, at",
+      "14.4 million, changed little.",
+      "In 1991 the share was 58.7 percent.",
+    ])
+    expect(words(Tree.onward(read, 3, 1)).slice(-2)).toEqual(["1977.", "Virtually all of it came later"])
+    // A title is not run into the text under it, nor one paragraph into another.
+    expect(words(Tree.onward(read, 1, 0))).toEqual(["2. Gardens and yards"])
+    const two = Tree.build([
+      { kind: "paragraph", text: "Garden 12 14" },
+      { kind: "paragraph", text: "sheds and" },
+      { kind: "paragraph", text: "yards" },
+    ])
+    expect(words(Tree.onward(Tree.readable(two.tree), 0, 2))).toEqual(["sheds and"])
+    expect(Tree.onward(read, 9, 1)).toEqual([])
+  })
+})
