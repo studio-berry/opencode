@@ -173,8 +173,8 @@ export interface Cite {
 
 /**
  * Writes a claim and one evidence link per fragment or computation it cites. An agent may cite only a fragment its own
- * session cut, or a computation its own session ran, so a citation is never typed from memory; the refusal says how to
- * fix it.
+ * session cut, or a computation its own session ran, so a citation is never typed from memory, and at least one piece
+ * must support the claim; the refusal says how to fix it.
  */
 export function claim(
   store: Store.Store,
@@ -191,6 +191,11 @@ export function claim(
   if (input.evidence.length === 0) throw new Error("a claim needs at least one piece of evidence")
   const graph = store.graph()
   const agent = call.context.initiator.voice === "agent"
+  // Such a claim would count as its sub-question's answer, yet no critic can pass it and no sentence may cite it.
+  if (agent && !input.evidence.some((item) => item.role === "supports"))
+    throw new Error(
+      "nothing cited here supports this claim, so it was not written. State what the quotes do say, a limit or a contrary finding included, and cite at least one quote or computation that says it with the role supports. If no source bears on the sub-question, record evidence_gap instead",
+    )
   const bases = input.evidence.map((item) => {
     if (item.fragment === undefined) {
       if (item.computation === undefined)
@@ -1646,7 +1651,7 @@ function sourceOf(graph: Graph.Graph, fragment: ResearchRecord.Revision<"fragmen
  * norms, and the rise in US wage inequality." The record's ids are internal names and never appear here: a source with
  * no title is named by its DOI or arXiv id, else by where it was fetched from, else by the file it was added from.
  */
-function citationOf(graph: Graph.Graph, source: Ref.Exact) {
+export function citationOf(graph: Graph.Graph, source: Ref.Exact) {
   const fields = Tier.citation(graph, source, graph.lastSeq)
   const authors = (Array.isArray(fields.author?.value) ? fields.author.value : []).flatMap((author) => {
     const item = author as { family?: unknown; literal?: unknown }

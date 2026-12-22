@@ -915,11 +915,17 @@ describe("sources with a notice (#59)", () => {
   })
 })
 
+// evidence_claim now refuses an agent such a claim; a record written before that may hold one, and so may a researcher's.
+const unsupported = (actor: Evidence.Call): Evidence.Call => ({
+  ...actor,
+  context: { ...(actor.context as object), initiator: { voice: "researcher", id: "owner" } } as never,
+})
+
 describe("unsupported claims (version 3)", () => {
   test("a sentence citing a claim its quotes only qualify is refused; uncited, the sentence passes", async () => {
     const lib = await run()
     // The quote is real and shown, but it only qualifies the claim: nothing supports it.
-    const weak = Evidence.claim(lib.store, lib.reader(), {
+    const weak = Evidence.claim(lib.store, unsupported(lib.reader()), {
       text: "Unions explain most of the rise in inequality.",
       evidence: [{ fragment: lib.quoted.fragment, role: "qualifies" }],
       subquestion: "unions",
@@ -943,7 +949,7 @@ describe("unsupported claims (version 3)", () => {
 
   test("the researcher can accept the finding, and version 2 never raised it", async () => {
     const lib = await run()
-    const weak = Evidence.claim(lib.store, lib.reader(), {
+    const weak = Evidence.claim(lib.store, unsupported(lib.reader()), {
       text: "Unions explain most of the rise in inequality.",
       evidence: [{ fragment: lib.quoted.fragment, role: "challenges" }],
       subquestion: "unions",

@@ -57,7 +57,7 @@ const model = (n: number) => ({
 })
 
 /** A standard run of four sub-questions over one stored paper, with the research plugin's hooks on a fake host. */
-async function standard() {
+async function standard(subquestions: readonly { id: string; text: string }[] = SUBQUESTIONS) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "research-critic-budget-"))
   made.push(directory)
   const store = Store.open(directory, { projectId: "project-1" })
@@ -69,7 +69,7 @@ async function standard() {
   const started = Evidence.protocol(store, call("session-lead"), {
     question: "Why did wage inequality rise?",
     scope: { in: ["United States"], out: [] },
-    subquestions: SUBQUESTIONS,
+    subquestions,
     criteria: [],
     plan: "Read the labour economics literature.",
     effort: "standard",
@@ -77,6 +77,7 @@ async function standard() {
   const sessions = new Map<string, { parentID?: string; tokens: unknown }>([["session-lead", { tokens: none }]])
   const hooks: Record<string, (event: any) => Effect.Effect<void, unknown>> = {}
   const interrupted: string[] = []
+  const tools = new Map<string, { execute: (input: any, context: any) => Effect.Effect<any, unknown> }>()
   const ctx = {
     location: { directory: "/unused", project: { id: "project-1" } },
     permission: {},
@@ -98,21 +99,62 @@ async function standard() {
     tool: {
       hook: (name: string, callback: (event: any) => Effect.Effect<void, unknown>) =>
         Effect.sync(() => {
-          hooks[`tool.${name}`] = callback
+          // As core does: every hook of a name runs, in registration order.
+          const earlier = hooks[`tool.${name}`]
+          hooks[`tool.${name}`] =
+            earlier === undefined ? callback : (event) => Effect.andThen(earlier(event), callback(event))
         }),
-      transform: () => Effect.void,
+      transform: (build: (editor: unknown) => void) =>
+        Effect.sync(() =>
+          build({
+            namespace: () => {},
+            add: (tool: { name: string; options: { namespace: string } }) =>
+              tools.set(`${tool.options.namespace}_${tool.name}`, tool as never),
+          }),
+        ),
     },
   }
   await Effect.runPromise(Tools.install(ctx as never, () => store) as Effect.Effect<unknown>)
   let n = 0
   const join = (session: string) => sessions.set(session, { parentID: "session-lead", tokens: none })
+  const spend = (session: string) =>
+    Receipt.model(store, call(session, started.run), new Date().toISOString(), model((n += 1)))
+  /** A tool call as core makes it: the before hooks, the tool, then the after hooks. The text the model is sent. */
+  const use = (tool: string, input: unknown, sessionID: string, agent: string) => {
+    const id = `call-${(calls += 1)}`
+    const event = { tool, input, sessionID, agent, id, messageID: "message-1", codemode: false }
+    const text = (content: unknown) =>
+      typeof content === "string" ? content : (content as { text: string }[]).map((item) => item.text).join("\n")
+    return Effect.runPromise(
+      hooks["tool.execute.before"]!(event).pipe(
+        Effect.andThen(
+          tools
+            .get(tool)!
+            .execute(input, event)
+            .pipe(
+              Effect.map((result): any => ({ ...event, status: "completed", result })),
+              Effect.catch((error) => Effect.succeed({ ...event, status: "error", error } as any)),
+              Effect.tap((settled) => hooks["tool.execute.after"]!(settled)),
+              Effect.map((settled) =>
+                settled.status === "completed" ? text(settled.result.content) : `refused: ${settled.error.message}`,
+              ),
+            ),
+        ),
+        Effect.catch((error: unknown) => Effect.succeed(`refused: ${(error as Error).message}`)),
+      ),
+    )
+  }
   return {
     store,
     started,
     interrupted,
     join,
     /** A model call the session makes, kept on the record as capture keeps it. */
-    spend: (session: string) => Receipt.model(store, call(session, started.run), new Date().toISOString(), model((n += 1))),
+    spend,
+    use,
+    /** Sets the session's input tokens so far, as OpenCode counts them. */
+    tokens: (session: string, input: number) =>
+      sessions.set(session, { parentID: "session-lead", tokens: { ...none, input } }),
     /** True when the tool call would run; false when the budget refuses it. */
     allowed: (tool: string, input: unknown, sessionID: string, agent: string) =>
       Effect.runPromise(
@@ -305,5 +347,202 @@ describe("the critic's share of the budget", () => {
     expect(budget.modelCalls.used).toBeLessThan(234)
     // The wrap-up reserve is left for the writer.
     expect(await run.allowed("subagent", { agent: "writer" }, "session-lead", "research")).toBe(true)
+  })
+
+  /**
+   * A critic on a stub model, one tool call per model call, driven through the hooks as core drives them. Each call's
+   * receipt lands only after its tools have run, as it can on a live stream. Returns what each call was told.
+   */
+  async function critic(
+    run: Awaited<ReturnType<typeof standard>>,
+    session: string,
+    act: (told: string, n: number) => readonly [string, unknown][],
+  ) {
+    run.join(session)
+    const told: string[] = []
+    while (told.length < 40 && (await run.request(session, "critic"))) {
+      const replies: string[] = []
+      for (const [tool, input] of act(told.at(-1) ?? "", told.length + 1))
+        replies.push(await run.use(tool, input, session, "critic"))
+      run.spend(session)
+      told.push(replies.join("\n"))
+      if (replies.length === 0) break
+    }
+    return told
+  }
+
+  const SEVEN = [
+    ...SUBQUESTIONS,
+    { id: "states", text: "Did state laws matter?" },
+    { id: "firms", text: "Did firms matter?" },
+    { id: "age", text: "Did ageing matter?" },
+  ]
+  const judging = (index: number, claims: string[]): [string, unknown] => [
+    "evidence_thin",
+    { subquestion: SEVEN[index]!.id, claims, verdict: "enough", reason: "The full text states it directly." },
+  ]
+  const owed = (run: Awaited<ReturnType<typeof standard>>) => run.budget().critic!.owed
+
+  test("a critic that never stops searching by itself still judges before its share stops it", async () => {
+    // Seven sub-questions leave each critic 12 calls. Before, one that kept searching was stopped at the twelfth with
+    // no judgment, and the lead owed the sub-question another critic.
+    const run = await standard(SEVEN)
+    run.join("session-reader")
+    const claim = run.claim(0, "session-reader")
+    const told = await critic(run, "session-critic", (last) =>
+      last.includes("accept only evidence_thin. Judge now")
+        ? [judging(0, [claim])]
+        : [["library_search", { query: "union decline" }]],
+    )
+    expect(told[0]).toContain("You have 11 model calls left. The last 2 accept only evidence_thin.")
+    expect(told[7]).toContain("You have 4 model calls left")
+    expect(told[8]).toStartWith("refused: You have spent your share")
+    expect(told[9]).toStartWith("refused: You have spent your share")
+    expect(told[9]).toContain("You have 2 model calls left, and they accept only evidence_thin")
+    expect(told[10]).toContain("evidence judged enough")
+    expect(owed(run)).not.toContain("unions")
+  })
+
+  test("a critic that ignores the count is refused everything but the judgment, and may repeat a refused one", async () => {
+    const run = await standard(SEVEN)
+    run.join("session-reader")
+    const claim = run.claim(0, "session-reader")
+    const told = await critic(run, "session-critic", (_, n) => [
+      n < 11 ? ["research_claims", {}] : n === 11 ? judging(0, []) : judging(0, [claim]),
+    ])
+    expect(told).toHaveLength(12)
+    // The refusal names the claims, so the last call can judge them.
+    expect(told[10]).toStartWith("refused: ")
+    expect(told[10]).toContain(claim)
+    expect(told[10]).toContain("You have 1 model call left")
+    expect(told[11]).toContain("evidence judged enough")
+    expect(told[11]).toContain("this was your last model call")
+    expect(owed(run)).not.toContain("unions")
+
+    const other = await critic(run, "session-critic-2", () => [["research_claims", {}]])
+    expect(other).toHaveLength(12)
+    expect(other[9]).not.toContain("refused")
+    expect(other[10]).toStartWith("refused: Your last model calls accept only evidence_thin")
+    expect(other[11]).toStartWith("refused: Your last model calls accept only evidence_thin")
+    expect(run.interrupted).toEqual(["session-critic", "session-critic-2"])
+  })
+
+  test("one critic sent for several sub-questions has one share, and may judge them all in one last reply", async () => {
+    const run = await standard(SEVEN)
+    run.join("session-reader")
+    const claims = [0, 1, 2].map((index) => run.claim(index, "session-reader"))
+    const told = await critic(run, "session-critic", (last) =>
+      last.includes("Judge now every sub-question")
+        ? claims.map((claim, index) => judging(index, [claim]))
+        : last.includes("evidence judged")
+          ? []
+          : [["library_grep", { pattern: "union" }]],
+    )
+    expect(told[10]!.match(/evidence judged enough/g)).toHaveLength(3)
+    expect(owed(run)).toEqual(["minimum", "states", "firms", "age"])
+    // One judgment per call covers only as many as there are calls left: the rest stays owed, and says so.
+    const second = await standard(SEVEN)
+    second.join("session-reader")
+    const again = [0, 1, 2].map((index) => second.claim(index, "session-reader"))
+    let judged = 0
+    await critic(second, "session-critic", (_, n) => [
+      n < 11 ? ["library_grep", { pattern: "union" }] : judging(judged, [again[judged++]!]),
+    ])
+    expect(owed(second)).toEqual(["technology", "minimum", "states", "firms", "age"])
+  })
+
+  test("a claim stands on a library_search receipt alone", async () => {
+    const run = await standard(SEVEN)
+    run.join("session-reader")
+    const claim = run.claim(0, "session-reader")
+    const told = await critic(run, "session-critic", (last, n) =>
+      n === 1
+        ? [["library_search", { query: "union decline small effect" }]]
+        : n === 2
+          ? [
+              [
+                "evidence_stands",
+                { claim, searched: [/receipt-[0-9a-f]+/.exec(last)![0]], reason: "Nothing disputes it." },
+              ],
+              judging(0, [claim]),
+            ]
+          : [],
+    )
+    expect(told[1]).toContain(`claim ${claim} stands`)
+    expect(told[1]).toContain("evidence judged enough")
+    expect(
+      Evidence.status(run.store.graph(), run.started.run)
+        .open.map((item) => item.detail)
+        .join(),
+    ).not.toContain(claim)
+  })
+
+  test("a critic about to run out of input tokens is told so, and keeps its last calls for the judgment", async () => {
+    const run = await standard()
+    run.join("session-reader")
+    const claim = run.claim(0, "session-reader")
+    const share = run.budget().critic!.tokens!
+    const session = "session-critic"
+    run.join(session)
+    // 21 calls allowed, but each sends just over a fifth of the token share.
+    const size = Math.ceil(share / 5) + 1
+    const at = async (n: number) => {
+      run.tokens(session, n * size)
+      const sent = await run.request(session, "critic")
+      return sent
+    }
+    for (const n of [0, 1]) {
+      expect(await at(n)).toBe(true)
+      run.spend(session)
+    }
+    expect(await at(2)).toBe(true)
+    // The third call's input is not counted yet: two fifths are known, and this call takes a third.
+    expect(await run.use("research_claims", {}, session, "critic")).toContain("You have 1 model call left")
+    run.spend(session)
+    expect(await at(3)).toBe(true)
+    expect(await run.use("research_claims", {}, session, "critic")).toStartWith("refused: Your last model calls")
+    expect(await run.use(...judging(0, [claim]), session, "critic")).toContain("evidence judged enough")
+  })
+
+  test("only a critic with a share hears a count", async () => {
+    const run = await standard()
+    run.join("session-reader")
+    expect(await run.use("library_grep", { pattern: "union" }, "session-reader", "reader")).not.toContain("model call")
+    expect(await run.use("library_grep", { pattern: "union" }, "session-lead", "research")).not.toContain("model call")
+  })
+})
+
+describe("the sources held", () => {
+  test("a tool and the protocol's result list them, spend nothing and write nothing", async () => {
+    const run = await standard()
+    const seq = run.store.graph().lastSeq
+    const listed = await run.use("library_sources", {}, "session-lead", "research")
+    expect(listed).toMatch(
+      /^The library holds 1 source:\n- [0-9a-z]{4,}: Untitled local file \(n\.d\.\)\. Begins "Wage inequality"$/,
+    )
+    expect(run.store.graph().lastSeq).toBe(seq)
+    // Still listed once searching has stopped for a reader.
+    run.join("session-reader")
+    for (let n = 0; n < 150; n += 1) run.spend("session-reader")
+    expect(await run.allowed("library_search", {}, "session-reader", "reader")).toBe(false)
+    expect(await run.allowed("library_sources", {}, "session-reader", "reader")).toBe(true)
+    const protocol = await run.use(
+      "research_protocol",
+      {
+        question: "Why?",
+        scope: { in: [], out: [] },
+        subquestions: [SUBQUESTIONS[0]],
+        criteria: [],
+        plan: "Read.",
+        effort: "fast",
+      },
+      "session-lead",
+      "research",
+    )
+    expect(protocol).toContain(listed)
+    // A long library is read on from where the list ended.
+    expect(await run.use("library_sources", { from: 2 }, "session-lead", "research")).toBe(
+      "The library holds 1 source:",
+    )
   })
 })

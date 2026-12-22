@@ -14,7 +14,7 @@ import {
   Standing,
   Workspace,
 } from "@opencode/research-library"
-import { Ref, ResearchRecord } from "@opencode/research-record"
+import { type Graph, Ref, ResearchRecord } from "@opencode/research-record"
 import type { Store } from "@opencode/research-store"
 import type { Session } from "@opencode/schema/session"
 import { Research } from "@opencode/schema/research"
@@ -51,6 +51,19 @@ const reached = (spent: { readonly used: number; readonly wrapUp?: number; reado
 
 /** The part of its share a critic may spend searching and reading; the rest is for recording and judging. */
 const CRITIC_SEARCHES = 0.75
+
+/**
+ * A critic's last model calls, which may only judge: two, so a judgment refused on the first (a claim id left out) can
+ * be made again on the second.
+ */
+const CRITIC_VERDICTS = 2
+
+/** What a critic may still call then. `execute` is a Code Mode program, whose own calls are each checked here. */
+const VERDICT_TOOLS = new Set(["evidence_thin", "execute"])
+
+/** How many sources one `library_sources` call lists, and how many the protocol's result lists for the lead. */
+const SOURCES_LISTED = 100
+const SOURCES_AT_START = 30
 
 /** How long a model call the budget stopped waits for its session's interruption to land, so it is never sent. */
 const STOP_WAIT = Duration.seconds(10)
@@ -283,8 +296,9 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     )
   const SPENDS = new Set(["reader", "critic"])
   // Looking up a cited source's standing spends no model call, and the lead must do it before the writer composes.
-  // Screening records a judgment on sources the run already holds, like a claim or a gap: it spends nothing either.
-  const FREE = new Set(["library_standing", "library_card", "library_screen"])
+  // Screening records a judgment on sources the run already holds, like a claim or a gap: it spends nothing either, nor
+  // does listing them.
+  const FREE = new Set(["library_standing", "library_card", "library_screen", "library_sources"])
   const spends = (event: { readonly tool: string; readonly input: unknown }) =>
     (event.tool.startsWith("library_") && !FREE.has(event.tool)) ||
     (event.tool === "subagent" &&
@@ -298,6 +312,26 @@ export const install = Effect.fn("ResearchTools.install")(function* (
   // all but the critic's share of each sub-question still owed a judgment, no reader may be sent and only critics may
   // search and read; and a critic that has spent its own share may no longer search or read, only judge.
   yield* ctx.tool.hook("execute.before", (event) =>
+    event.agent === "critic"
+      ? Effect.flatMap(criticLeft(event.sessionID), (left) =>
+          left !== undefined && left < CRITIC_VERDICTS && !VERDICT_TOOLS.has(event.tool)
+            ? Effect.fail(
+                new Tool.Error({ message: `Your last model calls accept only evidence_thin. ${leftLine(left)}` }),
+              )
+            : budgeted(event).pipe(
+                Effect.mapError((error) =>
+                  left === undefined ? error : new Tool.Error({ message: `${error.message}\n\n${leftLine(left)}` }),
+                ),
+              ),
+        )
+      : budgeted(event),
+  )
+  const budgeted = (event: {
+    readonly tool: string
+    readonly input: unknown
+    readonly sessionID: Session.ID
+    readonly agent: string
+  }): Effect.Effect<void, Tool.Error> =>
     spends(event)
       ? Effect.flatMap(spentBy(event.sessionID), (spent) => {
           if (spent === undefined) return Effect.void
@@ -334,7 +368,32 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                 )
               : accounted(event.sessionID),
           )
-        : Effect.void,
+        : Effect.void
+
+  // A critic hears after each tool how many model calls it has left, so it judges before its share stops it. A Code
+  // Mode program's inner calls return values, not text for the model: the program's own result carries the count.
+  yield* ctx.tool.hook("execute.after", (event) =>
+    event.agent !== "critic" || event.codemode
+      ? Effect.void
+      : Effect.map(criticLeft(event.sessionID), (left) => {
+          if (left === undefined) return
+          if (event.status === "error") {
+            event.error = new Tool.Error({ message: `${event.error.message}\n\n${leftLine(left)}` })
+            return
+          }
+          const content = event.result.content
+          event.result = {
+            ...event.result,
+            content: [
+              ...(content === undefined
+                ? []
+                : typeof content === "string"
+                  ? [{ type: "text" as const, text: content }]
+                  : content),
+              { type: "text" as const, text: leftLine(left) },
+            ],
+          }
+        }),
   )
 
   /** Why a reader or a search is refused once readers have stopped: what the rest of the budget is kept for. */
@@ -368,15 +427,62 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     Effect.gen(function* () {
       const share = spent.critic
       if (share === undefined) return false
-      const calls = store()
-        .graph()
-        .inSession(sessionID)
-        .filter((entry) => entry.revision.kind === "receipt" && entry.revision.body.step.kind === "model").length
+      const calls = callsOf(sessionID)
       if (share.calls !== undefined && calls >= Math.ceil(share.calls * factor)) return true
       if (share.tokens === undefined) return false
       const usage = yield* tokensOf(sessionID)
       return Option.isSome(usage) && Evidence.inputOf(usage.value) >= Math.ceil(share.tokens * factor)
     })
+
+  /**
+   * Each critic session's own count of its model calls and its input tokens, taken as each call starts: a call's
+   * receipt and usage reach the record only once its response has ended, which can be after its tools run.
+   */
+  const issued = new Map<Session.ID, { readonly calls: number; readonly tokens: number; readonly size: number }>()
+  const recorded = (sessionID: Session.ID) =>
+    store()
+      .graph()
+      .inSession(sessionID)
+      .filter((entry) => entry.revision.kind === "receipt" && entry.revision.body.step.kind === "model").length
+  const callsOf = (sessionID: Session.ID) => Math.max(recorded(sessionID), issued.get(sessionID)?.calls ?? 0)
+  const inputUsed = (sessionID: Session.ID) =>
+    Effect.map(tokensOf(sessionID), Option.match({ onNone: () => 0, onSome: (usage) => Evidence.inputOf(usage) }))
+  const issue = (sessionID: Session.ID) =>
+    Effect.map(inputUsed(sessionID), (tokens) => {
+      const last = issued.get(sessionID)
+      issued.delete(sessionID)
+      issued.set(sessionID, {
+        calls: callsOf(sessionID) + 1,
+        tokens,
+        size: last === undefined ? 0 : Math.max(0, tokens - last.tokens),
+      })
+      if (issued.size > 256) issued.delete(issued.keys().next().value!)
+    })
+
+  /**
+   * How many model calls a critic may still make after the one whose tools are running, or undefined when it has no
+   * share (no run, an answered run, or a protocol without one). Of the input tokens, the calls left are those that fit
+   * if each sends as much as the last one did.
+   */
+  const criticLeft = (sessionID: Session.ID): Effect.Effect<number | undefined> =>
+    Effect.gen(function* () {
+      const spent = yield* spentBy(sessionID)
+      const share = spent?.critic
+      if (share === undefined || (share.calls === undefined && share.tokens === undefined)) return undefined
+      const last = issued.get(sessionID)
+      const calls = share.calls === undefined ? Infinity : Math.max(0, share.calls - callsOf(sessionID))
+      const used = yield* inputUsed(sessionID)
+      if (share.tokens === undefined || last === undefined) return calls === Infinity ? undefined : calls
+      // The running call's own input may not be counted yet: take it as large as the call before it.
+      const size = used > last.tokens ? used - last.tokens : last.size
+      if (size === 0) return calls === Infinity ? undefined : calls
+      const room = share.tokens - (last.tokens + size)
+      return Math.min(calls, room <= 0 ? 0 : Math.max(1, Math.floor(room / size)))
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.as(Effect.logWarning("research could not count a critic's calls", { cause }), undefined),
+      ),
+    )
 
   // The writer cannot search or record a gap, so it cannot act on research_answer's refusal while a sub-question is
   // neither answered nor disclosed. The lead can: its call to send the writer is refused until answered plus
@@ -426,7 +532,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                 : agent === "critic" && (yield* criticSpent(event.sessionID, spent, 1))
                   ? "critic-share"
                   : undefined
-          if (level === undefined) return
+          if (level === undefined) return agent === "critic" ? yield* issue(event.sessionID) : undefined
           const run = yield* runOf(event.sessionID).pipe(Effect.orElseSucceed(() => "none"))
           // Keyed by level too: a reader stopped at the wrap-up point and then continued is stopped again at the limit.
           // Readers can stop again once a judgment has let them go on: each stop has fewer sub-questions owed.
@@ -939,6 +1045,23 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     })
 
     editor.add({
+      name: "sources",
+      description:
+        "List the sources this project already holds: each one's short address, authors, year and title, and whether its text can be read. Reads the record only: it searches nothing and costs no search. Look here before saying that no source covers something.",
+      options: { namespace: "library", permission: "library" },
+      input: Schema.Struct({
+        from: Schema.optional(
+          Count.annotate({ description: "The number of the first source to list; 1 when left out." }),
+        ),
+      }),
+      output: SourcesOutput,
+      execute: (input, tool) =>
+        run(tool, () => sourcesOf(store(), Number(input.from ?? 1), SOURCES_LISTED)).pipe(
+          Effect.map((result) => ({ output: result, content: sourcesText(result) })),
+        ),
+    })
+
+    editor.add({
       name: "outline",
       description: "A work's sections, with how many paragraphs and sentences each holds.",
       options: { namespace: "library", permission: "library" },
@@ -1136,7 +1259,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     editor.add({
       name: "claim",
       description:
-        "Write a claim in your own words, citing fragments this session cut or computations it ran, each with its role. Name the sub-question it answers.",
+        "Write a claim in your own words, citing fragments this session cut or computations it ran, each with its role. At least one must have the role supports: a claim that nothing cited supports is refused. Name the sub-question it answers.",
       options: { namespace: "evidence", permission: "evidence" },
       input: Schema.Struct({
         text: Schema.String,
@@ -1333,7 +1456,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
           Effect.tap(() => Effect.sync(() => atPrompt.delete(tool.sessionID))),
           Effect.map(({ result, held }) => ({
             output: result,
-            content: `protocol ${result.protocol} starts ${result.run}${held === undefined ? "" : `, at effort ${held}: the run was started with that effort`}`,
+            content: `protocol ${result.protocol} starts ${result.run}${held === undefined ? "" : `, at effort ${held}: the run was started with that effort`}\n\n${sourcesText(sourcesOf(store(), 1, SOURCES_AT_START))}`,
           })),
         ),
     })
@@ -1690,6 +1813,12 @@ const CardOutput = Schema.Struct({
   receipt: Schema.optional(Schema.String),
 })
 
+const SourcesOutput = Schema.Struct({
+  total: Schema.Number,
+  from: Schema.Number,
+  sources: Schema.Array(Schema.Struct({ source: Schema.String, citation: Schema.String, readable: Schema.Boolean })),
+})
+
 const OutlineOutput = Schema.Struct({
   ...Located,
   representation: Schema.optional(Ref.Exact),
@@ -2040,6 +2169,53 @@ function integrityLines(integrity: ReturnType<typeof Integrity.latest>) {
     ...integrity.disclosed.map((item) => `- disclosed: ${item.detail}`),
     ...integrity.judged.map((item) => `- judged: ${item.detail}`),
   ]
+}
+
+/** What a critic hears after each tool: the model calls it has left, and that the last ones are for judging. */
+const leftLine = (left: number) =>
+  left === 0
+    ? "Your share of this run's budget is spent: this was your last model call."
+    : left < CRITIC_VERDICTS
+      ? `You have ${left} model call left. It accepts only evidence_thin: judge every sub-question you were given that has no judgment yet, one evidence_thin call each, all in one reply. If every one is judged, finish with your report.`
+      : left === CRITIC_VERDICTS
+        ? `You have ${left} model calls left, and they accept only evidence_thin. Judge now every sub-question you were given that has no judgment yet, one evidence_thin call each, all in one reply. If every one is judged, finish with your report.`
+        : `You have ${left} model calls left. The last ${CRITIC_VERDICTS} accept only evidence_thin.`
+
+/** The library's sources from the `from`th on, in the order they were added, without writing to the record. */
+function sourcesOf(reader: Store.Reader, from: number, limit: number) {
+  const graph = reader.graph()
+  const entries = Workspace.entries(graph)
+  const start = Math.max(1, Math.floor(from))
+  return {
+    total: entries.length,
+    from: start,
+    sources: entries.slice(start - 1, start - 1 + limit).map((entry) => ({
+      source: entry.short,
+      citation: `${Evidence.citationOf(graph, ResearchRecord.refOf(entry.source))}${beginning(reader, graph, entry)}`
+        .replace(/\s+/g, " ")
+        .trim(),
+      readable: entry.representations.length > 0,
+    })),
+  }
+}
+
+/** How the text of a source with no title begins, so it can be told from the others. */
+function beginning(reader: Store.Reader, graph: Graph.Graph, entry: Workspace.Entry) {
+  if (entry.title !== entry.source.objectId) return ""
+  const text = Workspace.locate(reader, graph, entry)
+    ?.tree.nodes.find((node) => node.text.trim() !== "")
+    ?.text.trim()
+  return text === undefined ? "" : ` Begins "${text.length > 100 ? `${text.slice(0, 100)}…` : text}"`
+}
+
+function sourcesText(listed: ReturnType<typeof sourcesOf>) {
+  if (listed.total === 0) return "The library holds no sources yet."
+  const next = listed.from + listed.sources.length
+  return [
+    `The library holds ${listed.total} source${listed.total === 1 ? "" : "s"}:`,
+    ...listed.sources.map((item) => `- ${item.source}: ${item.citation}${item.readable ? "" : " (no text to read)"}`),
+    ...(next <= listed.total ? [`${listed.total - next + 1} more: call library_sources with from ${next}.`] : []),
+  ].join("\n")
 }
 
 const of = (spent: { readonly used: number; readonly limit?: number }) =>

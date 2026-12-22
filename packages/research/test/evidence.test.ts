@@ -94,6 +94,25 @@ const plan = {
 }
 
 describe("quoting and claiming", () => {
+  test("a claim that nothing cited supports is refused, and nothing is written", async () => {
+    const lib = await project()
+    const started = Evidence.protocol(lib.store, call(), plan)
+    const reader = () => call("session-reader", started.run)
+    const quoted = Evidence.quote(lib.store, reader(), { address: `${lib.short}:1/p1/s1` })
+    const seq = lib.store.graph().lastSeq
+    const claim = (...roles: Evidence.Role[]) =>
+      Evidence.claim(lib.store, reader(), {
+        text: "Union decline explains most of the rise.",
+        evidence: roles.map((role) => ({ fragment: quoted.fragment, role })),
+        subquestion: "unions",
+      })
+    for (const role of ["qualifies", "challenges", "contextualizes"] as const)
+      expect(() => claim(role)).toThrow("nothing cited here supports this claim")
+    expect(lib.store.graph().lastSeq).toBe(seq)
+    expect(Evidence.status(lib.store.graph(), started.run).account.missing).toEqual(["unions", "education"])
+    expect(claim("supports", "qualifies").evidence).toHaveLength(2)
+  })
+
   test("a quote is cut by address and checked against the stored text", async () => {
     const lib = await project()
     const quoted = Evidence.quote(lib.store, call(), { address: `${lib.short}:1/p1/s2` })
