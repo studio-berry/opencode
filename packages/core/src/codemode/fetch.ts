@@ -14,7 +14,7 @@ const TIMEOUT_MS = 30_000
 type Init = {
   readonly method?: string
   readonly headers?: Record<string, string> | Array<[string, string]>
-  readonly body?: string | Uint8Array<ArrayBuffer> | URLSearchParams | Blob
+  readonly body?: string | Uint8Array<ArrayBuffer> | ArrayBuffer | URLSearchParams | Blob
   readonly redirect?: "follow" | "manual" | "error"
 }
 
@@ -27,11 +27,14 @@ const fetch = (input: string | URL, given: Init = {}) =>
       typeof init.body === "object" &&
       init.body !== null &&
       !(init.body instanceof Uint8Array) &&
+      !(init.body instanceof ArrayBuffer) &&
       !(init.body instanceof URLSearchParams) &&
       !(init.body instanceof Blob)
     )
       return yield* Effect.fail(
-        new TypeError("A fetch body must be a string, a Uint8Array, URLSearchParams, or a file from Bun.file()."),
+        new TypeError(
+          "A fetch body must be a string, a Uint8Array, an ArrayBuffer, URLSearchParams, or a file from Bun.file().",
+        ),
       )
     // Rules match the URL as written. The fragment is never sent, and would keep a rule for the exact URL from
     // matching.
@@ -45,7 +48,6 @@ const fetch = (input: string | URL, given: Init = {}) =>
     if (parsed?.protocol === "opencode:") return yield* fetchOpencode(url, init)
     const execution = yield* CodeModeExecution.Service
     const permission = yield* Permission.Service
-    // The same rules as the webfetch tool, so a URL denied there is denied here.
     yield* ask(permission, url, {
       action: "webfetch",
       resources: [url],
@@ -53,7 +55,7 @@ const fetch = (input: string | URL, given: Init = {}) =>
       metadata: display([input, init]),
       ...Permission.invocation(execution),
     })
-    // Redirects are followed here so each new URL meets the same deny rules as the webfetch tool's hops. A "manual"
+    // Redirects are followed here so each new URL meets the same webfetch deny rules. A "manual"
     // redirect returns the redirect response itself, as Bun's and Node's fetch do.
     const check = (next: string) =>
       permission.assertNotDenied({
@@ -108,7 +110,7 @@ const fetchOpencode = (url: string, init: Init) =>
   Effect.gen(function* () {
     const execution = yield* CodeModeExecution.Service
     const permission = yield* Permission.Service
-    const path = yield* CodeModeApi.path(url, execution.sessionID)
+    const path = yield* CodeModeApi.path(url)
     const api = Option.getOrElse(yield* Effect.serviceOption(CodeModeApi.Service), () => CodeModeApi.unavailable)
     const method = (init.method ?? "GET").toUpperCase()
     // The call is checked as the `opencode api` command that would make it, so shell rules for that command cover it

@@ -16,6 +16,7 @@ on:
       - check
       - check-test
       - check-docs
+      - check-desktop
       - check-nix
       - check-cli-rs
       - check-ai-rs

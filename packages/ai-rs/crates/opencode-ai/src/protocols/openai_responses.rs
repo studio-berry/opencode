@@ -28,6 +28,7 @@ use crate::error::{
 };
 use crate::protocols::compaction::OpenAiResponsesCompaction;
 use crate::protocols::openai_freeform::{self, CustomToolSpec};
+use crate::protocols::responses_reasoning::{Channel, ReasoningText};
 use crate::protocols::shared::{
     adds_tools, apply_openai_request_ttl, effort_update, flatten_tools, json_number_f64,
     mint_item_id, prompt_cache_key, reported_billing, resolve_effort_updates, subtract_tokens,
@@ -384,6 +385,43 @@ pub struct OpenAiResponsesOptions {
     )]
     /// Context management.
     pub context_management: Option<Vec<ContextManagementEntry>>,
+    /// Experimental options. They may change without compatibility guarantees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub experimental: Option<OpenAiResponsesExperimental>,
+}
+
+/// Experimental OpenAI Responses options (`experimental` native key). They may change without
+/// compatibility guarantees.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct OpenAiResponsesExperimental {
+    /// OpenAI's persistent reasoning (beta).
+    #[serde(
+        rename = "persistentReasoning",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub persistent_reasoning: Option<PersistentReasoning>,
+}
+
+/// OpenAI's persistent reasoning (beta): the model manages its own time until `deadline`.
+///
+/// The request sends `reasoning.experimental.persistent` without an effort and adds the hosted
+/// `clock` tool. Persistent reasoning rejects `truncation: "auto"`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PersistentReasoning {
+    /// How long the turn may run. `"24h"` is the only value OpenAI accepts today.
+    pub deadline: String,
+}
+
+impl PersistentReasoning {
+    /// Persistent reasoning with the given deadline, such as `"24h"`.
+    pub fn new(deadline: impl Into<String>) -> Self {
+        Self {
+            deadline: deadline.into(),
+        }
+    }
 }
 
 impl OpenAiResponsesOptions {
@@ -474,6 +512,15 @@ impl OpenAiResponsesOptions {
     /// Set context management.
     pub fn context_management(mut self, entries: Vec<ContextManagementEntry>) -> Self {
         self.context_management = Some(entries);
+        self
+    }
+
+    /// Experimental: turn on OpenAI's persistent reasoning (beta). May change without
+    /// compatibility guarantees.
+    pub fn persistent_reasoning(mut self, persistent: PersistentReasoning) -> Self {
+        self.experimental
+            .get_or_insert_with(OpenAiResponsesExperimental::default)
+            .persistent_reasoning = Some(persistent);
         self
     }
 }
@@ -723,8 +770,48 @@ fn validate_context_management(native: &NativeOptions) -> Result<Option<Vec<Valu
     Ok(Some(out))
 }
 
+/// The persistent reasoning deadline from the `experimental.persistentReasoning` native option.
+pub(crate) fn persistent_reasoning_deadline(native: &NativeOptions) -> Result<Option<String>> {
+    let Some(experimental) = native.get("experimental") else {
+        return Ok(None);
+    };
+    let invalid = || {
+        AiError::invalid_request(
+            "Invalid experimental.persistentReasoning option: expected { deadline: string }",
+        )
+    };
+    let Some(experimental) = experimental.as_object() else {
+        return Err(invalid());
+    };
+    let Some(persistent) = experimental.get("persistentReasoning") else {
+        return Ok(None);
+    };
+    persistent
+        .get("deadline")
+        .and_then(Value::as_str)
+        .map(|deadline| Some(deadline.to_owned()))
+        .ok_or_else(invalid)
+}
+
+// Persistent reasoning's timing items. Replays must keep them whole, ids included, or OpenAI rejects the history.
+pub(crate) const PERSISTENT_ITEMS: [&str; 4] = [
+    "reasoning_deadline",
+    "current_time_reminder",
+    "clock_call",
+    "clock_call_output",
+];
+
 fn openai_supports_effort_updates(request: &Request) -> bool {
     if request.native.contains_key("contextManagement") {
+        return false;
+    }
+    // Persistent reasoning sends no effort at all.
+    if request
+        .native
+        .get("experimental")
+        .and_then(|e| e.get("persistentReasoning"))
+        .is_some_and(|v| !v.is_null())
+    {
         return false;
     }
     if request.native.get("reasoningMode").and_then(Value::as_str) == Some("pro") {
@@ -1171,9 +1258,10 @@ fn lower_media(
         let mut obj = Map::new();
         obj.insert("type".into(), Value::String("input_image".into()));
         obj.insert("image_url".into(), Value::String(location));
-        if let Some(d) = detail {
-            obj.insert("detail".into(), Value::String(d));
-        }
+        obj.insert(
+            "detail".into(),
+            Value::String(detail.unwrap_or_else(|| "auto".into())),
+        );
         return Ok(Value::Object(obj));
     }
 
@@ -1334,8 +1422,12 @@ fn is_openai_hosted_tool_item(value: &Value) -> bool {
     if obj.get("id").and_then(Value::as_str).is_none() {
         return false;
     }
+    let has = |field: &str| obj.get(field).and_then(Value::as_str).is_some();
     match ty {
         "computer_call" | "web_search_preview_call" | "image_generation_call" => true,
+        "reasoning_deadline" => has("deadline"),
+        "current_time_reminder" => has("current_time"),
+        "clock_call" | "clock_call_output" => has("call_id"),
         "video_metadata_call"
         | "video_metadata_call_output"
         | "video_read_call"
@@ -1913,10 +2005,17 @@ pub(crate) fn insert_generation_fields(
 
 pub(crate) fn encode_openai_responses_body(request: &Request) -> Result<Map<String, Value>> {
     let management = validate_context_management(&request.native)?;
+    let persistent = persistent_reasoning_deadline(&request.native)?;
     let mut options = resolve_options(&request.native);
+    if persistent.is_some() && options.truncation.as_deref() == Some("auto") {
+        return Err(AiError::invalid_request(
+            "OpenAI persistent reasoning requires truncation: \"disabled\"",
+        ));
+    }
     let (updated_req, resolved_effort) =
         resolve_effort_updates(request, options.reasoning_effort.clone());
-    options.reasoning_effort = resolved_effort;
+    // Persistent reasoning replaces the effort: OpenAI rejects a request that sets both.
+    options.reasoning_effort = resolved_effort.filter(|_| persistent.is_none());
 
     let custom = resolve_freeform_tools(&updated_req);
 
@@ -1946,7 +2045,16 @@ pub(crate) fn encode_openai_responses_body(request: &Request) -> Result<Map<Stri
         }
     }
 
-    let conversation = lower_conversation(&updated_req, true, !head_items.is_empty(), &custom)?;
+    let mut conversation = lower_conversation(&updated_req, true, !head_items.is_empty(), &custom)?;
+    // OpenAI treats a history holding timing items as persistent, so they go only while it stays on.
+    if persistent.is_none() {
+        conversation.retain(|item| {
+            !item
+                .get("type")
+                .and_then(Value::as_str)
+                .is_some_and(|ty| PERSISTENT_ITEMS.contains(&ty))
+        });
+    }
     let mut input = head_items;
     if crate::protocols::shared::served_by_meta(request) {
         input.extend(crate::protocols::shared::attach_tool_media(conversation));
@@ -1961,6 +2069,19 @@ pub(crate) fn encode_openai_responses_body(request: &Request) -> Result<Map<Stri
     );
     body.insert("input".into(), Value::Array(input));
     insert_generation_fields(&mut body, &updated_req, &options, true, true);
+    if let Some(deadline) = &persistent {
+        if let Value::Object(reasoning) = body
+            .entry("reasoning")
+            .or_insert_with(|| Value::Object(Map::new()))
+        {
+            reasoning.insert(
+                "experimental".into(),
+                json!({ "persistent": { "deadline": deadline } }),
+            );
+        }
+        // Persistent reasoning requires OpenAI's hosted clock.
+        top_tools.push(json!({ "type": "clock" }));
+    }
     let ttl = updated_req
         .cache
         .as_ref()
@@ -2002,7 +2123,7 @@ enum SummaryStatus {
 struct ReasoningStreamItem {
     encrypted_content: Option<String>,
     summary_parts: BTreeMap<u64, SummaryStatus>,
-    delta_indexes: HashSet<u64>,
+    text: ReasoningText,
 }
 
 struct PendingTool {
@@ -2272,8 +2393,8 @@ impl ResponsesParser {
         if index == 0 {
             return;
         }
-        let (encrypted, to_close): (Option<String>, Vec<u64>) = {
-            let Some(item) = self.reasoning_items.get(item_id) else {
+        let (encrypted, to_close, mut correction) = {
+            let Some(item) = self.reasoning_items.get_mut(item_id) else {
                 return;
             };
             if item.summary_parts.contains_key(&index) {
@@ -2285,13 +2406,18 @@ impl ResponsesParser {
                 .filter(|(_, st)| **st != SummaryStatus::Concluded)
                 .map(|(k, _)| *k)
                 .collect();
-            (item.encrypted_content.clone(), open)
+            (item.encrypted_content.clone(), open, item.text.split())
         };
         for prev_idx in &to_close {
             let mut m = Map::new();
             m.insert("itemId".into(), Value::String(item_id.to_owned()));
             let meta = self.native_meta(m);
-            self.reasoning_end(events, &format!("{item_id}:{prev_idx}"), Some(meta), None);
+            self.reasoning_end(
+                events,
+                &format!("{item_id}:{prev_idx}"),
+                Some(meta),
+                correction.take(),
+            );
         }
         let mut m = Map::new();
         m.insert("itemId".into(), Value::String(item_id.to_owned()));
@@ -2311,51 +2437,29 @@ impl ResponsesParser {
         }
     }
 
-    fn on_reasoning_delta(
+    fn on_reasoning_text(
         &mut self,
-        events: &mut Vec<StreamEvent>,
         item_id: &str,
-        delta: &str,
-        summary_index: u64,
-    ) {
-        if delta.is_empty() {
-            return;
-        }
-        let concluded = match self.reasoning_items.get(item_id) {
-            Some(item) => item.summary_parts.get(&summary_index) == Some(&SummaryStatus::Concluded),
-            None => return,
-        };
-        if concluded {
-            return;
-        }
-        self.start_reasoning_summary_part(events, item_id, summary_index);
-        if !self.reasoning_items.contains_key(item_id) {
-            return;
-        }
-        self.reasoning_delta(events, &format!("{item_id}:{summary_index}"), delta);
-        if let Some(item) = self.reasoning_items.get_mut(item_id) {
-            item.delta_indexes.insert(summary_index);
-        }
-    }
-
-    fn on_reasoning_done(
-        &mut self,
+        channel: Channel,
+        text: &str,
+        done: bool,
         events: &mut Vec<StreamEvent>,
-        item_id: &str,
-        text: Option<&str>,
-        summary_index: u64,
     ) {
-        let Some(text) = text else {
-            return;
-        };
-        let already_streamed = match self.reasoning_items.get(item_id) {
-            Some(item) => item.delta_indexes.contains(&summary_index),
-            None => return,
-        };
-        if already_streamed {
+        let index = channel.fragment();
+        if text.is_empty() && !(done && matches!(channel, Channel::Raw(_))) {
             return;
         }
-        self.on_reasoning_delta(events, item_id, text, summary_index);
+        self.start_reasoning_summary_part(events, item_id, index);
+        let Some(item) = self.reasoning_items.get_mut(item_id) else {
+            return;
+        };
+        if item.summary_parts.get(&index) == Some(&SummaryStatus::Concluded)
+            || !item.text.push(channel, text, done)
+            || text.is_empty()
+        {
+            return;
+        }
+        self.reasoning_delta(events, &format!("{item_id}:{index}"), text);
     }
 
     fn call_metadata(&self, item_id: &str, is_custom: bool, is_async: bool) -> NativeMetadata {
@@ -2454,7 +2558,7 @@ impl ResponsesParser {
                     ReasoningStreamItem {
                         encrypted_content: encrypted,
                         summary_parts,
-                        delta_indexes: HashSet::new(),
+                        text: ReasoningText::default(),
                     },
                 );
             }
@@ -2693,6 +2797,26 @@ impl ResponsesParser {
             ),
             "video_metadata_call_output" | "video_read_call_output" if self.is_openai => (
                 "video_read",
+                json!({ "call_id": item.get("call_id").cloned().unwrap_or(Value::Null) }),
+            ),
+            // Persistent reasoning's deadline, time reminders and hosted clock reads. Each item is kept whole for replay.
+            "reasoning_deadline" if self.is_openai => {
+                let mut input = Map::new();
+                input.insert(
+                    "deadline".into(),
+                    item.get("deadline").cloned().unwrap_or(Value::Null),
+                );
+                if let Some(reason) = item.get("reason").filter(|v| !v.is_null()) {
+                    input.insert("reason".into(), reason.clone());
+                }
+                ("reasoning_deadline", Value::Object(input))
+            }
+            "current_time_reminder" if self.is_openai => (
+                "current_time_reminder",
+                json!({ "current_time": item.get("current_time").cloned().unwrap_or(Value::Null) }),
+            ),
+            "clock_call" | "clock_call_output" if self.is_openai => (
+                "clock",
                 json!({ "call_id": item.get("call_id").cloned().unwrap_or(Value::Null) }),
             ),
             _ => return Ok(false),
@@ -2967,7 +3091,11 @@ impl ResponsesParser {
                 } else {
                     None
                 };
-                let item_text = summary_joined.or(content_joined);
+                let item_text =
+                    summary_joined.or_else(|| match self.reasoning_items.get(&item_id) {
+                        Some(item) => item.text.finish(content_joined),
+                        None => content_joined,
+                    });
 
                 if let Some(rs_item) = self.reasoning_items.remove(&item_id) {
                     let count = rs_item.summary_parts.len();
@@ -2978,9 +3106,12 @@ impl ResponsesParser {
                         let final_text = if count == 1 {
                             item_text.clone()
                         } else {
-                            summary_entries.get(idx as usize).and_then(Clone::clone)
-                        }
-                        .filter(|s| !s.is_empty());
+                            summary_entries
+                                .get(idx as usize)
+                                .and_then(Clone::clone)
+                                .filter(|s| !s.is_empty())
+                                .or_else(|| rs_item.text.finish(None))
+                        };
                         self.reasoning_end(
                             events,
                             &format!("{item_id}:{idx}"),
@@ -3052,9 +3183,13 @@ impl ResponsesParser {
         // Close any still-open reasoning and text blocks.
         let open_rs = std::mem::take(&mut self.open_reasoning);
         for id in open_rs {
+            let text = id
+                .rsplit_once(':')
+                .and_then(|(key, _)| self.reasoning_items.get(key))
+                .and_then(|item| item.text.finish(None));
             events.push(StreamEvent::ReasoningEnd(ReasoningEndEvent {
                 id,
-                text: None,
+                text,
                 native: None,
             }));
         }
@@ -3084,6 +3219,13 @@ impl ResponsesParser {
             }
             Some("max_output_tokens") => FinishReason::Length,
             Some("content_filter") => FinishReason::ContentFilter,
+            Some("reasoning_deadline_exceeded") => {
+                if self.has_function_call {
+                    FinishReason::ToolCalls
+                } else {
+                    FinishReason::Stop
+                }
+            }
             Some(_) => {
                 if self.has_function_call {
                     FinishReason::ToolCalls
@@ -3165,6 +3307,8 @@ impl ResponsesParser {
             output_index: Option<u64>,
             #[serde(default)]
             summary_index: Option<u64>,
+            #[serde(default)]
+            content_index: Option<u64>,
             #[serde(default, borrow)]
             delta: Option<Cow<'a, str>>,
         }
@@ -3209,26 +3353,16 @@ impl ResponsesParser {
                     self.on_output_text_delta(&mut events, &item_id, delta);
                 }
             }
-            "response.reasoning.delta" | "response.reasoning_summary_text.delta" => {
+            "response.reasoning.delta"
+            | "response.reasoning_summary_text.delta"
+            | "response.reasoning_text.delta" => {
                 if let Some(delta) = frame.delta.as_deref() {
-                    self.on_reasoning_delta(
-                        &mut events,
-                        &item_id,
-                        delta,
-                        frame.summary_index.unwrap_or(0),
-                    );
-                }
-            }
-            "response.reasoning_text.delta" => {
-                if self.is_openai
-                    && let Some(delta) = frame.delta.as_deref()
-                {
-                    self.on_reasoning_delta(
-                        &mut events,
-                        &item_id,
-                        delta,
-                        frame.summary_index.unwrap_or(0),
-                    );
+                    let channel = if event_type == "response.reasoning_text.delta" {
+                        Channel::Raw(frame.content_index.unwrap_or(0))
+                    } else {
+                        Channel::Summary(frame.summary_index.unwrap_or(0))
+                    };
+                    self.on_reasoning_text(&item_id, channel, delta, false, &mut events);
                 }
             }
             "response.function_call_arguments.delta" => {
@@ -3381,37 +3515,10 @@ impl ResponsesParser {
                 }
                 self.on_output_text_done(&mut events, &item_id, Some(refusal));
             }
-            "response.reasoning.delta" | "response.reasoning_summary_text.delta" => {
-                let item_id = self.resolve_event_item_id(&obj)?.ok_or_else(|| {
-                    self.event_err(
-                        format!("{event_type} is missing item_id"),
-                        Some(raw_frame.to_owned()),
-                    )
-                })?;
-                if let Some(delta) = obj.get("delta").and_then(Value::as_str) {
-                    let idx = obj
-                        .get("summary_index")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0);
-                    self.on_reasoning_delta(&mut events, &item_id, delta, idx);
-                }
-            }
-            "response.reasoning_text.delta" if self.is_openai => {
-                let item_id = self.resolve_event_item_id(&obj)?.ok_or_else(|| {
-                    self.event_err(
-                        "response.reasoning_text.delta is missing item_id",
-                        Some(raw_frame.to_owned()),
-                    )
-                })?;
-                if let Some(delta) = obj.get("delta").and_then(Value::as_str) {
-                    let idx = obj
-                        .get("summary_index")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0);
-                    self.on_reasoning_delta(&mut events, &item_id, delta, idx);
-                }
-            }
-            "response.reasoning.done"
+            "response.reasoning.delta"
+            | "response.reasoning_summary_text.delta"
+            | "response.reasoning_text.delta"
+            | "response.reasoning.done"
             | "response.reasoning_summary_text.done"
             | "response.reasoning_text.done" => {
                 let item_id = self.resolve_event_item_id(&obj)?.ok_or_else(|| {
@@ -3420,12 +3527,14 @@ impl ResponsesParser {
                         Some(raw_frame.to_owned()),
                     )
                 })?;
-                let text = obj.get("text").and_then(Value::as_str);
-                let idx = obj
-                    .get("summary_index")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0);
-                self.on_reasoning_done(&mut events, &item_id, text, idx);
+                let done = event_type.ends_with(".done");
+                if let Some(text) = obj
+                    .get(if done { "text" } else { "delta" })
+                    .and_then(Value::as_str)
+                {
+                    let channel = Channel::from_event(&event_type, &obj);
+                    self.on_reasoning_text(&item_id, channel, text, done, &mut events);
+                }
             }
             "response.reasoning_summary_part.added" => {
                 let item_id = self.resolve_event_item_id(&obj)?.ok_or_else(|| {
