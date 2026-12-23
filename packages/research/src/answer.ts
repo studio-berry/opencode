@@ -3,6 +3,7 @@ export * as Answer from "./answer.js"
 import { Canonical, Ref, ResearchRecord, type Graph } from "@opencode/research-record"
 import type { Store } from "@opencode/research-store"
 import { AnswerRender } from "./answer-render.js"
+import { Contrary } from "./contrary.js"
 import { Evidence } from "./evidence.js"
 import { Integrity } from "./integrity.js"
 import { Ratings } from "./ratings.js"
@@ -77,6 +78,7 @@ export function read(store: Store.Reader, answer: Stored | string): AnswerRender
     ),
     ...(recorded?.budget === undefined ? {} : { spent: recorded.budget }),
     ...integrityOf(store, graph, stored.artifact),
+    ...contraryOf(store, graph, stored.artifact),
     ...ratingsOf(store, graph, stored.artifact),
     ...reviewsOf(graph, { ...stored, sentences: decoded.sentences }),
   })
@@ -132,6 +134,12 @@ function integrityOf(store: Store.Reader, graph: Graph.Graph, artifact: Research
       verdict: json(store, verdict.body.output.digest) as Integrity.Verdict,
     },
   }
+}
+
+/** The check for sentences that call contrary evidence missing, if it let one through when the answer was written. */
+function contraryOf(store: Store.Reader, graph: Graph.Graph, artifact: ResearchRecord.Revision<"artifact">) {
+  const output = Contrary.ofAnswer(store, graph, artifact)
+  return output === undefined ? {} : { contrary: output }
 }
 
 /** The cited sources' ratings the answer was composed under, if it was written with them. */

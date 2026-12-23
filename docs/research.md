@@ -96,7 +96,14 @@ a comma ("Similarly, Western (2011)") are not read as co-authors, and a given na
 unchecked, and only the program's and the researcher's metadata count, never an agent's. The finding names the
 sources by author, year and title. The writer fixes it, or the researcher accepts the finding with a reason at a terminal
 (`opencode research accept`); an agent cannot. Each verdict is recorded as an artifact that replay reruns, and the
-answer lists the checks it passed. Only
+answer lists the checks it passed. Beside the integrity check, and with its own version (`research.contrary`), a
+sentence that says the library or its sources do not support something, or hold nothing on it, is refused when the
+claim it cites has a `challenges` quote attached. The refusal opens with `contrary-evidence:`, quotes the challenging
+source, and asks the writer to say the evidence is mixed and what that source found. No model reads the sentence: a
+list of wordings does (`denial.ts`), so a paraphrase it does not know gets through, and "does not clearly support" is
+read as a hedge. Each claim is refused for this once in a run, once in all after the wrap-up point, and not at all when
+under a quarter of the reserve is left in model calls or input tokens. After that the answer is written, the sentence is
+marked in it, and the check's artifact, one of the answer's inputs, lists it as `unresolved`. Only
 the lead starts a run: `research_protocol` has its own permission, which the reader, critic and writer are not given,
 and it refuses a session that works in its parent's run.
 

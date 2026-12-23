@@ -17,6 +17,7 @@ import { Replay, type Store } from "@opencode/research-store"
 import { Option, Schema } from "effect"
 import { randomBytes } from "node:crypto"
 import { AnswerRender } from "./answer-render.js"
+import { Contrary } from "./contrary.js"
 import { Critic } from "./critic.js"
 import { cutIn, facts } from "./facts.js"
 import { Integrity } from "./integrity.js"
@@ -1141,7 +1142,9 @@ export function replay(store: Store.Reader, run: string | undefined) {
     // A search reads its stored answers again: the works it recorded must be the ones they list.
     recheck: Searched.recheck,
     rerun: (tool, version, input) =>
-      Integrity.rerun(store)(tool, version, input) ?? Ratings.rerun(store)(tool, version, input),
+      Integrity.rerun(store)(tool, version, input) ??
+      Ratings.rerun(store)(tool, version, input) ??
+      Contrary.rerun(store)(tool, version, input),
     ...(run === undefined ? {} : { run }),
   })
 }
@@ -1191,7 +1194,20 @@ export function answer(
   }
   const verdict = Integrity.check(store, graph, checked)
   const verdictArtifact = recordVerdict(store, call, checked, verdict)
-  if (Integrity.blocking(verdict).length > 0) throw new Error(Integrity.refusal(verdict, verdictArtifact.objectId))
+  // A sentence that calls evidence missing while its claim has a quote against it is refused once. Both refusals are
+  // given together, so one rewrite can settle both.
+  const contrary = Contrary.record(store, call, {
+    run: checked.run,
+    asOfSeq: checked.asOfSeq,
+    sentences: checked.sentences,
+    over: spentThen.over,
+    last: !roomToRewrite(spentThen),
+  })
+  const refusals = [
+    ...(Integrity.blocking(verdict).length > 0 ? [Integrity.refusal(verdict, verdictArtifact.objectId)] : []),
+    ...(contrary === undefined ? [] : [Contrary.refusal(contrary.output, contrary.artifact.objectId) ?? []].flat()),
+  ]
+  if (refusals.length > 0) throw new Error(refusals.join("\n\n"))
   // The cited sources' authority ratings, recorded under the rubric this build pins; the answer names them.
   const cited = [
     ...new Set(
@@ -1223,6 +1239,7 @@ export function answer(
     inputs: [
       ...inputs,
       ResearchRecord.refOf(verdictArtifact),
+      ...(contrary === undefined ? [] : [ResearchRecord.refOf(contrary.artifact)]),
       ...(rated === undefined ? [] : [ResearchRecord.refOf(rated.artifact)]),
     ].toSorted(Ref.compare),
     output: { digest: output, schema: "research-answer@1", mediaType: "application/json" },
@@ -1247,10 +1264,22 @@ export function answer(
         claims,
         spent: spentThen,
         integrity: { artifact: verdictArtifact.objectId, verdict },
+        ...(contrary === undefined ? {} : { contrary: contrary.output }),
         ...(rated === undefined ? {} : { ratings: rated.output }),
       }),
     ),
   }
+}
+
+/**
+ * Whether the run has room for its writer to compose again: more than a quarter of the wrap-up reserve is left of its
+ * model calls and input tokens, the limits that stop a session outright. Minutes stop no session, so they never count.
+ */
+function roomToRewrite(spent: Budget) {
+  return [spent.modelCalls, "inputTokens" in spent ? spent.inputTokens : undefined].every((item) => {
+    if (item?.limit === undefined) return true
+    return item.used < item.limit - (item.limit - (item.wrapUp ?? item.limit)) / 4
+  })
 }
 
 /**
@@ -1338,6 +1367,8 @@ export function view(
     readonly usage?: RunUsage
     /** The verdict the answer passed, and its artifact's id. */
     readonly integrity?: { readonly artifact: string; readonly verdict: Integrity.Verdict }
+    /** The check for sentences that call contrary evidence missing, when it found one. */
+    readonly contrary?: Contrary.Output
     /** The cited sources' ratings the answer was composed under; absent for an answer written before them. */
     readonly ratings?: { readonly asOfSeq: number; readonly ratings: readonly Rating.Rated[] }
     /** The independent reviews of the answer; absent when none was recorded. */
@@ -1459,15 +1490,23 @@ export function view(
       built.set(number, { ...built.get(number)!, weak: true })
   }
   const claims = [...built.values()].toSorted((a, b) => a.number - b.number)
+  const denied = new Map(
+    (input.contrary === undefined ? [] : Contrary.unresolved(input.contrary)).map((item) => [
+      item.sentence,
+      item.sources,
+    ]),
+  )
   const sentences = input.sentences.map((sentence, index): AnswerRender.Sentence => {
     const item = input.claims[index]
-    if (item === undefined) return { text: sentence.text, tier: "unsupported", sources: [], unbacked: [] }
+    const contrary = denied.has(index + 1) ? { contrary: denied.get(index + 1)! } : {}
+    if (item === undefined) return { text: sentence.text, tier: "unsupported", sources: [], unbacked: [], ...contrary }
     const claim = built.get(order.get(Ref.key(ResearchRecord.refOf(item)))!)!
     return {
       text: sentence.text,
       claim: claim.number,
       tier: claim.tier,
       ...(claim.weak === true ? { weak: true } : {}),
+      ...contrary,
       sources: [...new Set(claim.quotes.map((quote) => quote.source))],
       // The integrity check's rule, so what the answer marks is what the check reads: quotes and computation results.
       unbacked: Integrity.unbacked(

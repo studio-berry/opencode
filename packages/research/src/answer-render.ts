@@ -106,6 +106,8 @@ export interface Sentence {
   readonly unbacked: readonly string[]
   /** True when its claim rests only on grade C or D sources. */
   readonly weak?: boolean
+  /** The sentence says the library does not support something, and these sources' quotes on its claim disagree. */
+  readonly contrary?: readonly string[]
 }
 
 export interface Claim {
@@ -278,6 +280,10 @@ function usedTiers(view: View) {
 
 function unbackedText(numbers: readonly string[]) {
   return `the sources do not state ${list(numbers, "or")}`
+}
+
+function contraryText(sources: readonly string[]) {
+  return `the library holds evidence on both sides; ${and(sources)} ${sources.length === 1 ? "disagrees" : "disagree"} with the claim`
 }
 
 function captionOf(quote: Quote, references: ReadonlyMap<number, string>) {
@@ -585,7 +591,15 @@ const DENIED_HEADING = "Needed your approval"
 
 /** The opening line of the answer: how many sentences, how each is backed, and how to read the markers. */
 function summaryOf(view: View) {
-  const checks = checksSummary(view.integrity)
+  const denied = view.sentences.filter((sentence) => sentence.contrary !== undefined).length
+  const checks = [
+    checksSummary(view.integrity),
+    denied === 0
+      ? ""
+      : `${count(denied, "sentence")} ${denied === 1 ? "calls" : "call"} evidence missing that the library holds, and ${denied === 1 ? "is" : "are"} marked.`,
+  ]
+    .filter((line) => line !== "")
+    .join(" ")
   if (view.sentences.length === 0) return `The answer has no sentences.${checks === "" ? "" : ` ${checks}`}`
   return `${count(view.sentences.length, "sentence")}: ${tierCounts(view)}.${checks === "" ? "" : ` ${checks}`} Each sentence ends with the number of its note and what backs it.`
 }
@@ -616,7 +630,8 @@ function marker(sentence: Sentence) {
         : `${sentence.claim}, ${TIER_LABEL[tier]}`
   const warning = sentence.unbacked.length === 0 ? "" : `; **${unbackedText(sentence.unbacked)}**`
   const weak = sentence.weak === true ? `; **${WEAK_MARK}**` : ""
-  return ` [${backed}${warning}${weak}]`
+  const contrary = sentence.contrary === undefined ? "" : `; **${contraryText(sentence.contrary)}**`
+  return ` [${backed}${warning}${weak}${contrary}]`
 }
 
 /** The answer in Markdown: the text with a marker after each sentence, then the notes, sources and open items. */
@@ -787,6 +802,9 @@ function htmlSentence(sentence: Sentence, index: number) {
       ? []
       : [chip({ tone: "warning", slot: "!", label: unbackedText(sentence.unbacked) })]),
     ...(sentence.weak === true ? [chip({ tone: "warning", slot: "!", label: WEAK_MARK, title: WEAK_TEXT })] : []),
+    ...(sentence.contrary === undefined
+      ? []
+      : [chip({ tone: "warning", slot: "!", label: contraryText(sentence.contrary) })]),
   ].join(" ")
   return `<span class="sentence${tier === "unsupported" || sentence.claim === undefined ? " sentence-unsupported" : ""}" id="${id}">${escape(sentence.text)}</span> ${mark}${warning === "" ? "" : ` ${warning}`}`
 }
