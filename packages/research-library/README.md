@@ -248,6 +248,11 @@ most 5), and bodies are capped at 50 MiB.
   over a ligature, as some typesetters do for every ligature ("fi ndings"), is not read as a word gap.
 - The structure tree (`research-tree@1`) is built once per copy and extractor version and stored, so nothing later
   depends on re-running extraction.
+- A PDF whose body is set larger than most of its text, as where long tables are in small type, has whole paragraphs
+  stored as headings, and a line of prose that starts with a number can be taken for one. So `Tree.readable`, through
+  which a stored tree is read, gives every heading's own words an address too, as paragraph 0 of its section
+  (`ab12:3/p0/s1`): they can be searched, read and quoted. The stored text and tree do not change, and neither does any
+  other address. Where a heading cuts a sentence in two, a quote can run on across the cut (`Tree.onward`).
 - Extractor `4+pdfjs-6.4.299` is frozen (2026-12-12; version 3 reads the test corpus identically): `pdf.ts`, `ocr.ts` and the pdf.js version are pinned, so a
   heuristic change fails the freeze test until `VERSION` is bumped. See [FREEZE.md](FREEZE.md).
 
@@ -258,6 +263,23 @@ PDF extraction is measured against a 48-PDF test corpus kept outside this reposi
 was measured on the corpus scans with their text layers ignored (`forceOcr`): 1.95% of held-out sentences damaged
 (1.22% on journal articles, where the scans' own OCR layers score 1.41%; 3.14% on government bulletins, mostly tables),
 at about 2 s a page on one core.
+
+## Table rows (`Table`)
+
+A row of figures says nothing without its table's title and headings, and a quote of the row does not hold them.
+`Table.labels(store, located, span)` gives the title, headings and whole rows for a span that touches a row, and
+undefined for any other. `title` is absent, or `headings` empty, when none is clearly that table's: nothing is guessed.
+
+- Each line lists the `parts` it was copied from. A part `in: "text"` is a byte span of the stored text, which
+  `Table.holds` checks again. A part `in: "file"` is a page and box of the stored PDF, for words the extraction drops
+  because every page repeats them, as a continued table's title and years are.
+- Rows are found by layout: a line that ends in two or more cells with a figure among them, near another such line. A
+  caption belongs to the table with nothing but its rows between them. Between two tables, the side the document's other
+  captions stand on decides, if they agree. A quote over rows of two tables is given neither's title.
+- HTML is read by its markup: `caption`, the heading rows, and the row the quoted cell is in.
+
+Known limits: a table of words, or with one column of figures, is not recognised; a heading is not tied to its column; a
+group's name inside a table ("Women", "Panel B") is not given; and a scanned page has only what OCR stored.
 
 ## Reading (`Find`, `Workspace`)
 

@@ -139,7 +139,7 @@ function treeOf(reader: Store.Reader, digest: Canonical.Digest): Tree.Structure 
     return cached.tree
   }
   const bytes = reader.readBlob(digest)
-  const tree = Tree.decode(bytes)
+  const tree = Tree.readable(Tree.decode(bytes))
   trees.set(digest, { tree, bytes: bytes.length })
   cachedBytes += bytes.length
   for (const [key, value] of trees) {

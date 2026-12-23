@@ -47,7 +47,7 @@ export default Plugin.define({
                 ...(Arm.current() === "lean"
                   ? Arm.LEAN_RUN
                   : [
-                      "Scope it first and write the protocol with research_protocol, then send one reader per sub-question. Quote before you claim, record every gap, and finish with the answer.",
+                      "Scope it first and write the protocol with research_protocol, then send one reader to survey every sub-question before any is studied in depth. Quote before you claim, record every gap, and finish with the answer.",
                     ]),
               ].join("\n"),
             })

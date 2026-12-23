@@ -10,6 +10,8 @@ export * as AnswerRender from "./answer-render.js"
  * needs the reader's attention (an unsupported sentence, a number the sources do not state) stands out.
  */
 
+import type { Table } from "@opencode/research-library"
+
 export type Tier = "unsupported" | "quoted" | "computed" | "adopted"
 
 export interface View {
@@ -104,6 +106,8 @@ export interface Sentence {
   readonly unbacked: readonly string[]
   /** True when its claim rests only on grade C or D sources. */
   readonly weak?: boolean
+  /** The sentence says the library does not support something, and these sources' quotes on its claim disagree. */
+  readonly contrary?: readonly string[]
 }
 
 export interface Claim {
@@ -129,6 +133,8 @@ export interface Quote {
   readonly source: number
   readonly page?: number
   readonly quote: string
+  /** For a quote of table rows: the table's title, headings and whole rows, copied by the program, never by a model. */
+  readonly table?: Table.Labels
   readonly role: string
   /** A detractor the critic attached: its note says what it disputes. */
   readonly detractor: boolean
@@ -137,6 +143,15 @@ export interface Quote {
   readonly note: string
   /** False when the quote no longer matches its stored text. */
   readonly verified: boolean
+}
+
+/** The labels as an agent or a reader is shown them. */
+export function tableLines(labels: Table.Labels): string[] {
+  return [
+    `Table title: ${labels.title?.text ?? "not found in the source"}`,
+    `Column headings: ${labels.headings.length === 0 ? "not found in the source" : labels.headings.map((line) => line.text).join(" / ")}`,
+    `Whole row: ${labels.rows.map((line) => line.text).join(" / ")}`,
+  ]
 }
 
 export interface Computation {
@@ -265,6 +280,10 @@ function usedTiers(view: View) {
 
 function unbackedText(numbers: readonly string[]) {
   return `the sources do not state ${list(numbers, "or")}`
+}
+
+function contraryText(sources: readonly string[]) {
+  return `the library holds evidence on both sides; ${and(sources)} ${sources.length === 1 ? "disagrees" : "disagree"} with the claim`
 }
 
 function captionOf(quote: Quote, references: ReadonlyMap<number, string>) {
@@ -572,7 +591,15 @@ const DENIED_HEADING = "Needed your approval"
 
 /** The opening line of the answer: how many sentences, how each is backed, and how to read the markers. */
 function summaryOf(view: View) {
-  const checks = checksSummary(view.integrity)
+  const denied = view.sentences.filter((sentence) => sentence.contrary !== undefined).length
+  const checks = [
+    checksSummary(view.integrity),
+    denied === 0
+      ? ""
+      : `${count(denied, "sentence")} ${denied === 1 ? "calls" : "call"} evidence missing that the library holds, and ${denied === 1 ? "is" : "are"} marked.`,
+  ]
+    .filter((line) => line !== "")
+    .join(" ")
   if (view.sentences.length === 0) return `The answer has no sentences.${checks === "" ? "" : ` ${checks}`}`
   return `${count(view.sentences.length, "sentence")}: ${tierCounts(view)}.${checks === "" ? "" : ` ${checks}`} Each sentence ends with the number of its note and what backs it.`
 }
@@ -603,7 +630,8 @@ function marker(sentence: Sentence) {
         : `${sentence.claim}, ${TIER_LABEL[tier]}`
   const warning = sentence.unbacked.length === 0 ? "" : `; **${unbackedText(sentence.unbacked)}**`
   const weak = sentence.weak === true ? `; **${WEAK_MARK}**` : ""
-  return ` [${backed}${warning}${weak}]`
+  const contrary = sentence.contrary === undefined ? "" : `; **${contraryText(sentence.contrary)}**`
+  return ` [${backed}${warning}${weak}${contrary}]`
 }
 
 /** The answer in Markdown: the text with a marker after each sentence, then the notes, sources and open items. */
@@ -623,6 +651,7 @@ export function markdown(view: View) {
       ...(claim.weak === true ? [`**${WEAK_TEXT}**`, ""] : []),
       ...claim.quotes.flatMap((quote) => [
         ...quote.quote.split(/\r?\n/).map((line) => `> ${line}`),
+        ...(quote.table === undefined ? [] : tableLines(quote.table).flatMap((line) => [">", `> ${line}`])),
         ">",
         `> — ${captionOf(quote, references)}.${quoteRole(quote) === "" ? "" : ` ${quoteRole(quote)}`}${quote.verified ? "" : " **This quote no longer matches the stored text.**"}`,
         "",
@@ -773,6 +802,9 @@ function htmlSentence(sentence: Sentence, index: number) {
       ? []
       : [chip({ tone: "warning", slot: "!", label: unbackedText(sentence.unbacked) })]),
     ...(sentence.weak === true ? [chip({ tone: "warning", slot: "!", label: WEAK_MARK, title: WEAK_TEXT })] : []),
+    ...(sentence.contrary === undefined
+      ? []
+      : [chip({ tone: "warning", slot: "!", label: contraryText(sentence.contrary) })]),
   ].join(" ")
   return `<span class="sentence${tier === "unsupported" || sentence.claim === undefined ? " sentence-unsupported" : ""}" id="${id}">${escape(sentence.text)}</span> ${mark}${warning === "" ? "" : ` ${warning}`}`
 }
@@ -792,7 +824,7 @@ function htmlNote(claim: Claim, references: ReadonlyMap<number, string>) {
         ]
   const quotes = claim.quotes.map(
     (quote) =>
-      `<figure class="passage${quote.detractor ? " passage-against" : ""}"><blockquote>${escape(quote.quote).replace(/\r?\n/g, "<br>")}</blockquote><figcaption><cite>${escape(captionOf(quote, references))}</cite>.${quoteRole(quote) === "" ? "" : ` <strong>${escape(quoteRole(quote))}</strong>`}${quote.verified ? "" : ` <strong class="warning">This quote no longer matches the stored text.</strong>`}</figcaption></figure>`,
+      `<figure class="passage${quote.detractor ? " passage-against" : ""}"><blockquote>${escape(quote.quote).replace(/\r?\n/g, "<br>")}</blockquote>${quote.table === undefined ? "" : `<p class="table">${tableLines(quote.table).map(escape).join("<br>")}</p>`}<figcaption><cite>${escape(captionOf(quote, references))}</cite>.${quoteRole(quote) === "" ? "" : ` <strong>${escape(quoteRole(quote))}</strong>`}${quote.verified ? "" : ` <strong class="warning">This quote no longer matches the stored text.</strong>`}</figcaption></figure>`,
   )
   const computations = claim.computations.map((computation) => {
     const shown = formulaOf(computation)
@@ -1048,6 +1080,7 @@ li { margin: 0 0 .35rem; }
 .caveats { color: var(--warning); margin-right: .6rem; }
 .passage { margin: 0 0 .4rem; }
 blockquote { margin: 0; padding: 0 0 0 .8rem; border-left: 3px solid var(--rule); font: 1rem/1.55 var(--serif); }
+.passage .table { font-size: var(--small); margin: .3rem 0 0 .95rem; line-height: 1.45; }
 .passage-against blockquote { border-left-color: var(--warning); }
 figcaption { font-size: var(--small); color: var(--muted); margin: .15rem 0 0 .95rem; line-height: 1.45; }
 cite { font-style: normal; }

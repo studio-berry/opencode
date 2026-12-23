@@ -1,11 +1,23 @@
 export * as Evidence from "./evidence.js"
 
 import { Canonical, Fragment, Graph, Ref, ResearchRecord, Tier } from "@opencode/research-record"
-import { Compute, Find, Rating, Receipt, Script, Searched, Standing, Tree, Workspace } from "@opencode/research-library"
+import {
+  Compute,
+  Find,
+  Rating,
+  Receipt,
+  Script,
+  Searched,
+  Standing,
+  Table,
+  Tree,
+  Workspace,
+} from "@opencode/research-library"
 import { Replay, type Store } from "@opencode/research-store"
 import { Option, Schema } from "effect"
 import { randomBytes } from "node:crypto"
 import { AnswerRender } from "./answer-render.js"
+import { Contrary } from "./contrary.js"
 import { Critic } from "./critic.js"
 import { cutIn, facts } from "./facts.js"
 import { Integrity } from "./integrity.js"
@@ -38,6 +50,8 @@ export interface Quoted {
   readonly receipt: string
   /** The printed page the quote starts on, for a text extracted from a PDF. */
   readonly page?: number
+  /** For a quote of table rows: the table's title and column headings and the whole rows, as the source prints them. */
+  readonly table?: Table.Labels
 }
 
 /** What a text holds near an address that names no sentence, so the next address is read, not guessed. */
@@ -61,31 +75,51 @@ function nearby(
   return `the text has no section ${position.section}; its sections are ${span([...new Set(sentences.map((node) => node.section ?? 0))])}`
 }
 
-/**
- * Cuts a fragment by address: from the addressed sentence, `sentences` sentences of its paragraph. The program finds
- * the bytes; no model ever locates a span. The quote is checked against the stored text before it is written.
- */
-export function quote(
-  store: Store.Store,
-  call: Call,
-  input: { readonly address: string; readonly sentences?: number },
-) {
-  const started = Receipt.now(call)
+interface Passage {
+  readonly address: string
+  readonly sentences?: number
+}
+
+/** The sentences an address names: the addressed one, and `sentences` in all from there (see `Tree.onward`). */
+function addressed(store: Store.Reader, input: Passage) {
   const graph = store.graph()
   const position = Workspace.parseAddress(input.address)
   const entry = Workspace.find(graph, position.short)
   const located = entry === undefined ? undefined : Workspace.locate(store, graph, entry)
   if (located === undefined)
     throw new Error(entry === undefined ? `nothing is stored under the address ${input.address}` : Find.noText(entry))
-  const paragraph = located.tree.nodes.filter(
-    (node) => node.kind === "sentence" && node.section === position.section && node.paragraph === position.paragraph,
+  const paragraph =
+    position.section === undefined || position.paragraph === undefined
+      ? []
+      : Tree.onward(located.tree, position.section, position.paragraph)
+  const from = paragraph.findIndex(
+    (node) =>
+      node.section === position.section &&
+      node.paragraph === position.paragraph &&
+      (node.sentence ?? 0) >= (position.sentence ?? 0),
   )
-  const from = paragraph.findIndex((node) => (node.sentence ?? 0) >= (position.sentence ?? 0))
   if (from === -1) throw new Error(`no sentence at ${input.address}: ${nearby(located.tree, position)}`)
   const chosen = paragraph.slice(from, from + Math.max(1, Math.min(input.sentences ?? 1, 20)))
+  return { located, paragraph, from, chosen, start: chosen[0].start, end: chosen[chosen.length - 1].end }
+}
+
+/** The title, headings and whole rows of the table a passage is from; undefined when it holds no table row. */
+export function tableAt(store: Store.Reader, input: Passage) {
+  const { located, start, end } = addressed(store, input)
+  return Table.labels(store, located, { start, end })
+}
+
+/**
+ * Cuts a fragment by address: from the addressed sentence, `sentences` sentences from there. The program finds
+ * the bytes; no model ever locates a span. The quote is checked against the stored text before it is written.
+ *
+ * `table` is what `tableAt` read for the same passage. It is kept beside the quote, in the receipt of this call, and
+ * never in it: the quote stays the source's bytes, and what checks a quote reads only those.
+ */
+export function quote(store: Store.Store, call: Call, input: Passage, table?: Table.Labels) {
+  const started = Receipt.now(call)
+  const { located, paragraph, from, chosen, start, end } = addressed(store, input)
   const bytes = Workspace.text(store, located)
-  const start = chosen[0].start
-  const end = chosen[chosen.length - 1].end
   const selector = {
     profile: "utf8-bytes@1" as const,
     start,
@@ -110,6 +144,7 @@ export function quote(
     after: fragment.body.after,
     title: located.entry.title,
     ...(fragment.body.page === "none" ? {} : { page: fragment.body.page.number }),
+    ...(table === undefined ? {} : { table }),
   }
   const written = Receipt.commit(store, call, started, stored("evidence.quote", input, result), [fragment])
   return { ...result, receipt: written.receipt.objectId } satisfies Quoted
@@ -173,8 +208,8 @@ export interface Cite {
 
 /**
  * Writes a claim and one evidence link per fragment or computation it cites. An agent may cite only a fragment its own
- * session cut, or a computation its own session ran, so a citation is never typed from memory; the refusal says how to
- * fix it.
+ * session cut, or a computation its own session ran, so a citation is never typed from memory, and at least one piece
+ * must support the claim; the refusal says how to fix it.
  */
 export function claim(
   store: Store.Store,
@@ -191,6 +226,11 @@ export function claim(
   if (input.evidence.length === 0) throw new Error("a claim needs at least one piece of evidence")
   const graph = store.graph()
   const agent = call.context.initiator.voice === "agent"
+  // Such a claim would count as its sub-question's answer, yet no critic can pass it and no sentence may cite it.
+  if (agent && !input.evidence.some((item) => item.role === "supports"))
+    throw new Error(
+      "nothing cited here supports this claim, so it was not written. State what the quotes do say, a limit or a contrary finding included, and cite at least one quote or computation that says it with the role supports. If no source bears on the sub-question, record evidence_gap instead",
+    )
   const bases = input.evidence.map((item) => {
     if (item.fragment === undefined) {
       if (item.computation === undefined)
@@ -782,6 +822,22 @@ export function budget(graph: Graph.Graph, run: string, now = new Date(), usage?
   return spent(graph, run, protocolOf(graph, run), now, usage)
 }
 
+/** When the run's minutes began: at the protocol, or at a model call made while scoping it. None without a protocol. */
+export function startedAt(graph: Graph.Graph, run: string) {
+  const receipts = graph.inRun(run).flatMap((entry) => (entry.revision.kind === "receipt" ? [entry.revision] : []))
+  const opened = receipts.some(
+    (receipt) => receipt.body.step.kind === "tool" && receipt.body.step.tool === "research.protocol",
+  )
+  if (!opened) return undefined
+  return Math.min(
+    ...receipts
+      .filter(
+        ({ body: { step } }) => step.kind === "model" || (step.kind === "tool" && step.tool === "research.protocol"),
+      )
+      .map((receipt) => Date.parse(receipt.body.at.started)),
+  )
+}
+
 /**
  * What the run has spent against its protocol's limits: minutes since its first step, the protocol or a model call
  * made while scoping it, and the model calls captured on the record. `missing` counts calls captured but never
@@ -800,14 +856,9 @@ function spent(
   const limits = protocol?.body.budgets ?? {}
   const number = (key: string) => (typeof limits[key] === "number" ? (limits[key] as number) : undefined)
   const receipts = graph.inRun(run).flatMap((entry) => (entry.revision.kind === "receipt" ? [entry.revision] : []))
-  const opened = receipts.find(
-    (receipt) => receipt.body.step.kind === "tool" && receipt.body.step.tool === "research.protocol",
-  )
   const models = receipts.filter((receipt) => receipt.body.step.kind === "model")
-  const first = [opened, ...models].flatMap((receipt) =>
-    receipt === undefined ? [] : [Date.parse(receipt.body.at.started)],
-  )
-  const minutes = opened === undefined ? 0 : Math.floor((now.getTime() - Math.min(...first)) / 60_000)
+  const started = startedAt(graph, run)
+  const minutes = started === undefined ? 0 : Math.floor((now.getTime() - started) / 60_000)
   const limit = { minutes: number("minutes"), modelCalls: number("modelCalls"), inputTokens: number("inputTokens") }
   // A protocol written before the reserve existed keeps none: its run stopped researching at the limit, as it did then.
   const reserve = Math.min(Math.max(number("reserve") ?? 0, 0), 0.5)
@@ -967,6 +1018,7 @@ export interface Listed {
     readonly address?: string
     readonly title?: string
     readonly page?: number
+    readonly table?: Table.Labels
     readonly computation?: string
   }[]
 }
@@ -1019,11 +1071,39 @@ export function claims(
               fragment: fragment.objectId,
               quote: fragment.body.selector.quote,
               ...placeOf(store, graph, fragment),
+              ...tableOf(store, graph, fragment),
             }
           })
         }),
       }
     })
+}
+
+/**
+ * The table labels kept when a fragment was cut, from its receipt. Quotes cut before labels were kept have none. A label
+ * from the stored text must still be there word for word, or none is shown.
+ */
+function tableOf(
+  store: Store.Reader,
+  graph: Graph.Graph,
+  fragment: ResearchRecord.Revision<"fragment">,
+): { readonly table?: Table.Labels } {
+  for (const { revision } of graph.writers(ResearchRecord.refOf(fragment))) {
+    if (revision.kind !== "receipt" || revision.body.step.kind !== "tool") continue
+    const step = revision.body.step
+    if (step.tool !== "evidence.quote" || step.output === "none") continue
+    try {
+      const output = JSON.parse(new TextDecoder().decode(store.readBlob(step.output.digest as Canonical.Digest))) as {
+        readonly table?: Table.Labels
+      }
+      if (output.table === undefined) continue
+      const text = store.readBlob(fragment.body.representationDigest as Canonical.Digest)
+      if (Table.holds(text, output.table)) return { table: output.table }
+    } catch {
+      // A receipt or text that cannot be read is what `research verify` reports; the quote is shown without labels.
+    }
+  }
+  return {}
 }
 
 /** Where a fragment was cut: its work's title, the address of its first sentence, and its page. */
@@ -1062,7 +1142,9 @@ export function replay(store: Store.Reader, run: string | undefined) {
     // A search reads its stored answers again: the works it recorded must be the ones they list.
     recheck: Searched.recheck,
     rerun: (tool, version, input) =>
-      Integrity.rerun(store)(tool, version, input) ?? Ratings.rerun(store)(tool, version, input),
+      Integrity.rerun(store)(tool, version, input) ??
+      Ratings.rerun(store)(tool, version, input) ??
+      Contrary.rerun(store)(tool, version, input),
     ...(run === undefined ? {} : { run }),
   })
 }
@@ -1112,7 +1194,20 @@ export function answer(
   }
   const verdict = Integrity.check(store, graph, checked)
   const verdictArtifact = recordVerdict(store, call, checked, verdict)
-  if (Integrity.blocking(verdict).length > 0) throw new Error(Integrity.refusal(verdict, verdictArtifact.objectId))
+  // A sentence that calls evidence missing while its claim has a quote against it is refused once. Both refusals are
+  // given together, so one rewrite can settle both.
+  const contrary = Contrary.record(store, call, {
+    run: checked.run,
+    asOfSeq: checked.asOfSeq,
+    sentences: checked.sentences,
+    over: spentThen.over,
+    last: !roomToRewrite(spentThen),
+  })
+  const refusals = [
+    ...(Integrity.blocking(verdict).length > 0 ? [Integrity.refusal(verdict, verdictArtifact.objectId)] : []),
+    ...(contrary === undefined ? [] : [Contrary.refusal(contrary.output, contrary.artifact.objectId) ?? []].flat()),
+  ]
+  if (refusals.length > 0) throw new Error(refusals.join("\n\n"))
   // The cited sources' authority ratings, recorded under the rubric this build pins; the answer names them.
   const cited = [
     ...new Set(
@@ -1144,6 +1239,7 @@ export function answer(
     inputs: [
       ...inputs,
       ResearchRecord.refOf(verdictArtifact),
+      ...(contrary === undefined ? [] : [ResearchRecord.refOf(contrary.artifact)]),
       ...(rated === undefined ? [] : [ResearchRecord.refOf(rated.artifact)]),
     ].toSorted(Ref.compare),
     output: { digest: output, schema: "research-answer@1", mediaType: "application/json" },
@@ -1168,10 +1264,22 @@ export function answer(
         claims,
         spent: spentThen,
         integrity: { artifact: verdictArtifact.objectId, verdict },
+        ...(contrary === undefined ? {} : { contrary: contrary.output }),
         ...(rated === undefined ? {} : { ratings: rated.output }),
       }),
     ),
   }
+}
+
+/**
+ * Whether the run has room for its writer to compose again: more than a quarter of the wrap-up reserve is left of its
+ * model calls and input tokens, the limits that stop a session outright. Minutes stop no session, so they never count.
+ */
+function roomToRewrite(spent: Budget) {
+  return [spent.modelCalls, "inputTokens" in spent ? spent.inputTokens : undefined].every((item) => {
+    if (item?.limit === undefined) return true
+    return item.used < item.limit - (item.limit - (item.wrapUp ?? item.limit)) / 4
+  })
 }
 
 /**
@@ -1259,6 +1367,8 @@ export function view(
     readonly usage?: RunUsage
     /** The verdict the answer passed, and its artifact's id. */
     readonly integrity?: { readonly artifact: string; readonly verdict: Integrity.Verdict }
+    /** The check for sentences that call contrary evidence missing, when it found one. */
+    readonly contrary?: Contrary.Output
     /** The cited sources' ratings the answer was composed under; absent for an answer written before them. */
     readonly ratings?: { readonly asOfSeq: number; readonly ratings: readonly Rating.Rated[] }
     /** The independent reviews of the answer; absent when none was recorded. */
@@ -1304,6 +1414,7 @@ export function view(
               source: numberOf(sourceOf(graph, fragment)),
               ...(fragment.body.page === "none" ? {} : { page: fragment.body.page.number }),
               quote: fragment.body.selector.quote,
+              ...tableOf(store, graph, fragment),
               role: link.body.role,
               detractor: link.body.role !== "supports" && byCritic(graph, link),
               ...(link.body.role === "supports" ? {} : withPart(disputedPart(graph, link))),
@@ -1379,15 +1490,23 @@ export function view(
       built.set(number, { ...built.get(number)!, weak: true })
   }
   const claims = [...built.values()].toSorted((a, b) => a.number - b.number)
+  const denied = new Map(
+    (input.contrary === undefined ? [] : Contrary.unresolved(input.contrary)).map((item) => [
+      item.sentence,
+      item.sources,
+    ]),
+  )
   const sentences = input.sentences.map((sentence, index): AnswerRender.Sentence => {
     const item = input.claims[index]
-    if (item === undefined) return { text: sentence.text, tier: "unsupported", sources: [], unbacked: [] }
+    const contrary = denied.has(index + 1) ? { contrary: denied.get(index + 1)! } : {}
+    if (item === undefined) return { text: sentence.text, tier: "unsupported", sources: [], unbacked: [], ...contrary }
     const claim = built.get(order.get(Ref.key(ResearchRecord.refOf(item)))!)!
     return {
       text: sentence.text,
       claim: claim.number,
       tier: claim.tier,
       ...(claim.weak === true ? { weak: true } : {}),
+      ...contrary,
       sources: [...new Set(claim.quotes.map((quote) => quote.source))],
       // The integrity check's rule, so what the answer marks is what the check reads: quotes and computation results.
       unbacked: Integrity.unbacked(
@@ -1646,7 +1765,7 @@ function sourceOf(graph: Graph.Graph, fragment: ResearchRecord.Revision<"fragmen
  * norms, and the rise in US wage inequality." The record's ids are internal names and never appear here: a source with
  * no title is named by its DOI or arXiv id, else by where it was fetched from, else by the file it was added from.
  */
-function citationOf(graph: Graph.Graph, source: Ref.Exact) {
+export function citationOf(graph: Graph.Graph, source: Ref.Exact) {
   const fields = Tier.citation(graph, source, graph.lastSeq)
   const authors = (Array.isArray(fields.author?.value) ? fields.author.value : []).flatMap((author) => {
     const item = author as { family?: unknown; literal?: unknown }
