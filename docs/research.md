@@ -103,7 +103,18 @@ source, and asks the writer to say the evidence is mixed and what that source fo
 list of wordings does (`denial.ts`), so a paraphrase it does not know gets through, and "does not clearly support" is
 read as a hedge. Each claim is refused for this once in a run, once in all after the wrap-up point, and not at all when
 under a quarter of the reserve is left in model calls or input tokens. After that the answer is written, the sentence is
-marked in it, and the check's artifact, one of the answer's inputs, lists it as `unresolved`. Only
+marked in it, and the check's artifact, one of the answer's inputs, lists it as `unresolved`.
+
+What a run finds and does not use is listed by the program, since a finding is otherwise dropped with nobody deciding
+to. `evidence_claim` and `research_claims` name the quotes a session cut that no claim cites. `research_answer` refuses
+once a draft that uses only some of the run's claims (`unused-claims:`): the writer rests a sentence on each of the others,
+or names it in `leave_out` with a reason. Claims it could not cite are not asked for: the critic's own, those of tier
+`unsupported`, and those resting on a retracted source. After that one refusal, or with under a quarter of the reserve
+left in model calls or input tokens, the answer is written and lists what it left out under "Found but not used". The
+check has its own version and a receipt that replay reruns (`research.unused`). It cannot see a figure that was read and
+never quoted.
+
+Only
 the lead starts a run: `research_protocol` has its own permission, which the reader, critic and writer are not given,
 and it refuses a session that works in its parent's run.
 
@@ -347,7 +358,13 @@ The Europe PMC and ClinicalTrials.gov readers follow those services' documented 
 checked against a live answer.
 
 A passage's address names a sentence, such as `ab12:1/p1/s2`. A heading's own words are `p0` of its section. Every passage comes back with its address, and a quote is
-cut by it. A quoted table row also comes with its table's title, column headings and whole row, copied by the program from
+cut by it. `library_search` returns whole paragraphs with each sentence numbered, so `[s4]` in `ab12:3/p2` is quoted as
+`ab12:3/p2/s4`. `evidence_quote` also takes `words`, a few words copied from the source, and finds the sentence that
+holds them within the address, which may then be a paragraph, a section or the whole work. Case, line breaks, and the
+forms of quotes and dashes make no difference, and longer wording is found where a PDF's text has stray spaces. Words
+that fit several places or none are refused with the places that do hold them. The words only say where: the program
+still copies the quote from the stored text. A paragraph named without a sentence is refused, unless it has only one or
+`sentences` is given. The quote comes back with the sentences beside it, so one cut a sentence off is seen. A quoted table row also comes with its table's title, column headings and whole row, copied by the program from
 the stored source, never typed by a model. They are kept beside the quote, in the receipt of the call that cut it, so the
 quote itself and what checks it are unchanged. Where the title or headings are not clearly that table's, they are said not
 to be found. The reader, the critic, the writer and the answer all show them. See [packages/research-library/README.md](../packages/research-library/README.md) for how works are added.

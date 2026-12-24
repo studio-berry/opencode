@@ -8,6 +8,7 @@ import { Evidence } from "./evidence.js"
 import { Integrity } from "./integrity.js"
 import { Ratings } from "./ratings.js"
 import { Review } from "./review.js"
+import { Unused } from "./unused.js"
 
 /**
  * Answers read back from the record, with no model and no session: what `opencode research export` writes and what a
@@ -79,6 +80,7 @@ export function read(store: Store.Reader, answer: Stored | string): AnswerRender
     ...(recorded?.budget === undefined ? {} : { spent: recorded.budget }),
     ...integrityOf(store, graph, stored.artifact),
     ...contraryOf(store, graph, stored.artifact),
+    ...unusedOf(store, graph, stored.artifact),
     ...ratingsOf(store, graph, stored.artifact),
     ...reviewsOf(graph, { ...stored, sentences: decoded.sentences }),
   })
@@ -140,6 +142,12 @@ function integrityOf(store: Store.Reader, graph: Graph.Graph, artifact: Research
 function contraryOf(store: Store.Reader, graph: Graph.Graph, artifact: ResearchRecord.Revision<"artifact">) {
   const output = Contrary.ofAnswer(store, graph, artifact)
   return output === undefined ? {} : { contrary: output }
+}
+
+/** The claims the answer left out, if the check found any when it was written. */
+function unusedOf(store: Store.Reader, graph: Graph.Graph, artifact: ResearchRecord.Revision<"artifact">) {
+  const output = Unused.ofAnswer(store, graph, artifact)
+  return output === undefined ? {} : { unused: output }
 }
 
 /** The cited sources' ratings the answer was composed under, if it was written with them. */

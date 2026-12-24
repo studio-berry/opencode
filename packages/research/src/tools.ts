@@ -28,6 +28,7 @@ import path from "node:path"
 import { Answer } from "./answer.js"
 import { AnswerRender } from "./answer-render.js"
 import { Evidence } from "./evidence.js"
+import { Unused } from "./unused.js"
 import { GATE, local } from "./gate.js"
 import { Integrity } from "./integrity.js"
 import { Review } from "./review.js"
@@ -116,6 +117,44 @@ export const refusal = (message: string, quiet: boolean) =>
 /** Every passage is fenced and addressed, so text from a source reads as data and is cited by its address. */
 const passage = (item: { readonly address: string; readonly text: string; readonly page?: number }) =>
   `<passage address="${item.address}"${item.page === undefined ? "" : ` page="${item.page}"`}>\n${item.text}\n</passage>`
+
+/** A searched paragraph with its sentences numbered as `library_read` numbers them, so one can be quoted from here. */
+const numbered = (item: {
+  readonly address: string
+  readonly text: string
+  readonly page?: number
+  readonly sentences: readonly { readonly sentence: number; readonly text: string }[]
+}) =>
+  item.sentences.length === 0
+    ? passage(item)
+    : item.sentences.length === 1
+      ? passage({ ...item, address: `${item.address}/s${item.sentences[0]!.sentence}` })
+      : passage({ ...item, text: item.sentences.map((each) => `[s${each.sentence}] ${each.text}`).join(" ") })
+
+/** The sentences on either side of a quote, so a quote cut one sentence off is seen and cut again. */
+const besideLines = (beside: ReturnType<typeof Evidence.quote>["beside"]) =>
+  (["before", "after"] as const).flatMap((side) => {
+    const item = beside[side]
+    return item === undefined
+      ? []
+      : [`Not in the quote, the sentence ${side} (${item.address}): ${Unused.clip(item.text)}`]
+  })
+
+/** How many quotes no claim cites are printed: the newest, since those are what the agent is working on. */
+const LOOSE = 6
+
+const looseLines = (quotes: ReturnType<typeof Evidence.looseQuotes>) =>
+  quotes.length === 0
+    ? []
+    : [
+        `${quotes.length === 1 ? "1 quote is" : `${quotes.length} quotes are`} on no claim yet${quotes.length > LOOSE ? `; the newest ${LOOSE}` : ""}. Cite each that bears on a sub-question in a claim; leave the rest:`,
+        ...quotes
+          .slice(-LOOSE)
+          .map(
+            (item) =>
+              `- ${item.fragment}${item.address === undefined ? "" : ` (${item.address})`}: ${Unused.clip(item.quote, 160)}`,
+          ),
+      ]
 
 export const install = Effect.fn("ResearchTools.install")(function* (
   ctx: Pick<Context, "tool" | "permission" | "session" | "location">,
@@ -1198,7 +1237,8 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
     editor.add({
       name: "search",
-      description: "Paragraphs ranked by how well they match a query. Returns a receipt id a gap can cite.",
+      description:
+        "Paragraphs ranked by how well they match a query, with each sentence numbered: [s4] in ab12:3/p2 is quoted as ab12:3/p2/s4. Returns a receipt id a gap can cite.",
       options: { namespace: "library", permission: "library" },
       input: Schema.Struct({
         query: Schema.String,
@@ -1216,7 +1256,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
           Effect.map((result) => ({
             output: result,
             content: [
-              ...result.hits.map(passage),
+              ...result.hits.map((hit) => numbered({ ...hit, sentences: Find.numbered(store(), hit.address) })),
               `${result.searched} paragraphs searched; receipt ${result.receipt}`,
             ].join("\n\n"),
           })),
@@ -1270,10 +1310,13 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     editor.add({
       name: "quote",
       description:
-        "Cut a quote by address: the addressed sentence and, with sentences, the ones after it in its paragraph; a sentence cut off at a paragraph's end can run on into the next. Returns the fragment id a claim cites. A quoted table row comes with its table's title and column headings, copied from the source, or a line saying they were not found.",
+        "Cut a quote by address: the addressed sentence and, with sentences, the ones after it in its paragraph. Or give words copied from the source, and the program finds the sentence that holds them within the address, which may then be a paragraph, a section or a whole work. Check that the quote that comes back says what you meant to quote. A sentence cut off at a paragraph's end can run on into the next. Returns the fragment id a claim cites. A quoted table row comes with its table's title and column headings, copied from the source, or a line saying they were not found.",
       options: { namespace: "evidence", permission: "evidence" },
       input: Schema.Struct({
-        address: Schema.String,
+        address: Schema.String.annotate({ description: "ab12:2/p3/s1, or with words also ab12:2/p3, ab12:2 or ab12" }),
+        words: Schema.optional(Schema.String).annotate({
+          description: "A few words in a row from the sentence to quote, copied exactly, its figure included.",
+        }),
         sentences: Schema.optional(Count.annotate({ description: "How many sentences, 1 to 20." })),
       }),
       output: QuoteOutput,
@@ -1285,13 +1328,14 @@ export const install = Effect.fn("ResearchTools.install")(function* (
             .catch(() => undefined),
         ).pipe(
           Effect.flatMap((table) => run(tool, (call) => Evidence.quote(store(), call, input, table))),
-          Effect.map(({ table, ...result }) => ({
+          Effect.map(({ table, beside, ...result }) => ({
             output: { ...result, ...(table === undefined ? {} : { table: AnswerRender.tableLines(table).join("\n") }) },
             content: [
               `fragment ${result.fragment} from ${result.title} at ${result.address}`,
               passage({ address: result.address, text: result.quote, page: result.page }),
               ...(table === undefined ? [] : tableLines(table)),
               ...(table === undefined || (table.title !== undefined && table.headings.length > 0) ? [] : [UNLABELLED]),
+              ...besideLines(beside),
             ].join("\n"),
           })),
         ),
@@ -1342,8 +1386,14 @@ export const install = Effect.fn("ResearchTools.install")(function* (
       }),
       output: ClaimOutput,
       execute: (input, tool) =>
-        run(tool, (call) => Evidence.claim(store(), call, input)).pipe(
-          Effect.map((result) => ({ output: result, content: `claim ${result.claim}` })),
+        run(tool, (call) => ({
+          ...Evidence.claim(store(), call, input),
+          loose: Evidence.looseQuotes(store(), call.context.run, call.context.session),
+        })).pipe(
+          Effect.map(({ loose, ...result }) => ({
+            output: result,
+            content: [`claim ${result.claim}`, ...looseLines(loose)].join("\n"),
+          })),
         ),
     })
 
@@ -1555,7 +1605,12 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                 return `- source ${short}: ${line}`
               },
             )
-          return { claims: listed, grades: new Map(listed.map((item) => [item.claim, gradesOf(item.claim)])) }
+          // An agent that lost its context to a summary finds here the quotes it had cut and not yet used.
+          const loose =
+            input.claim === undefined && input.subquestion === undefined
+              ? Evidence.looseQuotes(store(), call.context.run, call.context.session)
+              : []
+          return { loose, claims: listed, grades: new Map(listed.map((item) => [item.claim, gradesOf(item.claim)])) }
         }).pipe(
           Effect.map((result) => ({
             output: {
@@ -1567,7 +1622,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                 })),
               })),
             },
-            content:
+            content: [
               result.claims.length === 0
                 ? "no claims"
                 : result.claims
@@ -1585,6 +1640,8 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                       ].join("\n"),
                     )
                     .join("\n\n"),
+              ...(result.loose.length === 0 ? [] : [looseLines(result.loose).join("\n")]),
+            ].join("\n\n"),
           })),
         ),
     })
@@ -1710,10 +1767,13 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     editor.add({
       name: "answer",
       description:
-        "Compose the answer: each sentence with the claim id it rests on. The program numbers the citations. In a run, only the writer may call it.",
+        "Compose the answer: each sentence with the claim id it rests on. The program numbers the citations. A claim of the run that no sentence uses goes in leave_out with the reason; a draft that does neither is refused once. In a run, only the writer may call it.",
       options: { namespace: "research", permission: "research" },
       input: Schema.Struct({
         sentences: Schema.Array(Schema.Struct({ text: Schema.String, claim: Schema.optional(Schema.String) })),
+        leave_out: Schema.optional(
+          Schema.Array(Schema.Struct({ claim: Schema.String, reason: Schema.String })),
+        ).annotate({ description: "Claims the answer does not use, each with why." }),
       }),
       output: AnswerOutput,
       execute: (input, tool) =>

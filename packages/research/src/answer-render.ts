@@ -34,6 +34,8 @@ export interface View {
    * before denials were kept.
    */
   readonly denied?: readonly { readonly detail: string }[]
+  /** Claims with quotes the run wrote and the answer does not use, with the writer's reason if it gave one. */
+  readonly leftOut?: readonly { readonly text: string; readonly reason?: string }[]
   /** The integrity check the answer passed before it was written (#63); absent for an answer written before it. */
   readonly integrity?: Integrity
   /** Independent reviews of the answer, oldest first; absent when none was recorded. Advisory only. */
@@ -587,6 +589,10 @@ function note(label: string, text: string) {
   }
 }
 
+const LEFT_OUT_HEADING = "Found but not used"
+const leftOutLine = (item: { readonly text: string; readonly reason?: string }) =>
+  `${sentenceOf(item.text)} ${item.reason === undefined ? "No reason was given." : `Left out: ${sentenceOf(item.reason)}`}`
+
 const DENIED_HEADING = "Needed your approval"
 
 /** The opening line of the answer: how many sentences, how each is backed, and how to read the markers. */
@@ -705,6 +711,9 @@ export function markdown(view: View) {
         ]),
     ...(view.open.length === 0 ? [] : ["## Open items", "", ...owed(view.open), ""]),
     ...(view.unfinished.length === 0 ? [] : ["## Stopped at the budget", "", ...owed(view.unfinished), ""]),
+    ...((view.leftOut ?? []).length === 0
+      ? []
+      : [`## ${LEFT_OUT_HEADING}`, "", ...(view.leftOut ?? []).map((item) => `- ${leftOutLine(item)}`), ""]),
     ...((view.denied ?? []).length === 0
       ? []
       : [`## ${DENIED_HEADING}`, "", ...(view.denied ?? []).map((item) => `- ${sentenceOf(item.detail)}`), ""]),
@@ -982,6 +991,14 @@ export function fragment(view: View) {
       view.unfinished.length,
     ),
     ...section(
+      "left-out",
+      LEFT_OUT_HEADING,
+      (view.leftOut ?? []).length === 0
+        ? []
+        : [`<ul>`, ...(view.leftOut ?? []).map((item) => `<li>${escape(leftOutLine(item))}</li>`), `</ul>`],
+      (view.leftOut ?? []).length,
+    ),
+    ...section(
       "denied",
       DENIED_HEADING,
       (view.denied ?? []).length === 0
@@ -1069,7 +1086,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .params dd ul { margin-top: .2rem; padding-left: .9rem; list-style: disc; }
 .integrity ul ul { padding-left: .9rem; list-style: disc; }
 li { margin: 0 0 .35rem; }
-.sources, .gaps, .open, .unfinished, .denied, .integrity, .review { font-size: .95rem; line-height: 1.5; }
+.sources, .gaps, .open, .unfinished, .left-out, .denied, .integrity, .review { font-size: .95rem; line-height: 1.5; }
 .aside { font-size: var(--small); color: var(--muted); }
 
 /* Notes */

@@ -275,6 +275,16 @@ export function search(
   return { hits, truncated: ranked.length > limit, searched: paragraphs.length }
 }
 
+/** The sentences of an addressed paragraph with their numbers, as `read` addresses them. */
+export function numbered(reader: Store.Reader, address: string) {
+  const graph = reader.graph()
+  const { short, section, paragraph } = Workspace.parseAddress(address)
+  if (section === undefined || paragraph === undefined) return []
+  return Tree.sentenceAt(textOf(reader, graph, entryOf(graph, short)).tree, { section, paragraph }).flatMap((node) =>
+    node.sentence === undefined ? [] : [{ sentence: node.sentence, text: node.text }],
+  )
+}
+
 /**
  * Decodes every work's text and readies it for grep and search, a work at a time, yielding between works so a server
  * stays responsive. Run when a record is opened, it makes the first search or grep as fast as later ones.

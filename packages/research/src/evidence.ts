@@ -24,6 +24,8 @@ import { Integrity } from "./integrity.js"
 import { Ratings } from "./ratings.js"
 import { Review } from "./review.js"
 import { Screening } from "./screening.js"
+import { Unused } from "./unused.js"
+import { Words } from "./words.js"
 
 /** One tool call: who acts, in which context, and the call's idempotency key. */
 export type Call = Receipt.Actor
@@ -78,9 +80,15 @@ function nearby(
 interface Passage {
   readonly address: string
   readonly sentences?: number
+  /** Words copied from the passage: the program finds the sentences that hold them, within the address. */
+  readonly words?: string
 }
 
-/** The sentences an address names: the addressed one, and `sentences` in all from there (see `Tree.onward`). */
+/**
+ * The sentences a passage names: the addressed one, and `sentences` in all from there (see `Tree.onward`); or, given
+ * `words`, the sentences that hold them. A paragraph of several sentences with none of these named is refused: its
+ * first sentence is seldom the one meant.
+ */
 function addressed(store: Store.Reader, input: Passage) {
   const graph = store.graph()
   const position = Workspace.parseAddress(input.address)
@@ -88,10 +96,21 @@ function addressed(store: Store.Reader, input: Passage) {
   const located = entry === undefined ? undefined : Workspace.locate(store, graph, entry)
   if (located === undefined)
     throw new Error(entry === undefined ? `nothing is stored under the address ${input.address}` : Find.noText(entry))
+  const asked = Math.max(1, Math.min(input.sentences ?? 1, 20))
+  const words = input.words?.trim() ?? ""
+  if (words !== "") {
+    const { paragraph, from, length } = Words.locate(located, position, words)
+    return cut(located, paragraph, from, Math.max(asked, length))
+  }
   const paragraph =
     position.section === undefined || position.paragraph === undefined
       ? []
       : Tree.onward(located.tree, position.section, position.paragraph)
+  const own = paragraph.filter((node) => node.section === position.section && node.paragraph === position.paragraph)
+  if (position.sentence === undefined && input.sentences === undefined && own.length > 1)
+    throw new Error(
+      `${input.address} names a paragraph of ${own.length} sentences, not one of them: ${nearby(located.tree, position)}. Add the sentence, as in ${input.address}/s2, or give words copied from it`,
+    )
   const from = paragraph.findIndex(
     (node) =>
       node.section === position.section &&
@@ -99,7 +118,11 @@ function addressed(store: Store.Reader, input: Passage) {
       (node.sentence ?? 0) >= (position.sentence ?? 0),
   )
   if (from === -1) throw new Error(`no sentence at ${input.address}: ${nearby(located.tree, position)}`)
-  const chosen = paragraph.slice(from, from + Math.max(1, Math.min(input.sentences ?? 1, 20)))
+  return cut(located, paragraph, from, asked)
+}
+
+function cut(located: Workspace.Located, paragraph: readonly Tree.Node[], from: number, length: number) {
+  const chosen = paragraph.slice(from, from + length)
   return { located, paragraph, from, chosen, start: chosen[0].start, end: chosen[chosen.length - 1].end }
 }
 
@@ -147,7 +170,13 @@ export function quote(store: Store.Store, call: Call, input: Passage, table?: Ta
     ...(table === undefined ? {} : { table }),
   }
   const written = Receipt.commit(store, call, started, stored("evidence.quote", input, result), [fragment])
-  return { ...result, receipt: written.receipt.objectId } satisfies Quoted
+  const beside = (node: Tree.Node | undefined) =>
+    node === undefined ? undefined : { address: Workspace.addressOf(located.entry, node), text: node.text }
+  return {
+    ...result,
+    receipt: written.receipt.objectId,
+    beside: { before: beside(paragraph[from - 1]), after: beside(paragraph[from + chosen.length]) },
+  } satisfies Quoted & { readonly beside: unknown }
 }
 
 /**
@@ -999,6 +1028,19 @@ function holes(models: readonly ResearchRecord.Revision<"receipt">[]) {
 }
 
 /** A claim of the run as an agent reads it: its words, its tier, and each quote with the address it was cut from. */
+/** The run's quotes no claim cites, or one session's, each with its words and where it was cut. */
+export function looseQuotes(store: Store.Reader, run: string, session?: string) {
+  const graph = store.graph()
+  return Unused.quotes(graph, run, session).map((fragment) => {
+    const place = placeOf(store, graph, fragment)
+    return {
+      fragment: fragment.objectId,
+      quote: fragment.body.selector.quote,
+      address: "address" in place ? place.address : undefined,
+    }
+  })
+}
+
 export interface Listed {
   readonly claim: string
   readonly text: string
@@ -1144,7 +1186,8 @@ export function replay(store: Store.Reader, run: string | undefined) {
     rerun: (tool, version, input) =>
       Integrity.rerun(store)(tool, version, input) ??
       Ratings.rerun(store)(tool, version, input) ??
-      Contrary.rerun(store)(tool, version, input),
+      Contrary.rerun(store)(tool, version, input) ??
+      Unused.rerun(store)(tool, version, input),
     ...(run === undefined ? {} : { run }),
   })
 }
@@ -1164,7 +1207,7 @@ export interface Sentence {
 export function answer(
   store: Store.Store,
   call: Call,
-  input: { readonly sentences: readonly Sentence[] },
+  input: { readonly sentences: readonly Sentence[]; readonly leave_out?: readonly Unused.LeftOut[] },
   usage?: RunUsage,
 ) {
   const started = Receipt.now(call)
@@ -1203,9 +1246,19 @@ export function answer(
     over: spentThen.over,
     last: !roomToRewrite(spentThen),
   })
+  // A claim the run wrote and the draft does not use goes back to the writer once, with the other refusals.
+  const unused = Unused.record(store, call, {
+    run: checked.run,
+    asOfSeq: checked.asOfSeq,
+    sentences: checked.sentences,
+    leftOut: input.leave_out ?? [],
+    last: !roomToRewrite(spentThen),
+    critic: Critic.pin(store.algorithm).digest,
+  })
   const refusals = [
     ...(Integrity.blocking(verdict).length > 0 ? [Integrity.refusal(verdict, verdictArtifact.objectId)] : []),
     ...(contrary === undefined ? [] : [Contrary.refusal(contrary.output, contrary.artifact.objectId) ?? []].flat()),
+    ...(unused === undefined ? [] : [Unused.refusal(unused.output) ?? []].flat()),
   ]
   if (refusals.length > 0) throw new Error(refusals.join("\n\n"))
   // The cited sources' authority ratings, recorded under the rubric this build pins; the answer names them.
@@ -1240,6 +1293,7 @@ export function answer(
       ...inputs,
       ResearchRecord.refOf(verdictArtifact),
       ...(contrary === undefined ? [] : [ResearchRecord.refOf(contrary.artifact)]),
+      ...(unused === undefined ? [] : [ResearchRecord.refOf(unused.artifact)]),
       ...(rated === undefined ? [] : [ResearchRecord.refOf(rated.artifact)]),
     ].toSorted(Ref.compare),
     output: { digest: output, schema: "research-answer@1", mediaType: "application/json" },
@@ -1265,6 +1319,7 @@ export function answer(
         spent: spentThen,
         integrity: { artifact: verdictArtifact.objectId, verdict },
         ...(contrary === undefined ? {} : { contrary: contrary.output }),
+        ...(unused === undefined ? {} : { unused: unused.output }),
         ...(rated === undefined ? {} : { ratings: rated.output }),
       }),
     ),
@@ -1369,6 +1424,8 @@ export function view(
     readonly integrity?: { readonly artifact: string; readonly verdict: Integrity.Verdict }
     /** The check for sentences that call contrary evidence missing, when it found one. */
     readonly contrary?: Contrary.Output
+    /** The check for claims the answer does not use, when it left any out. */
+    readonly unused?: Unused.Output
     /** The cited sources' ratings the answer was composed under; absent for an answer written before them. */
     readonly ratings?: { readonly asOfSeq: number; readonly ratings: readonly Rating.Rated[] }
     /** The independent reviews of the answer; absent when none was recorded. */
@@ -1586,6 +1643,7 @@ export function view(
           ]
         : [],
     ),
+    ...(input.unused === undefined ? {} : { leftOut: Unused.leftOut(input.unused) }),
     open: owed.open.map(owing),
     unfinished: owed.unfinished.map(owing),
     denied: denials(store, input.run).map((item) => ({
