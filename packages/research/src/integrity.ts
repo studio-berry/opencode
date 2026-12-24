@@ -321,9 +321,8 @@ export function inputs(verdict: Verdict) {
   return [...new Map(refs.map((ref) => [Ref.key(ref), ref])).values()].toSorted(Ref.compare)
 }
 
-/** Why an answer is refused: each open finding, numbered as the researcher accepts it. */
-export function refusal(verdict: Verdict, artifact: string) {
-  const open = blocking(verdict)
+/** Why an answer is refused: each open finding, or those given, numbered as the researcher accepts it. */
+export function refusal(verdict: Verdict, artifact: string, open = blocking(verdict)) {
   return [
     `The integrity check found ${open.length} ${open.length === 1 ? "problem" : "problems"} in this draft (verdict ${artifact}). Fix each and compose again:`,
     ...open.map(

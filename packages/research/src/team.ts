@@ -15,6 +15,7 @@ import { Evidence } from "./evidence.js"
 import type { Review } from "./review.js"
 import { optional } from "./skills.js"
 import { Missing } from "./missing.js"
+import { Single } from "./single.js"
 import { Switches } from "./switches.js"
 import { resolveRun } from "./tools.js"
 
@@ -87,7 +88,13 @@ export function reviewBrief(graph: Graph.Graph, run: string, prompt: string) {
  * sub-questions, and the claims in the order the lead gave them. Nothing else the lead wrote reaches the writer, so a
  * reader's report pasted into the brief is dropped. Throws when the lead named no claim of a run that holds claims.
  */
-export function brief(graph: Graph.Graph, run: string, prompt: string, gaps: readonly Missing.State[] = []) {
+export function brief(
+  graph: Graph.Graph,
+  run: string,
+  prompt: string,
+  gaps: readonly Missing.State[] = [],
+  facts: readonly Single.Fact[] = [],
+) {
   const held = new Set(Evidence.claimsOf(graph, run))
   const named = [...new Set(prompt.match(CLAIM_ID) ?? [])].filter((id) => held.has(id))
   if (named.length === 0 && held.size > 0)
@@ -120,6 +127,12 @@ export function brief(graph: Graph.Graph, run: string, prompt: string, gaps: rea
       ? []
       : [
           `Claims this run also wrote, which the lead did not name: ${others.join(", ")}. Use each, or name it in leave_out with the reason.`,
+        ]),
+    ...(facts.length === 0
+      ? []
+      : [
+          "Claims the critic found to answer their sub-question, on evidence it judged thin. State each with its figure; the program adds the limit after the sentence, so do not write it, and never call the fact missing or not established:",
+          ...facts.map((fact) => `- ${fact.claim.objectId} (${fact.subquestion}): "${fact.limit}"`),
         ]),
     ...(gaps.length === 0
       ? []
@@ -204,7 +217,8 @@ export const install = Effect.fn("ResearchTeam.install")(function* (
         try: () => {
           const graph = store().graph()
           const gaps = Switches.on("missing-claims") ? Missing.states(store(), graph, run) : []
-          return brief(graph, run, typeof input.prompt === "string" ? input.prompt : "", gaps)
+          const facts = Switches.on("single-source") ? Single.usable(store(), graph, run) : []
+          return brief(graph, run, typeof input.prompt === "string" ? input.prompt : "", gaps, facts)
         },
         catch: (error) => new Tool.Error({ message: error instanceof Error ? error.message : String(error) }),
       })

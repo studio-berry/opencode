@@ -26,6 +26,7 @@ import { Missing } from "./missing.js"
 import { Ratings } from "./ratings.js"
 import { Review } from "./review.js"
 import { Screening } from "./screening.js"
+import { Single } from "./single.js"
 import { Switches } from "./switches.js"
 import { Unused } from "./unused.js"
 import { Words } from "./words.js"
@@ -444,6 +445,11 @@ export function thin(
     readonly claims: readonly string[]
     readonly verdict: "enough" | "thin"
     readonly reason: string
+    /**
+     * The claims whose own quotes answer the sub-question, whatever the verdict: a judgment apart, kept claim by claim
+     * (see `single.ts`). Undefined when the critic was not asked, as with `single-source` off.
+     */
+    readonly answers?: readonly string[]
   },
 ) {
   const started = Receipt.now(call)
@@ -487,8 +493,25 @@ export function thin(
     verdict: input.verdict === "enough" ? "pass" : "fail",
     rests: group.rests,
   })
+  const stray = (input.answers ?? []).filter((id) => !read.includes(id))
+  if (stray.length > 0)
+    throw new Error(`answers names ${stray.join(", ")}, which is not among the claims you judge: ${now.join(", ")}`)
+  // One judgment per claim, resting on its support alone: it outlives a new claim on the sub-question, the verdict not.
+  const answers =
+    input.answers === undefined || input.subquestion === undefined
+      ? []
+      : group.claims.map((claim) => {
+          const pass = input.answers!.includes(claim.objectId)
+          return authored(store, call, "judgment", Receipt.objectId("judgment"), {
+            type: "integrity",
+            reason: `the critic found that its quotes ${pass ? "answer" : "do not answer"} sub-question ${input.subquestion}`,
+            mode: Single.ANSWERS,
+            verdict: pass ? "pass" : "fail",
+            rests: Single.restsOf(graph, claim),
+          })
+        })
   const result = { judgment: judgment.objectId, verdict: input.verdict, rests: group.rests.length }
-  const written = Receipt.commit(store, call, started, stored("evidence.thin", input, result), [judgment])
+  const written = Receipt.commit(store, call, started, stored("evidence.thin", input, result), [judgment, ...answers])
   return { ...result, receipt: written.receipt.objectId }
 }
 
@@ -847,7 +870,9 @@ export function status(graph: Graph.Graph, run: string, now = new Date(), usage?
         "send the critic with the claim's id; it attaches each detractor to the claim, or records that its searches found none",
     }))
   // Whether each sub-question's evidence is enough is the critic's call, made once its evidence is in. Evidence it
-  // judged thin is owed stronger evidence, or a gap naming the search for it.
+  // judged thin is owed stronger evidence, or a gap naming the search for it, unless a claim there answers the
+  // sub-question by the critic's own word: that one is stated with its limit.
+  const stated = new Set(Single.facts(graph, run).map((fact) => fact.subquestion))
   const unjudged = Integrity.thinGroups(graph, run).flatMap((group) => {
     const subquestion = group.subquestion === undefined ? {} : { subquestion: group.subquestion }
     if (group.judgment === undefined)
@@ -858,6 +883,7 @@ export function status(graph: Graph.Graph, run: string, now = new Date(), usage?
           close: `send the critic with ${group.subject} and its claims; it judges whether the evidence is enough with evidence_thin`,
         },
       ]
+    if (group.subquestion !== undefined && stated.has(group.subquestion)) return []
     if (group.judgment.body.verdict === "fail" && group.gap === undefined)
       return [
         {
@@ -1241,14 +1267,20 @@ export function replay(store: Store.Reader, run: string | undefined) {
     script: Replay.engines(Compute.replay, Script.replay),
     // A search reads its stored answers again: the works it recorded must be the ones they list.
     recheck: Searched.recheck,
-    rerun: (tool, version, input) =>
-      Integrity.rerun(store)(tool, version, input) ??
-      Ratings.rerun(store)(tool, version, input) ??
-      Contrary.rerun(store)(tool, version, input) ??
-      Unused.rerun(store)(tool, version, input) ??
-      Missing.rerun(store)(tool, version, input),
+    rerun: rerun(store),
     ...(run === undefined ? {} : { run }),
   })
+}
+
+/** Every check the program can run again from a receipt: the rerun a replay of a research record needs. */
+export function rerun(store: Store.Reader) {
+  return (tool: string, version: string, input: Uint8Array) =>
+    Integrity.rerun(store)(tool, version, input) ??
+    Ratings.rerun(store)(tool, version, input) ??
+    Contrary.rerun(store)(tool, version, input) ??
+    Unused.rerun(store)(tool, version, input) ??
+    Missing.rerun(store)(tool, version, input) ??
+    Single.rerun(store)(tool, version, input)
 }
 
 export { facts }
@@ -1334,8 +1366,34 @@ export function answer(
         last: !roomToRewrite(spentThen),
         critic: Critic.pin(store.algorithm).digest,
       })
+  // A fact the critic says a quote answers, on evidence it judged thin, is stated with that limit: the thin finding on
+  // it no longer blocks, and a draft that withholds it is sent back.
+  const single = !Switches.on("single-source")
+    ? undefined
+    : Single.record(store, call, {
+        run: checked.run,
+        asOfSeq: checked.asOfSeq,
+        sentences: checked.sentences.map((sentence, index) => ({
+          text: sentences[index]!.text,
+          claim: sentence.claim,
+          gap: named?.gaps[index] ?? "none",
+        })),
+        leftOut: input.leave_out ?? [],
+        over: spentThen.over,
+        last: !roomToRewrite(spentThen),
+        critic: Critic.pin(store.algorithm).digest,
+      })
+  const blocking = Integrity.blocking(verdict).filter(
+    (finding) => finding.check !== Integrity.THIN || single?.output.excused.includes(finding.key) !== true,
+  )
+  const advice =
+    single !== undefined && blocking.some((finding) => finding.check === Integrity.THIN)
+      ? Single.advice(single.output)
+      : []
   const refusals = [
-    ...(Integrity.blocking(verdict).length > 0 ? [Integrity.refusal(verdict, verdictArtifact.objectId)] : []),
+    ...(blocking.length > 0 ? [Integrity.refusal(verdict, verdictArtifact.objectId, blocking)] : []),
+    ...advice,
+    ...(single === undefined ? [] : [Single.refusal(single.output) ?? []].flat()),
     ...(contrary === undefined ? [] : [Contrary.refusal(contrary.output, contrary.artifact.objectId) ?? []].flat()),
     ...(missing === undefined ? [] : [Missing.refusal(missing.output) ?? []].flat()),
     ...(unused === undefined ? [] : [Unused.refusal(unused.output) ?? []].flat()),
@@ -1359,6 +1417,7 @@ export function answer(
           text: sentence.text,
           claim: claims[index] === undefined ? "none" : ResearchRecord.refOf(claims[index]),
           ...(named?.gaps[index] === undefined ? {} : { gap: named.gaps[index] }),
+          ...limitOf(single?.output, claims[index]),
         })),
       }),
     ),
@@ -1376,6 +1435,7 @@ export function answer(
       ...(contrary === undefined ? [] : [ResearchRecord.refOf(contrary.artifact)]),
       ...(missing === undefined ? [] : [ResearchRecord.refOf(missing.artifact)]),
       ...(unused === undefined ? [] : [ResearchRecord.refOf(unused.artifact)]),
+      ...(single === undefined ? [] : [ResearchRecord.refOf(single.artifact)]),
       ...(rated === undefined ? [] : [ResearchRecord.refOf(rated.artifact)]),
     ].toSorted(Ref.compare),
     output: { digest: output, schema: "research-answer@1", mediaType: "application/json" },
@@ -1406,10 +1466,17 @@ export function answer(
         ...(contrary === undefined ? {} : { contrary: contrary.output }),
         ...(missing === undefined ? {} : { missing: missing.output }),
         ...(unused === undefined ? {} : { unused: unused.output }),
+        ...(single === undefined ? {} : { single: single.output }),
         ...(rated === undefined ? {} : { ratings: rated.output }),
       }),
     ),
   }
+}
+
+/** What an answer says of a sentence that rests on a fact with thin evidence, stored with the sentence. */
+function limitOf(output: Single.Output | undefined, claim: ResearchRecord.Revision<"claim"> | undefined) {
+  const fact = claim && output?.facts.find((item) => Ref.equals(item.claim, ResearchRecord.refOf(claim)))
+  return fact === undefined ? {} : { limit: fact.limit }
 }
 
 /**
@@ -1549,6 +1616,8 @@ export function view(
     readonly missing?: Missing.Output
     /** The check for claims the answer does not use, when it left any out. */
     readonly unused?: Unused.Output
+    /** The check for facts on thin evidence, when the run had any. */
+    readonly single?: Single.Output
     /** The cited sources' ratings the answer was composed under; absent for an answer written before them. */
     readonly ratings?: { readonly asOfSeq: number; readonly ratings: readonly Rating.Rated[] }
     /** The independent reviews of the answer; absent when none was recorded. */
@@ -1677,6 +1746,8 @@ export function view(
     ]),
   )
   const unproven = new Set(input.missing === undefined ? [] : Missing.unresolved(input.missing))
+  const withheld = input.single === undefined ? [] : Single.unresolved(input.single)
+  const withholds = new Set(withheld.map((finding) => finding.sentence))
   const sentences = input.sentences.map((sentence, index): AnswerRender.Sentence => {
     const item = input.claims[index]
     const { gap } = sentence
@@ -1685,6 +1756,8 @@ export function view(
       ...(denied.has(index + 1) ? { contrary: denied.get(index + 1)! } : {}),
       ...(unproven.has(index + 1) ? { unproven: true } : {}),
       ...(gap === undefined ? {} : { gap: state?.status ?? ("unchecked" as const) }),
+      ...(withholds.has(index + 1) ? { withheld: true } : {}),
+      ...limitOf(input.single, item),
     }
     if (item === undefined) return { text: sentence.text, tier: "unsupported", sources: [], unbacked: [], ...contrary }
     const claim = built.get(order.get(Ref.key(ResearchRecord.refOf(item)))!)!
@@ -1754,6 +1827,18 @@ export function view(
       close: item.close,
     }
   }
+  // A gap recorded for a fact the answer does state, such as one written before its quote was found.
+  const statedIn = (gap: { readonly subquestion: string; readonly missing: string }) => {
+    const found = input.single?.gaps.find(
+      (item) => item.subquestion === gap.subquestion && item.missing === gap.missing,
+    )
+    const number = found && order.get(Ref.key(found.claim))
+    return number === undefined ? {} : { stated: number }
+  }
+  const silent = withheld.filter((finding) => finding.how === "left out")
+  const leftOut = (input.unused === undefined ? [] : Unused.leftOut(input.unused)).filter(
+    (item) => !silent.some((finding) => finding.text === item.text),
+  )
   return {
     answer: input.answer,
     run: input.run,
@@ -1769,17 +1854,28 @@ export function view(
               subquestion: subquestions.get(gap.subquestion) ?? gap.subquestion,
               missing: gap.missing,
               close: gap.close,
+              ...statedIn(gap),
             },
           ]
         : [],
     ),
-    ...(input.unused === undefined ? {} : { leftOut: Unused.leftOut(input.unused) }),
+    ...(input.unused === undefined ? {} : { leftOut }),
+    ...(silent.length === 0
+      ? {}
+      : { withheld: silent.map((finding) => ({ text: finding.text, limit: finding.limit })) }),
     open: owed.open.map(owing),
     unfinished: owed.unfinished.map(owing),
     denied: denials(store, input.run).map((item) => ({
       detail: `${item.agent}: ${item.action}${item.resources.length === 0 ? "" : ` ${item.resources.join(", ")}`}`,
     })),
-    ...(input.integrity === undefined ? {} : { integrity: integrityView(input.integrity) }),
+    ...(input.integrity === undefined
+      ? {}
+      : {
+          integrity: integrityView({
+            ...input.integrity,
+            verdict: Single.excuse(input.integrity.verdict, input.single),
+          }),
+        }),
     ...(input.reviews === undefined || input.reviews.length === 0 ? {} : { reviews: input.reviews }),
   }
 }

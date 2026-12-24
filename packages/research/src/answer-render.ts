@@ -26,7 +26,15 @@ export interface View {
   readonly claims: readonly Claim[]
   readonly references: readonly Reference[]
   /** Each recorded gap, newest per sub-question, with the sub-question's text. */
-  readonly gaps: readonly { readonly subquestion: string; readonly missing: string; readonly close: string }[]
+  readonly gaps: readonly {
+    readonly subquestion: string
+    readonly missing: string
+    readonly close: string
+    /** The note of a claim in the answer that states it after all. */
+    readonly stated?: number
+  }[]
+  /** Facts a quote answers that the answer leaves out, though it was sent back for them, each with its limit. */
+  readonly withheld?: readonly { readonly text: string; readonly limit: string }[]
   readonly open: readonly Owed[]
   readonly unfinished: readonly Owed[]
   /**
@@ -114,6 +122,10 @@ export interface Sentence {
   readonly gap?: "checked" | "unchecked" | "stale"
   /** The sentence says the library lacks something, and no search of every source stands behind it. */
   readonly unproven?: boolean
+  /** What the program says after the sentence: its fact rests on evidence the critic judged thin. */
+  readonly limit?: string
+  /** The sentence withholds or calls missing a fact that a quote in the library answers. */
+  readonly withheld?: boolean
 }
 
 export interface Claim {
@@ -305,6 +317,15 @@ const GAP_LABEL = {
 const gapOf = (gap: string) => GAP_LABEL[gap in GAP_LABEL ? (gap as keyof typeof GAP_LABEL) : "unchecked"]
 
 const UNPROVEN = "says something is missing, which no search of every source shows"
+const WITHHOLDS = "withholds a fact that a quote in the library states"
+const WITHHELD_HEADING = "Quoted but not stated"
+const withheldLine = (item: { readonly text: string; readonly limit: string }) =>
+  `${sentenceOf(item.text)} ${item.limit}`
+const statedText = (gap: { readonly stated?: number }) =>
+  gap.stated === undefined ? "" : ` Claim ${gap.stated} in the answer states it.`
+/** A sentence as the reader sees it: its words, and the limit the program adds. */
+const worded = (sentence: Sentence) =>
+  sentence.limit === undefined ? sentence.text : `${sentence.text} ${sentence.limit}`
 
 function captionOf(quote: Quote, references: ReadonlyMap<number, string>) {
   const source = trimStops(references.get(quote.source) ?? `Source ${quote.source}`)
@@ -617,6 +638,7 @@ const DENIED_HEADING = "Needed your approval"
 function summaryOf(view: View) {
   const denied = view.sentences.filter((sentence) => sentence.contrary !== undefined).length
   const unproven = view.sentences.filter((sentence) => sentence.unproven === true).length
+  const withheld = view.sentences.filter((sentence) => sentence.withheld === true).length + (view.withheld ?? []).length
   const checks = [
     checksSummary(view.integrity),
     denied === 0
@@ -625,6 +647,9 @@ function summaryOf(view: View) {
     unproven === 0
       ? ""
       : `${count(unproven, "sentence")} ${unproven === 1 ? "says" : "say"} something is missing without a search of every source, and ${unproven === 1 ? "is" : "are"} marked.`,
+    withheld === 0
+      ? ""
+      : `${count(withheld, "place")} in this answer ${withheld === 1 ? "withholds" : "withhold"} a fact the library states, and ${withheld === 1 ? "is" : "are"} marked or listed.`,
   ]
     .filter((line) => line !== "")
     .join(" ")
@@ -649,7 +674,8 @@ function code(text: string) {
 
 /** What follows a sentence in Markdown: its note number and tier, or `unsupported`, and any number its evidence lacks. */
 function marker(sentence: Sentence) {
-  if (sentence.gap !== undefined) return ` [${gapOf(sentence.gap)}]`
+  if (sentence.gap !== undefined)
+    return ` [${gapOf(sentence.gap)}${sentence.withheld === true ? `; **${WITHHOLDS}**` : ""}]`
   const tier = tierOf(sentence.tier)
   const backed =
     sentence.claim === undefined
@@ -661,7 +687,8 @@ function marker(sentence: Sentence) {
   const weak = sentence.weak === true ? `; **${WEAK_MARK}**` : ""
   const contrary = sentence.contrary === undefined ? "" : `; **${contraryText(sentence.contrary)}**`
   const unproven = sentence.unproven === true ? `; **${UNPROVEN}**` : ""
-  return ` [${backed}${warning}${weak}${contrary}${unproven}]`
+  const withheld = sentence.withheld === true ? `; **${WITHHOLDS}**` : ""
+  return ` [${backed}${warning}${weak}${contrary}${unproven}${withheld}]`
 }
 
 /** The answer in Markdown: the text with a marker after each sentence, then the notes, sources and open items. */
@@ -711,7 +738,7 @@ export function markdown(view: View) {
     "",
     "## Answer",
     "",
-    view.sentences.map((sentence) => `${sentence.text}${marker(sentence)}`).join(" "),
+    view.sentences.map((sentence) => `${worded(sentence)}${marker(sentence)}`).join(" "),
     "",
     ...(notes.length === 0 ? [] : ["## Evidence", "", ...notes]),
     ...(view.references.length === 0
@@ -730,11 +757,16 @@ export function markdown(view: View) {
       : [
           "## Unanswered questions",
           "",
-          ...view.gaps.map((gap) => `- **${gap.subquestion}** ${sentenceOf(gap.missing)} **[${ACTION.gap}]**`),
+          ...view.gaps.map(
+            (gap) => `- **${gap.subquestion}** ${sentenceOf(gap.missing)}${statedText(gap)} **[${ACTION.gap}]**`,
+          ),
           "",
         ]),
     ...(view.open.length === 0 ? [] : ["## Open items", "", ...owed(view.open), ""]),
     ...(view.unfinished.length === 0 ? [] : ["## Stopped at the budget", "", ...owed(view.unfinished), ""]),
+    ...((view.withheld ?? []).length === 0
+      ? []
+      : [`## ${WITHHELD_HEADING}`, "", ...(view.withheld ?? []).map((item) => `- ${withheldLine(item)}`), ""]),
     ...((view.leftOut ?? []).length === 0
       ? []
       : [`## ${LEFT_OUT_HEADING}`, "", ...(view.leftOut ?? []).map((item) => `- ${leftOutLine(item)}`), ""]),
@@ -820,7 +852,7 @@ export function chip(input: {
 function htmlSentence(sentence: Sentence, index: number) {
   const id = `s-${index + 1}`
   if (sentence.gap !== undefined)
-    return `<span class="sentence" id="${id}">${escape(sentence.text)}</span> ${chip({ tone: "warning", slot: "?", label: gapOf(sentence.gap) })}`
+    return `<span class="sentence" id="${id}">${escape(sentence.text)}</span> ${chip({ tone: "warning", slot: "?", label: gapOf(sentence.gap) })}${sentence.withheld === true ? ` ${chip({ tone: "warning", slot: "!", label: WITHHOLDS })}` : ""}`
   const tier = tierOf(sentence.tier)
   const mark =
     sentence.claim === undefined
@@ -841,8 +873,9 @@ function htmlSentence(sentence: Sentence, index: number) {
       ? []
       : [chip({ tone: "warning", slot: "!", label: contraryText(sentence.contrary) })]),
     ...(sentence.unproven === true ? [chip({ tone: "warning", slot: "!", label: UNPROVEN })] : []),
+    ...(sentence.withheld === true ? [chip({ tone: "warning", slot: "!", label: WITHHOLDS })] : []),
   ].join(" ")
-  return `<span class="sentence${tier === "unsupported" || sentence.claim === undefined ? " sentence-unsupported" : ""}" id="${id}">${escape(sentence.text)}</span> ${mark}${warning === "" ? "" : ` ${warning}`}`
+  return `<span class="sentence${tier === "unsupported" || sentence.claim === undefined ? " sentence-unsupported" : ""}" id="${id}">${escape(worded(sentence))}</span> ${mark}${warning === "" ? "" : ` ${warning}`}`
 }
 
 const ORDINAL = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
@@ -999,7 +1032,7 @@ export function fragment(view: View) {
             `<ul>`,
             ...view.gaps.map(
               (gap) =>
-                `<li><strong>${escape(gap.subquestion)}</strong> ${escape(sentenceOf(gap.missing))} ${actionChip("gap", { subquestion: gap.subquestion, prompt: actionPrompt(view, "gap", { text: gap.subquestion, missing: gap.missing, close: gap.close }) })}</li>`,
+                `<li><strong>${escape(gap.subquestion)}</strong> ${escape(`${sentenceOf(gap.missing)}${statedText(gap)}`)} ${actionChip("gap", { subquestion: gap.subquestion, prompt: actionPrompt(view, "gap", { text: gap.subquestion, missing: gap.missing, close: gap.close }) })}</li>`,
             ),
             `</ul>`,
           ],
@@ -1016,6 +1049,14 @@ export function fragment(view: View) {
       "Stopped at the budget",
       view.unfinished.length === 0 ? [] : [`<ul>`, ...htmlOwed(view, view.unfinished), `</ul>`],
       view.unfinished.length,
+    ),
+    ...section(
+      "withheld",
+      WITHHELD_HEADING,
+      (view.withheld ?? []).length === 0
+        ? []
+        : [`<ul>`, ...(view.withheld ?? []).map((item) => `<li>${escape(withheldLine(item))}</li>`), `</ul>`],
+      (view.withheld ?? []).length,
     ),
     ...section(
       "left-out",
@@ -1113,7 +1154,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .params dd ul { margin-top: .2rem; padding-left: .9rem; list-style: disc; }
 .integrity ul ul { padding-left: .9rem; list-style: disc; }
 li { margin: 0 0 .35rem; }
-.sources, .gaps, .open, .unfinished, .left-out, .denied, .integrity, .review { font-size: .95rem; line-height: 1.5; }
+.sources, .gaps, .open, .unfinished, .withheld, .left-out, .denied, .integrity, .review { font-size: .95rem; line-height: 1.5; }
 .aside { font-size: var(--small); color: var(--muted); }
 
 /* Notes */

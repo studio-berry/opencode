@@ -206,7 +206,7 @@ const quote = await tools.evidence.quote({ address: ${JSON.stringify(address)} }
 const search = await tools.library.search({ query: "unions mattered little" })
 const dispute = await tools.evidence.dispute({ claim: ${JSON.stringify(claim)}, fragment: quote.fragment, role: "qualifies", note: "Some argue unions mattered little." }).then((value) => value, (error) => String(error))
 const stands = await tools.evidence.stands({ claim: ${JSON.stringify(claim)}, searched: [search.receipt] }).then((value) => value, (error) => String(error))
-const thin = await tools.evidence.thin({ subquestion: "unions", claims: [${JSON.stringify(claim)}], verdict: "enough", reason: "The full text states the share." })
+const thin = await tools.evidence.thin({ subquestion: "unions", claims: [${JSON.stringify(claim)}], answers: [${JSON.stringify(claim)}], verdict: "enough", reason: "The full text states the share." })
 const status = await tools.research.status({})
 const check = await tools.evidence.check({})
 return { claims, dispute, stands, thin, status, check }

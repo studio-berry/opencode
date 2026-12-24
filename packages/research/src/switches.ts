@@ -19,6 +19,8 @@ export const NAMES = [
   "repeated-passages",
   /** Every source is searched before a gap is recorded, and a statement that something is missing must name a gap. */
   "missing-claims",
+  /** A quoted fact on evidence the critic judged thin is stated with that limit, never withheld for it. */
+  "single-source",
 ] as const
 export type Name = (typeof NAMES)[number]
 

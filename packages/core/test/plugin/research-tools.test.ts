@@ -267,7 +267,7 @@ describe("research tools", () => {
           id: "call_research_thin",
           name: "execute",
           input: {
-            code: `return await tools.evidence.thin({ subquestion: "unions", claims: [${JSON.stringify(out.claim.claim)}], verdict: "enough", reason: "The full text states the share." })`,
+            code: `return await tools.evidence.thin({ subquestion: "unions", claims: [${JSON.stringify(out.claim.claim)}], answers: [${JSON.stringify(out.claim.claim)}], verdict: "enough", reason: "The full text states the share." })`,
           },
         },
       })

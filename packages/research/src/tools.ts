@@ -29,6 +29,7 @@ import { Answer } from "./answer.js"
 import { AnswerRender } from "./answer-render.js"
 import { Evidence } from "./evidence.js"
 import { Repeats } from "./repeats.js"
+import { Single } from "./single.js"
 import { Switches } from "./switches.js"
 import { Missing } from "./missing.js"
 import { Unused } from "./unused.js"
@@ -186,6 +187,13 @@ const staleLines = (states: readonly Missing.State[]) =>
           `- gap ${state.gap.objectId}: sources added since it was checked come close. To close: record it again with evidence_gap, or quote what they say.`,
         ]
       : [],
+  )
+
+/** The facts the answer states although their evidence was judged thin: no gap is owed for them. */
+const factLines = (facts: readonly Single.Fact[]) =>
+  facts.map(
+    (fact) =>
+      `- ${fact.subquestion}: claim ${fact.claim.objectId} answers it on thin evidence, so the answer states it with that limit ("${fact.limit}"). More evidence would lift the limit; no gap is needed for it.`,
   )
 
 /** How many quotes no claim cites are printed: the newest, since those are what the agent is working on. */
@@ -1601,8 +1609,11 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
     editor.add({
       name: "thin",
-      description:
-        "Judge whether a sub-question's evidence is enough for an academic answer, once you have passed over its claims. You judge all of the run's claims on the sub-question and the evidence that counts for them, as they stand now; new evidence asks for a new judgment. The answer is refused while a sub-question's evidence is judged thin or not judged.",
+      description: `Judge whether a sub-question's evidence is enough for an academic answer, once you have passed over its claims. You judge all of the run's claims on the sub-question and the evidence that counts for them, as they stand now; new evidence asks for a new judgment. ${
+        Switches.on("single-source")
+          ? "You also say which claims answer the sub-question, a judgment apart: one that does, and that nothing disputes, is stated in the answer even on thin evidence, with that limit. The answer is refused while it rests on any other claim of a sub-question judged thin, or one not judged."
+          : "The answer is refused while a sub-question's evidence is judged thin or not judged."
+      }`,
       options: { namespace: "evidence", permission: "evidence" },
       input: Schema.Struct({
         subquestion: Schema.optional(Schema.String).annotate({
@@ -1614,6 +1625,12 @@ export const install = Effect.fn("ResearchTools.install")(function* (
         claims: Schema.Array(Schema.String).annotate({
           description:
             "The ids of every claim you judge, as research_claims gave them: all of the sub-question's claims. Refused if a reader has added one since.",
+        }),
+        ...when("single-source", {
+          answers: Schema.Array(Schema.String).annotate({
+            description:
+              "Judge this first, and apart from how many sources there are: the ids of the claims whose own quote states what the claim says and answers the sub-question, for the same measure, group, place and period it asks about, as firmly as the claim puts it. Leave out a claim whose quote is about another year or group, or only touches the subject. An empty list if none does. That a claim rests on one source is never a reason to leave it out.",
+          }),
         }),
         verdict: Schema.Literals(["enough", "thin"]),
         reason: Schema.String.annotate({
@@ -1631,7 +1648,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
         run(tool, (call) => Evidence.thin(store(), call, input)).pipe(
           Effect.map((result) => ({
             output: result,
-            content: `${input.subquestion ?? `claim ${input.claim}`}: evidence judged ${result.verdict} (judgment ${result.judgment})`,
+            content: `${input.subquestion ?? `claim ${input.claim}`}: evidence judged ${result.verdict} (judgment ${result.judgment})${input.answers === undefined || input.subquestion === undefined ? "" : `; ${input.answers.length === 0 ? "no claim answers it" : `answered by ${input.answers.join(", ")}`}`}`,
           })),
         ),
     })
@@ -1805,9 +1822,11 @@ export const install = Effect.fn("ResearchTools.install")(function* (
               stale: Switches.on("missing-claims")
                 ? staleLines(Missing.states(store(), store().graph(), call.context.run))
                 : [],
+              facts: factLines(Single.usable(store(), store().graph(), call.context.run)),
+              single: Single.latest(store(), store().graph(), call.context.run),
             })),
           ),
-          Effect.map(({ result, stale }) => ({
+          Effect.map(({ result, stale, facts, single }) => ({
             output: result,
             content:
               result.protocol === undefined
@@ -1822,13 +1841,16 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                     ...result.open.map((item) => `- ${item.detail}. To close: ${item.close}.`),
                     result.open.length === 0 ? "nothing is open" : "",
                     ...stale,
+                    ...facts,
                     ...(result.unfinished.length === 0
                       ? []
                       : [
                           "Left unfinished, because the budget is spent (the answer discloses these):",
                           ...result.unfinished.map((item) => `- ${item.detail}`),
                         ]),
-                    ...integrityLines(result.integrity),
+                    ...integrityLines(
+                      result.integrity === undefined ? undefined : Single.excuse(result.integrity, single),
+                    ),
                     ...reviewLines(result.review),
                     ...standingLines(result.standing),
                     ...deniedLines(result.denied),
@@ -1861,15 +1883,16 @@ export const install = Effect.fn("ResearchTools.install")(function* (
               ...(sentence.claim === "none" ? {} : { claim: sentence.claim.objectId }),
               ...(sentence.gap === undefined ? {} : { gap: sentence.gap.objectId }),
             })),
+            limits: sentences.map((sentence) => (sentence.limit === undefined ? "" : ` ${sentence.limit}`)),
           }
         }).pipe(
-          Effect.map((result) => ({
+          Effect.map(({ limits, ...result }) => ({
             output: result,
             content: [
               `answer ${result.answer}:`,
               ...result.sentences.map(
-                (item) =>
-                  `${item.number}. ${item.text} [${item.claim !== undefined ? `claim ${item.claim}` : item.gap !== undefined ? `gap ${item.gap}, in the program's words` : "no claim"}]`,
+                (item, index) =>
+                  `${item.number}. ${item.text}${limits[index]} [${item.claim !== undefined ? `claim ${item.claim}` : item.gap !== undefined ? `gap ${item.gap}, in the program's words` : "no claim"}]`,
               ),
             ].join("\n"),
           })),
@@ -1918,7 +1941,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
     editor.add({
       name: "answer",
-      description: `Compose the answer: each sentence with the claim id it rests on. The program numbers the citations. ${Switches.on("unused-findings") ? "A claim of the run that no sentence uses goes in leave_out with the reason; a draft that does neither is refused once. " : ""}${Switches.on("missing-claims") ? "To say that something was not found, give a sentence the id of the gap in gap, and no claim: the program writes its words. A sentence that says the sources lack something and names no gap is refused. " : ""}In a run, only the writer may call it.`,
+      description: `Compose the answer: each sentence with the claim id it rests on. The program numbers the citations. ${Switches.on("unused-findings") ? "A claim of the run that no sentence uses goes in leave_out with the reason; a draft that does neither is refused once. " : ""}${Switches.on("missing-claims") ? "To say that something was not found, give a sentence the id of the gap in gap, and no claim: the program writes its words. A sentence that says the sources lack something and names no gap is refused. " : ""}${Switches.on("single-source") ? "A claim the critic found to answer its sub-question is stated even when the evidence is thin, and the program adds that limit after the sentence; a draft that withholds it is refused. " : ""}In a run, only the writer may call it.`,
       options: { namespace: "research", permission: "research" },
       input: Schema.Struct({
         sentences: Schema.Array(

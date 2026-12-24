@@ -9,6 +9,7 @@ import { Integrity } from "./integrity.js"
 import { Missing } from "./missing.js"
 import { Ratings } from "./ratings.js"
 import { Review } from "./review.js"
+import { Single } from "./single.js"
 import { Unused } from "./unused.js"
 
 /**
@@ -83,6 +84,7 @@ export function read(store: Store.Reader, answer: Stored | string): AnswerRender
     ...contraryOf(store, graph, stored.artifact),
     ...missingOf(store, graph, stored.artifact),
     ...unusedOf(store, graph, stored.artifact),
+    ...singleOf(store, graph, stored.artifact),
     ...ratingsOf(store, graph, stored.artifact),
     ...reviewsOf(graph, { ...stored, sentences: decoded.sentences }),
   })
@@ -96,6 +98,8 @@ export function sentencesOf(store: Store.Reader, stored: Stored) {
         readonly text: string
         readonly claim: Ref.Exact | "none"
         readonly gap?: Ref.Exact
+        /** What the program says of a fact on thin evidence, after the sentence. */
+        readonly limit?: string
       }[]
     }
   ).sentences
@@ -160,6 +164,12 @@ function missingOf(store: Store.Reader, graph: Graph.Graph, artifact: ResearchRe
 function unusedOf(store: Store.Reader, graph: Graph.Graph, artifact: ResearchRecord.Revision<"artifact">) {
   const output = Unused.ofAnswer(store, graph, artifact)
   return output === undefined ? {} : { unused: output }
+}
+
+/** The check for facts on thin evidence, if the run had any when the answer was written. */
+function singleOf(store: Store.Reader, graph: Graph.Graph, artifact: ResearchRecord.Revision<"artifact">) {
+  const output = Single.ofAnswer(store, graph, artifact)
+  return output === undefined ? {} : { single: output }
 }
 
 /** The cited sources' ratings the answer was composed under, if it was written with them. */
