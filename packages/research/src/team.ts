@@ -10,9 +10,13 @@ import { Tool } from "@opencode/schema/tool"
 import { Effect } from "effect"
 import { Arm } from "./arm.js"
 import { Answer } from "./answer.js"
+import { Critic } from "./critic.js"
 import { Evidence } from "./evidence.js"
 import type { Review } from "./review.js"
 import { optional } from "./skills.js"
+import { Missing } from "./missing.js"
+import { Single } from "./single.js"
+import { Switches } from "./switches.js"
 import { resolveRun } from "./tools.js"
 
 /**
@@ -84,13 +88,24 @@ export function reviewBrief(graph: Graph.Graph, run: string, prompt: string) {
  * sub-questions, and the claims in the order the lead gave them. Nothing else the lead wrote reaches the writer, so a
  * reader's report pasted into the brief is dropped. Throws when the lead named no claim of a run that holds claims.
  */
-export function brief(graph: Graph.Graph, run: string, prompt: string) {
+export function brief(
+  graph: Graph.Graph,
+  run: string,
+  prompt: string,
+  gaps: readonly Missing.State[] = [],
+  facts: readonly Single.Fact[] = [],
+) {
   const held = new Set(Evidence.claimsOf(graph, run))
   const named = [...new Set(prompt.match(CLAIM_ID) ?? [])].filter((id) => held.has(id))
   if (named.length === 0 && held.size > 0)
     throw new Error(
       "Name the claims the writer composes from by their ids (claim-...), in the order the argument needs. The program writes the writer's brief from those ids alone; any other text is dropped.",
     )
+  const others = [...held].filter((id) => {
+    if (!Switches.on("unused-findings")) return false
+    const claim = graph.latest(id)?.revision
+    return !named.includes(id) && claim !== undefined && !Critic.wrote(graph, claim)
+  })
   const protocol = Evidence.protocolOf(graph, run)
   return [
     "Compose the answer to this run's question. This brief was written by the program from the claim ids the lead named; nothing else the lead wrote reaches you.",
@@ -108,6 +123,26 @@ export function brief(graph: Graph.Graph, run: string, prompt: string) {
     named.length === 0
       ? "The run holds no claims: the answer discloses its gaps, which research_status lists."
       : `Claims, in the order the lead gave them: ${named.join(", ")}`,
+    ...(others.length === 0
+      ? []
+      : [
+          `Claims this run also wrote, which the lead did not name: ${others.join(", ")}. Use each, or name it in leave_out with the reason.`,
+        ]),
+    ...(facts.length === 0
+      ? []
+      : [
+          "Claims the critic found to answer their sub-question, on evidence it judged thin. State each with its figure; the program adds the limit after the sentence, so do not write it, and never call the fact missing or not established:",
+          ...facts.map(
+            (fact) =>
+              `- ${fact.claim.objectId} (${fact.subquestion}): "${fact.limit}"${fact.narrowed ? " Say in the sentence how the quote with the role qualifies narrows it." : ""}`,
+          ),
+        ]),
+    ...(gaps.length === 0
+      ? []
+      : [
+          "Gaps this run recorded. To disclose one in the text, give a sentence its id as gap and no claim:",
+          ...gaps.map((state) => `- ${state.gap.objectId}: ${state.sentence}`),
+        ]),
     "",
     "Read the claims with research_claims and what is still open with research_status, then compose with research_answer.",
   ].join("\n")
@@ -182,7 +217,12 @@ export const install = Effect.fn("ResearchTeam.install")(function* (
       )
       if (run === "none") return
       const prompt = yield* Effect.try({
-        try: () => brief(store().graph(), run, typeof input.prompt === "string" ? input.prompt : ""),
+        try: () => {
+          const graph = store().graph()
+          const gaps = Switches.on("missing-claims") ? Missing.states(store(), graph, run) : []
+          const facts = Switches.on("single-source") ? Single.usable(store(), graph, run) : []
+          return brief(graph, run, typeof input.prompt === "string" ? input.prompt : "", gaps, facts)
+        },
         catch: (error) => new Tool.Error({ message: error instanceof Error ? error.message : String(error) }),
       })
       event.input = { ...input, prompt }

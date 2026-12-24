@@ -9,6 +9,7 @@ import {
   Script,
   Searched,
   Standing,
+  Sweep,
   Table,
   Tree,
   Workspace,
@@ -21,9 +22,14 @@ import { Contrary } from "./contrary.js"
 import { Critic } from "./critic.js"
 import { cutIn, facts } from "./facts.js"
 import { Integrity } from "./integrity.js"
+import { Missing } from "./missing.js"
 import { Ratings } from "./ratings.js"
 import { Review } from "./review.js"
 import { Screening } from "./screening.js"
+import { Single } from "./single.js"
+import { Switches } from "./switches.js"
+import { Unused } from "./unused.js"
+import { Words } from "./words.js"
 
 /** One tool call: who acts, in which context, and the call's idempotency key. */
 export type Call = Receipt.Actor
@@ -78,9 +84,15 @@ function nearby(
 interface Passage {
   readonly address: string
   readonly sentences?: number
+  /** Words copied from the passage: the program finds the sentences that hold them, within the address. */
+  readonly words?: string
 }
 
-/** The sentences an address names: the addressed one, and `sentences` in all from there (see `Tree.onward`). */
+/**
+ * The sentences a passage names: the addressed one, and `sentences` in all from there (see `Tree.onward`); or, given
+ * `words`, the sentences that hold them. A paragraph of several sentences with none of these named is refused: its
+ * first sentence is seldom the one meant.
+ */
 function addressed(store: Store.Reader, input: Passage) {
   const graph = store.graph()
   const position = Workspace.parseAddress(input.address)
@@ -88,10 +100,26 @@ function addressed(store: Store.Reader, input: Passage) {
   const located = entry === undefined ? undefined : Workspace.locate(store, graph, entry)
   if (located === undefined)
     throw new Error(entry === undefined ? `nothing is stored under the address ${input.address}` : Find.noText(entry))
+  const asked = Math.max(1, Math.min(input.sentences ?? 1, 20))
+  const words = input.words?.trim() ?? ""
+  if (words !== "") {
+    const { paragraph, from, length } = Words.locate(located, position, words)
+    return cut(located, paragraph, from, Math.max(asked, length))
+  }
   const paragraph =
     position.section === undefined || position.paragraph === undefined
       ? []
       : Tree.onward(located.tree, position.section, position.paragraph)
+  const own = paragraph.filter((node) => node.section === position.section && node.paragraph === position.paragraph)
+  if (
+    position.sentence === undefined &&
+    input.sentences === undefined &&
+    own.length > 1 &&
+    Switches.on("sentence-numbers")
+  )
+    throw new Error(
+      `${input.address} names a paragraph of ${own.length} sentences, not one of them: ${nearby(located.tree, position)}. Add the sentence, as in ${input.address}/s2, or give words copied from it`,
+    )
   const from = paragraph.findIndex(
     (node) =>
       node.section === position.section &&
@@ -99,7 +127,11 @@ function addressed(store: Store.Reader, input: Passage) {
       (node.sentence ?? 0) >= (position.sentence ?? 0),
   )
   if (from === -1) throw new Error(`no sentence at ${input.address}: ${nearby(located.tree, position)}`)
-  const chosen = paragraph.slice(from, from + Math.max(1, Math.min(input.sentences ?? 1, 20)))
+  return cut(located, paragraph, from, asked)
+}
+
+function cut(located: Workspace.Located, paragraph: readonly Tree.Node[], from: number, length: number) {
+  const chosen = paragraph.slice(from, from + length)
   return { located, paragraph, from, chosen, start: chosen[0].start, end: chosen[chosen.length - 1].end }
 }
 
@@ -147,7 +179,13 @@ export function quote(store: Store.Store, call: Call, input: Passage, table?: Ta
     ...(table === undefined ? {} : { table }),
   }
   const written = Receipt.commit(store, call, started, stored("evidence.quote", input, result), [fragment])
-  return { ...result, receipt: written.receipt.objectId } satisfies Quoted
+  const beside = (node: Tree.Node | undefined) =>
+    node === undefined ? undefined : { address: Workspace.addressOf(located.entry, node), text: node.text }
+  return {
+    ...result,
+    receipt: written.receipt.objectId,
+    beside: { before: beside(paragraph[from - 1]), after: beside(paragraph[from + chosen.length]) },
+  } satisfies Quoted & { readonly beside: unknown }
 }
 
 /**
@@ -252,6 +290,20 @@ export function claim(
   if (input.subquestion !== undefined && protocol === undefined)
     throw new Error("a claim addresses a sub-question of the run's protocol; write the protocol first")
   if (protocol !== undefined && input.subquestion !== undefined) known(protocol, input.subquestion)
+  if (agent && Switches.on("missing-claims")) {
+    const over = budget(graph, call.context.run).over
+    const missing = Missing.record(store, call, {
+      run: call.context.run,
+      asOfSeq: graph.lastSeq,
+      of: "claim",
+      sentences: [{ text, gap: "none" }],
+      texts: [],
+      over,
+      last: over,
+    })
+    const refused = missing === undefined ? undefined : Missing.refusal(missing.output)
+    if (refused !== undefined) throw new Error(refused)
+  }
   const claimed = authored(store, call, "claim", Receipt.objectId("claim"), {
     text,
     scope: "",
@@ -393,6 +445,11 @@ export function thin(
     readonly claims: readonly string[]
     readonly verdict: "enough" | "thin"
     readonly reason: string
+    /**
+     * The claims whose own quotes answer the sub-question, whatever the verdict: a judgment apart, kept claim by claim
+     * (see `single.ts`). Undefined when the critic was not asked, as with `single-source` off.
+     */
+    readonly answers?: readonly string[]
   },
 ) {
   const started = Receipt.now(call)
@@ -436,42 +493,94 @@ export function thin(
     verdict: input.verdict === "enough" ? "pass" : "fail",
     rests: group.rests,
   })
+  const stray = (input.answers ?? []).filter((id) => !read.includes(id))
+  if (stray.length > 0)
+    throw new Error(`answers names ${stray.join(", ")}, which is not among the claims you judge: ${now.join(", ")}`)
+  // One judgment per claim, resting on its support alone: it outlives a new claim on the sub-question, the verdict not.
+  const answers =
+    input.answers === undefined || input.subquestion === undefined
+      ? []
+      : group.claims.map((claim) => {
+          const pass = input.answers!.includes(claim.objectId)
+          return authored(store, call, "judgment", Receipt.objectId("judgment"), {
+            type: "integrity",
+            reason: `the critic found that its quotes ${pass ? "answer" : "do not answer"} sub-question ${input.subquestion}`,
+            mode: Single.ANSWERS,
+            verdict: pass ? "pass" : "fail",
+            rests: Single.restsOf(graph, claim),
+          })
+        })
   const result = { judgment: judgment.objectId, verdict: input.verdict, rests: group.rests.length }
-  const written = Receipt.commit(store, call, started, stored("evidence.thin", input, result), [judgment])
+  const written = Receipt.commit(store, call, started, stored("evidence.thin", input, result), [judgment, ...answers])
   return { ...result, receipt: written.receipt.objectId }
 }
 
+export interface GapInput {
+  readonly subquestion: string
+  readonly missing: string
+  readonly searched: readonly string[]
+  readonly close: string
+  /** What is missing in two or more wordings, when or where, and its unit: what the program searches for. */
+  readonly wordings?: readonly string[]
+  readonly when_where?: readonly string[]
+  readonly unit?: readonly string[]
+  readonly dismissed?: readonly Missing.Dismissal[]
+}
+
 /**
- * Records that a sub-question could not be answered. A gap names the searches it rests on, by their receipts, and how
- * to close it; the contract refuses one without them.
+ * Records that a sub-question, or a fact it asks for, could not be answered. A gap names the searches it rests on, by
+ * their receipts, and how to close it; the contract refuses one without them.
+ *
+ * With `missing-claims` on, the program searches every readable source first (see `missing.ts`). While a source that
+ * comes close is neither quoted nor dismissed the gap is not recorded, and the passages come back instead. The gap then
+ * rests on that search as well, and its words are the program's; the agent's own are its reason. `last` records it
+ * whatever is left, as not checked.
  */
-export function gap(
-  store: Store.Store,
-  call: Call,
-  input: {
-    readonly subquestion: string
-    readonly missing: string
-    readonly searched: readonly string[]
-    readonly close: string
-  },
-) {
+export function gap(store: Store.Store, call: Call, input: GapInput, last = false) {
   const started = Receipt.now(call)
   const graph = store.graph()
   const protocol = protocolOf(graph, call.context.run)
   if (protocol === undefined) throw new Error("a gap belongs to a sub-question of the run's protocol; write it first")
   known(protocol, input.subquestion)
-  if (input.searched.length === 0) throw new Error("a gap names the searches it rests on, by their receipts")
-  const searched = input.searched.map((objectId) => ResearchRecord.refOf(head(graph, objectId, "receipt")))
+  const checks = Switches.on("missing-claims")
+  if (input.searched.length === 0 && !checks) throw new Error("a gap names the searches it rests on, by their receipts")
+  const named = input.searched.map((objectId) => ResearchRecord.refOf(head(graph, objectId, "receipt")))
+  const late = last || budget(graph, call.context.run).over
+  const settled = !checks
+    ? undefined
+    : Missing.settle(store, call, {
+        subquestion: input.subquestion,
+        terms: Missing.termsOf(input, late),
+        dismissed: input.dismissed ?? [],
+        last: late,
+      })
+  if (settled !== undefined && "asked" in settled) {
+    const written = Receipt.commit(store, call, started, stored("evidence.gap", input, settled.round), [])
+    return {
+      asked: settled.asked,
+      searched: settled.searched,
+      unquoted: settled.unquoted,
+      unreadable: settled.unreadable,
+      receipt: written.receipt.objectId,
+    }
+  }
+  const checked = settled?.checked
+  const searched = [
+    ...new Map(
+      [...named, ...(settled === undefined ? [] : [settled.sweep])].map((ref) => [Ref.key(ref), ref]),
+    ).values(),
+  ]
+  const missing = checked?.sentence ?? input.missing
   const judgment = authored(store, call, "judgment", Receipt.objectId("judgment"), {
     type: "gap",
     reason: input.missing,
     protocol: ResearchRecord.refOf(protocol),
     subquestion: input.subquestion,
-    missing: input.missing,
+    missing,
     searched: searched.toSorted(Ref.compare),
     close: input.close,
   })
-  const result = { gap: judgment.objectId }
+  const result = { gap: judgment.objectId, ...(checked === undefined ? {} : { check: checked }) }
   const written = Receipt.commit(store, call, started, stored("evidence.gap", input, result), [judgment])
   return { ...result, receipt: written.receipt.objectId }
 }
@@ -761,7 +870,9 @@ export function status(graph: Graph.Graph, run: string, now = new Date(), usage?
         "send the critic with the claim's id; it attaches each detractor to the claim, or records that its searches found none",
     }))
   // Whether each sub-question's evidence is enough is the critic's call, made once its evidence is in. Evidence it
-  // judged thin is owed stronger evidence, or a gap naming the search for it.
+  // judged thin is owed stronger evidence, or a gap naming the search for it, unless a claim there answers the
+  // sub-question by the critic's own word: that one is stated with its limit.
+  const stated = new Set(Single.facts(graph, run).map((fact) => fact.subquestion))
   const unjudged = Integrity.thinGroups(graph, run).flatMap((group) => {
     const subquestion = group.subquestion === undefined ? {} : { subquestion: group.subquestion }
     if (group.judgment === undefined)
@@ -772,6 +883,7 @@ export function status(graph: Graph.Graph, run: string, now = new Date(), usage?
           close: `send the critic with ${group.subject} and its claims; it judges whether the evidence is enough with evidence_thin`,
         },
       ]
+    if (group.subquestion !== undefined && stated.has(group.subquestion)) return []
     if (group.judgment.body.verdict === "fail" && group.gap === undefined)
       return [
         {
@@ -999,6 +1111,20 @@ function holes(models: readonly ResearchRecord.Revision<"receipt">[]) {
 }
 
 /** A claim of the run as an agent reads it: its words, its tier, and each quote with the address it was cut from. */
+/** The run's quotes no claim cites, or one session's, each with its words and where it was cut. */
+export function looseQuotes(store: Store.Reader, run: string, session?: string) {
+  if (!Switches.on("unused-findings")) return []
+  const graph = store.graph()
+  return Unused.quotes(graph, run, session).map((fragment) => {
+    const place = placeOf(store, graph, fragment)
+    return {
+      fragment: fragment.objectId,
+      quote: fragment.body.selector.quote,
+      address: "address" in place ? place.address : undefined,
+    }
+  })
+}
+
 export interface Listed {
   readonly claim: string
   readonly text: string
@@ -1141,12 +1267,20 @@ export function replay(store: Store.Reader, run: string | undefined) {
     script: Replay.engines(Compute.replay, Script.replay),
     // A search reads its stored answers again: the works it recorded must be the ones they list.
     recheck: Searched.recheck,
-    rerun: (tool, version, input) =>
-      Integrity.rerun(store)(tool, version, input) ??
-      Ratings.rerun(store)(tool, version, input) ??
-      Contrary.rerun(store)(tool, version, input),
+    rerun: rerun(store),
     ...(run === undefined ? {} : { run }),
   })
+}
+
+/** Every check the program can run again from a receipt: the rerun a replay of a research record needs. */
+export function rerun(store: Store.Reader) {
+  return (tool: string, version: string, input: Uint8Array) =>
+    Integrity.rerun(store)(tool, version, input) ??
+    Ratings.rerun(store)(tool, version, input) ??
+    Contrary.rerun(store)(tool, version, input) ??
+    Unused.rerun(store)(tool, version, input) ??
+    Missing.rerun(store)(tool, version, input) ??
+    Single.rerun(store)(tool, version, input)
 }
 
 export { facts }
@@ -1154,6 +1288,8 @@ export { facts }
 export interface Sentence {
   readonly text: string
   readonly claim?: string
+  /** The gap the sentence discloses: the program writes its words. */
+  readonly gap?: string
 }
 
 /**
@@ -1164,7 +1300,7 @@ export interface Sentence {
 export function answer(
   store: Store.Store,
   call: Call,
-  input: { readonly sentences: readonly Sentence[] },
+  input: { readonly sentences: readonly Sentence[]; readonly leave_out?: readonly Unused.LeftOut[] },
   usage?: RunUsage,
 ) {
   const started = Receipt.now(call)
@@ -1175,7 +1311,9 @@ export function answer(
   const account = status(graph, call.context.run, new Date(), usage).account
   if (account.asked.length === 0) throw new Error("an answer belongs to a run with a protocol; write it first")
   if (account.missing.length > 0) throw new Error(unaccounted(graph, call.context.run, account))
-  const claims = input.sentences.map((sentence) =>
+  const named = Switches.on("missing-claims") ? gapsNamed(store, graph, call.context.run, input.sentences) : undefined
+  const sentences = named?.sentences ?? input.sentences
+  const claims = sentences.map((sentence) =>
     sentence.claim === undefined ? undefined : head(graph, sentence.claim, "claim"),
   )
   // What the run had spent when it answered, kept with the answer: a later read has no session usage to recount.
@@ -1185,8 +1323,9 @@ export function answer(
   const checked: Integrity.Input = {
     run: call.context.run,
     asOfSeq: graph.lastSeq,
-    sentences: input.sentences.map((sentence, index) => ({
-      text: sentence.text,
+    sentences: sentences.map((sentence, index) => ({
+      // A gap's sentence is the program's, and counts the sources it searched: the writer states no number there.
+      text: named?.gaps[index] === undefined ? sentence.text : "",
       claim: claims[index] === undefined ? ("none" as const) : ResearchRecord.refOf(claims[index]),
     })),
     budgetOver: spentThen.over,
@@ -1203,9 +1342,61 @@ export function answer(
     over: spentThen.over,
     last: !roomToRewrite(spentThen),
   })
+  // A sentence that says the library lacks something must name a gap, whose words the program has already put in.
+  const missing =
+    named === undefined
+      ? undefined
+      : Missing.record(store, call, {
+          run: checked.run,
+          asOfSeq: checked.asOfSeq,
+          of: "answer",
+          sentences: sentences.map((sentence, index) => ({ text: sentence.text, gap: named.gaps[index] ?? "none" })),
+          texts: named.texts,
+          over: spentThen.over,
+          last: !roomToRewrite(spentThen),
+        })
+  // A claim the run wrote and the draft does not use goes back to the writer once, with the other refusals.
+  const unused = !Switches.on("unused-findings")
+    ? undefined
+    : Unused.record(store, call, {
+        run: checked.run,
+        asOfSeq: checked.asOfSeq,
+        sentences: checked.sentences,
+        leftOut: input.leave_out ?? [],
+        last: !roomToRewrite(spentThen),
+        critic: Critic.pin(store.algorithm).digest,
+      })
+  // A fact the critic says a quote answers, on evidence it judged thin, is stated with that limit: the thin finding on
+  // it no longer blocks, and a draft that withholds it is sent back.
+  const single = !Switches.on("single-source")
+    ? undefined
+    : Single.record(store, call, {
+        run: checked.run,
+        asOfSeq: checked.asOfSeq,
+        sentences: checked.sentences.map((sentence, index) => ({
+          text: sentences[index]!.text,
+          claim: sentence.claim,
+          gap: named?.gaps[index] ?? "none",
+        })),
+        leftOut: input.leave_out ?? [],
+        over: spentThen.over,
+        last: !roomToRewrite(spentThen),
+        critic: Critic.pin(store.algorithm).digest,
+      })
+  const blocking = Integrity.blocking(verdict).filter(
+    (finding) => finding.check !== Integrity.THIN || single?.output.excused.includes(finding.key) !== true,
+  )
+  const advice =
+    single !== undefined && blocking.some((finding) => finding.check === Integrity.THIN)
+      ? Single.advice(single.output)
+      : []
   const refusals = [
-    ...(Integrity.blocking(verdict).length > 0 ? [Integrity.refusal(verdict, verdictArtifact.objectId)] : []),
+    ...(blocking.length > 0 ? [Integrity.refusal(verdict, verdictArtifact.objectId, blocking)] : []),
+    ...advice,
+    ...(single === undefined ? [] : [Single.refusal(single.output) ?? []].flat()),
     ...(contrary === undefined ? [] : [Contrary.refusal(contrary.output, contrary.artifact.objectId) ?? []].flat()),
+    ...(missing === undefined ? [] : [Missing.refusal(missing.output) ?? []].flat()),
+    ...(unused === undefined ? [] : [Unused.refusal(unused.output) ?? []].flat()),
   ]
   if (refusals.length > 0) throw new Error(refusals.join("\n\n"))
   // The cited sources' authority ratings, recorded under the rubric this build pins; the answer names them.
@@ -1222,9 +1413,11 @@ export function answer(
   const output = store.admit(
     new TextEncoder().encode(
       Canonical.json({
-        sentences: input.sentences.map((sentence, index) => ({
+        sentences: sentences.map((sentence, index) => ({
           text: sentence.text,
           claim: claims[index] === undefined ? "none" : ResearchRecord.refOf(claims[index]),
+          ...(named?.gaps[index] === undefined ? {} : { gap: named.gaps[index] }),
+          ...limitOf(single?.output, claims[index]),
         })),
       }),
     ),
@@ -1240,6 +1433,9 @@ export function answer(
       ...inputs,
       ResearchRecord.refOf(verdictArtifact),
       ...(contrary === undefined ? [] : [ResearchRecord.refOf(contrary.artifact)]),
+      ...(missing === undefined ? [] : [ResearchRecord.refOf(missing.artifact)]),
+      ...(unused === undefined ? [] : [ResearchRecord.refOf(unused.artifact)]),
+      ...(single === undefined ? [] : [ResearchRecord.refOf(single.artifact)]),
       ...(rated === undefined ? [] : [ResearchRecord.refOf(rated.artifact)]),
     ].toSorted(Ref.compare),
     output: { digest: output, schema: "research-answer@1", mediaType: "application/json" },
@@ -1260,13 +1456,60 @@ export function answer(
       view(store, {
         answer: result.answer,
         run: call.context.run,
-        sentences: input.sentences,
+        sentences: sentences.map((sentence, index) => ({
+          text: sentence.text,
+          ...(named?.gaps[index] === undefined ? {} : { gap: named.gaps[index] }),
+        })),
         claims,
         spent: spentThen,
         integrity: { artifact: verdictArtifact.objectId, verdict },
         ...(contrary === undefined ? {} : { contrary: contrary.output }),
+        ...(missing === undefined ? {} : { missing: missing.output }),
+        ...(unused === undefined ? {} : { unused: unused.output }),
+        ...(single === undefined ? {} : { single: single.output }),
         ...(rated === undefined ? {} : { ratings: rated.output }),
       }),
+    ),
+  }
+}
+
+/** What an answer says of a sentence that rests on a fact with thin evidence, stored with the sentence. */
+function limitOf(output: Single.Output | undefined, claim: ResearchRecord.Revision<"claim"> | undefined) {
+  const fact = claim && output?.facts.find((item) => Ref.equals(item.claim, ResearchRecord.refOf(claim)))
+  return fact === undefined ? {} : { limit: fact.limit }
+}
+
+/**
+ * The gaps a draft's sentences name, each sentence's words replaced by the program's. A gap's id given as a claim, and a
+ * gap's own sentence copied without its id, are read as naming it.
+ */
+function gapsNamed(store: Store.Reader, graph: Graph.Graph, run: string, sentences: readonly Sentence[]) {
+  const { texts } = Sweep.library(graph)
+  const states = Missing.states(store, graph, run, texts)
+  const found = sentences.map((sentence) => {
+    const id = sentence.gap?.trim() || undefined
+    const claim = sentence.claim
+    if (id === undefined)
+      return states.find(
+        (state) => state.gap.objectId === claim || (claim === undefined && state.sentence === sentence.text.trim()),
+      )
+    if (claim !== undefined && claim !== "" && claim !== id)
+      throw new Error("a sentence names a claim or a gap, not both: give each its own sentence")
+    const state = states.find((item) => item.gap.objectId === id)
+    if (state === undefined)
+      throw new Error(
+        `${id} is not a gap of this run.${states.length === 0 ? " It recorded none." : ` Its gaps: ${states.map((item) => item.gap.objectId).join(", ")}`}`,
+      )
+    return state
+  })
+  return {
+    texts,
+    gaps: found.map((state) => state?.gap),
+    sentences: sentences.map(
+      (sentence, index): Sentence =>
+        found[index] === undefined
+          ? { text: sentence.text, ...(sentence.claim === undefined ? {} : { claim: sentence.claim }) }
+          : { text: found[index].sentence },
     ),
   }
 }
@@ -1361,7 +1604,7 @@ export function view(
   input: {
     readonly answer: string
     readonly run: string
-    readonly sentences: readonly { readonly text: string }[]
+    readonly sentences: readonly { readonly text: string; readonly gap?: Ref.Exact }[]
     readonly claims: AnswerClaims
     readonly spent?: Budget
     readonly usage?: RunUsage
@@ -1369,6 +1612,12 @@ export function view(
     readonly integrity?: { readonly artifact: string; readonly verdict: Integrity.Verdict }
     /** The check for sentences that call contrary evidence missing, when it found one. */
     readonly contrary?: Contrary.Output
+    /** The check for sentences that say something is missing, when it found one or the run recorded a gap. */
+    readonly missing?: Missing.Output
+    /** The check for claims the answer does not use, when it left any out. */
+    readonly unused?: Unused.Output
+    /** The check for facts on thin evidence, when the run had any. */
+    readonly single?: Single.Output
     /** The cited sources' ratings the answer was composed under; absent for an answer written before them. */
     readonly ratings?: { readonly asOfSeq: number; readonly ratings: readonly Rating.Rated[] }
     /** The independent reviews of the answer; absent when none was recorded. */
@@ -1496,9 +1745,20 @@ export function view(
       item.sources,
     ]),
   )
+  const unproven = new Set(input.missing === undefined ? [] : Missing.unresolved(input.missing))
+  const withheld = input.single === undefined ? [] : Single.unresolved(input.single)
+  const withholds = new Set(withheld.map((finding) => finding.sentence))
   const sentences = input.sentences.map((sentence, index): AnswerRender.Sentence => {
     const item = input.claims[index]
-    const contrary = denied.has(index + 1) ? { contrary: denied.get(index + 1)! } : {}
+    const { gap } = sentence
+    const state = gap === undefined ? undefined : input.missing?.gaps.find((entry) => Ref.equals(entry.gap, gap))
+    const contrary = {
+      ...(denied.has(index + 1) ? { contrary: denied.get(index + 1)! } : {}),
+      ...(unproven.has(index + 1) ? { unproven: true } : {}),
+      ...(gap === undefined ? {} : { gap: state?.status ?? ("unchecked" as const) }),
+      ...(withholds.has(index + 1) ? { withheld: true } : {}),
+      ...limitOf(input.single, item),
+    }
     if (item === undefined) return { text: sentence.text, tier: "unsupported", sources: [], unbacked: [], ...contrary }
     const claim = built.get(order.get(Ref.key(ResearchRecord.refOf(item)))!)!
     return {
@@ -1567,6 +1827,18 @@ export function view(
       close: item.close,
     }
   }
+  // A gap recorded for a fact the answer does state, such as one written before its quote was found.
+  const statedIn = (gap: { readonly subquestion: string; readonly missing: string }) => {
+    const found = input.single?.gaps.find(
+      (item) => item.subquestion === gap.subquestion && item.missing === gap.missing,
+    )
+    const number = found && order.get(Ref.key(found.claim))
+    return number === undefined ? {} : { stated: number }
+  }
+  const silent = withheld.filter((finding) => finding.how === "left out")
+  const leftOut = (input.unused === undefined ? [] : Unused.leftOut(input.unused)).filter(
+    (item) => !silent.some((finding) => finding.text === item.text),
+  )
   return {
     answer: input.answer,
     run: input.run,
@@ -1582,16 +1854,28 @@ export function view(
               subquestion: subquestions.get(gap.subquestion) ?? gap.subquestion,
               missing: gap.missing,
               close: gap.close,
+              ...statedIn(gap),
             },
           ]
         : [],
     ),
+    ...(input.unused === undefined ? {} : { leftOut }),
+    ...(silent.length === 0
+      ? {}
+      : { withheld: silent.map((finding) => ({ text: finding.text, limit: finding.limit })) }),
     open: owed.open.map(owing),
     unfinished: owed.unfinished.map(owing),
     denied: denials(store, input.run).map((item) => ({
       detail: `${item.agent}: ${item.action}${item.resources.length === 0 ? "" : ` ${item.resources.join(", ")}`}`,
     })),
-    ...(input.integrity === undefined ? {} : { integrity: integrityView(input.integrity) }),
+    ...(input.integrity === undefined
+      ? {}
+      : {
+          integrity: integrityView({
+            ...input.integrity,
+            verdict: Single.excuse(input.integrity.verdict, input.single),
+          }),
+        }),
     ...(input.reviews === undefined || input.reviews.length === 0 ? {} : { reviews: input.reviews }),
   }
 }

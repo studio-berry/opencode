@@ -61,6 +61,7 @@ const gap = await tools.evidence.gap({
   missing: "No source measures trade.",
   searched: [search.receipt],
   close: "Search the trade literature.",
+  wordings: ["tariff schedule", "customs duty"],
 })
 const status = await tools.research.status({})
 const check = await tools.evidence.check({})
@@ -266,7 +267,7 @@ describe("research tools", () => {
           id: "call_research_thin",
           name: "execute",
           input: {
-            code: `return await tools.evidence.thin({ subquestion: "unions", claims: [${JSON.stringify(out.claim.claim)}], verdict: "enough", reason: "The full text states the share." })`,
+            code: `return await tools.evidence.thin({ subquestion: "unions", claims: [${JSON.stringify(out.claim.claim)}], answers: [${JSON.stringify(out.claim.claim)}], verdict: "enough", reason: "The full text states the share." })`,
           },
         },
       })

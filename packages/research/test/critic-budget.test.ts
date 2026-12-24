@@ -217,6 +217,7 @@ async function standard(subquestions: readonly { id: string; text: string }[] = 
         missing: "The full text of the primary study.",
         searched: [search.objectId],
         close: "Add the primary study by file.",
+        wordings: ["variance decomposition appendix", "reweighting counterfactual"],
       })
     },
     budget: () => Evidence.budget(store.graph(), started.run),

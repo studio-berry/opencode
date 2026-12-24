@@ -6,8 +6,11 @@ import { AnswerRender } from "./answer-render.js"
 import { Contrary } from "./contrary.js"
 import { Evidence } from "./evidence.js"
 import { Integrity } from "./integrity.js"
+import { Missing } from "./missing.js"
 import { Ratings } from "./ratings.js"
 import { Review } from "./review.js"
+import { Single } from "./single.js"
+import { Unused } from "./unused.js"
 
 /**
  * Answers read back from the record, with no model and no session: what `opencode research export` writes and what a
@@ -79,16 +82,25 @@ export function read(store: Store.Reader, answer: Stored | string): AnswerRender
     ...(recorded?.budget === undefined ? {} : { spent: recorded.budget }),
     ...integrityOf(store, graph, stored.artifact),
     ...contraryOf(store, graph, stored.artifact),
+    ...missingOf(store, graph, stored.artifact),
+    ...unusedOf(store, graph, stored.artifact),
+    ...singleOf(store, graph, stored.artifact),
     ...ratingsOf(store, graph, stored.artifact),
     ...reviewsOf(graph, { ...stored, sentences: decoded.sentences }),
   })
 }
 
-/** The stored answer's sentences, each with the exact claim revision it cites, from the answer artifact. */
+/** The stored answer's sentences, each with the exact claim revision it cites or the gap it discloses, from the answer artifact. */
 export function sentencesOf(store: Store.Reader, stored: Stored) {
   return (
     json(store, stored.artifact.body.output.digest) as {
-      readonly sentences: readonly { readonly text: string; readonly claim: Ref.Exact | "none" }[]
+      readonly sentences: readonly {
+        readonly text: string
+        readonly claim: Ref.Exact | "none"
+        readonly gap?: Ref.Exact
+        /** What the program says of a fact on thin evidence, after the sentence. */
+        readonly limit?: string
+      }[]
     }
   ).sentences
 }
@@ -140,6 +152,24 @@ function integrityOf(store: Store.Reader, graph: Graph.Graph, artifact: Research
 function contraryOf(store: Store.Reader, graph: Graph.Graph, artifact: ResearchRecord.Revision<"artifact">) {
   const output = Contrary.ofAnswer(store, graph, artifact)
   return output === undefined ? {} : { contrary: output }
+}
+
+/** The check for sentences that say something is missing, if it found one or read a gap when the answer was written. */
+function missingOf(store: Store.Reader, graph: Graph.Graph, artifact: ResearchRecord.Revision<"artifact">) {
+  const output = Missing.ofAnswer(store, graph, artifact)
+  return output === undefined ? {} : { missing: output }
+}
+
+/** The claims the answer left out, if the check found any when it was written. */
+function unusedOf(store: Store.Reader, graph: Graph.Graph, artifact: ResearchRecord.Revision<"artifact">) {
+  const output = Unused.ofAnswer(store, graph, artifact)
+  return output === undefined ? {} : { unused: output }
+}
+
+/** The check for facts on thin evidence, if the run had any when the answer was written. */
+function singleOf(store: Store.Reader, graph: Graph.Graph, artifact: ResearchRecord.Revision<"artifact">) {
+  const output = Single.ofAnswer(store, graph, artifact)
+  return output === undefined ? {} : { single: output }
 }
 
 /** The cited sources' ratings the answer was composed under, if it was written with them. */

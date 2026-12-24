@@ -9,6 +9,7 @@ import type { Permission } from "@opencode/schema/permission"
 import { Skill } from "@opencode/schema/skill"
 import { Arm } from "./arm.js"
 import { FILES } from "./skill-files.js"
+import { Switches } from "./switches.js"
 
 /**
  * The research method skills. Each is a folder under `packages/research/skills/<id>/`: a SKILL.md (frontmatter,
@@ -228,7 +229,7 @@ export const LEAN_PIN = "lean-prompt"
  * What a receipt pins for a call by `agent`: each skill's id and its files, SKILL.md as the method text the agent is
  * given (so the defaults' pins are those of every record before skills became selectable). In the full arm the skills are pasted into the
  * agent's instructions; in the lean arm they are only offered through the skill tool, and the receipt also pins the
- * lean instructions (`lean-prompt`), so a record says which arm wrote it.
+ * lean instructions (`lean-prompt`), so a record says which arm wrote it. What was switched off is pinned in either arm.
  */
 export function sources(
   agent: string,
@@ -241,8 +242,12 @@ export function sources(
   }))
   const role = roleOf(agent)
   const lean = role === undefined ? undefined : Arm.LEAN[role]
-  if (arm !== "lean" || lean === undefined) return pinned
-  return [...pinned, { name: LEAN_PIN, files: { "PROMPT.md": lean } }]
+  if (role === undefined) return pinned
+  return [
+    ...pinned,
+    ...(arm !== "lean" || lean === undefined ? [] : [{ name: LEAN_PIN, files: { "PROMPT.md": lean } }]),
+    ...Switches.pins(),
+  ]
 }
 
 /**

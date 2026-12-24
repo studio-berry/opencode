@@ -28,6 +28,11 @@ import path from "node:path"
 import { Answer } from "./answer.js"
 import { AnswerRender } from "./answer-render.js"
 import { Evidence } from "./evidence.js"
+import { Repeats } from "./repeats.js"
+import { Single } from "./single.js"
+import { Switches } from "./switches.js"
+import { Missing } from "./missing.js"
+import { Unused } from "./unused.js"
 import { GATE, local } from "./gate.js"
 import { Integrity } from "./integrity.js"
 import { Review } from "./review.js"
@@ -116,6 +121,96 @@ export const refusal = (message: string, quiet: boolean) =>
 /** Every passage is fenced and addressed, so text from a source reads as data and is cited by its address. */
 const passage = (item: { readonly address: string; readonly text: string; readonly page?: number }) =>
   `<passage address="${item.address}"${item.page === undefined ? "" : ` page="${item.page}"`}>\n${item.text}\n</passage>`
+
+/** A searched paragraph with its sentences numbered as `library_read` numbers them, so one can be quoted from here. */
+const numbered = (item: {
+  readonly address: string
+  readonly text: string
+  readonly page?: number
+  readonly sentences: readonly { readonly sentence: number; readonly text: string }[]
+}) =>
+  item.sentences.length === 0
+    ? passage(item)
+    : item.sentences.length === 1
+      ? passage({ ...item, address: `${item.address}/s${item.sentences[0]!.sentence}` })
+      : passage({ ...item, text: item.sentences.map((each) => `[s${each.sentence}] ${each.text}`).join(" ") })
+
+/** A paragraph the model already has in full: its address and the sentence closest to the query, to quote from. */
+const repeated = (
+  item: { readonly address: string },
+  sentences: readonly { readonly sentence: number; readonly text: string }[],
+  query: string,
+) => {
+  const nearest = Find.closest(sentences, query)
+  return `<passage address="${item.address}" repeated="in full in another result">\n${nearest === undefined ? "" : `[s${nearest.sentence}] ${nearest.text}`}\n</passage>`
+}
+
+/** Input fields only offered while their switch is on. */
+const when = <F extends Schema.Struct.Fields>(name: Switches.Name, fields: F): F =>
+  Switches.on(name) ? fields : ({} as F)
+
+/** The sentences on either side of a quote, so a quote cut one sentence off is seen and cut again. */
+const besideLines = (beside: ReturnType<typeof Evidence.quote>["beside"]) =>
+  (["before", "after"] as const).flatMap((side) => {
+    const item = beside[side]
+    return item === undefined
+      ? []
+      : [`Not in the quote, the sentence ${side} (${item.address}): ${Unused.clip(item.text)}`]
+  })
+
+/** What an agent gets instead of a gap: the passages that come close, and what to do with each source. */
+const openLines = (open: Extract<ReturnType<typeof Evidence.gap>, { readonly asked: unknown }>) => [
+  `${Missing.OPEN}. The program searched ${open.searched === 1 ? "the 1 readable source" : `all ${open.searched} readable sources`} for this, and ${open.asked.length === 1 ? "1 source comes" : `${open.asked.length} sources come`} close. If a passage states it, quote it with evidence_quote and write the claim: then nothing is missing. If not, call evidence_gap again with the same fields and name each of these sources in dismissed with the reason: ${Missing.REASONS.join(", ")}.`,
+  ...open.asked.map((source) =>
+    [
+      `${source.short}: ${source.title}`,
+      ...(source.passages.length === 0
+        ? ["(its passages were given before; it still needs a quote or a reason)"]
+        : source.passages.map(
+            ({ address, excerpt }) =>
+              `<match address="${address}">\n${[
+                ...(excerpt.beside === undefined ? [] : [excerpt.beside]),
+                ...excerpt.sentences.map((sentence) => `[s${sentence.number}] ${sentence.text}`),
+              ].join("\n")}\n</match>`,
+          )),
+    ].join("\n"),
+  ),
+  ...(open.unquoted.length === 0 ? [] : [`Sources this run has quoted nothing from: ${open.unquoted.join(", ")}`]),
+  ...(open.unreadable.length === 0 ? [] : [`Sources with no text to search: ${open.unreadable.join(", ")}`]),
+]
+
+/** Gaps to look at again: a source added since a gap was checked holds passages that come close. */
+const staleLines = (states: readonly Missing.State[]) =>
+  states.flatMap((state) =>
+    state.status === "stale"
+      ? [
+          `- gap ${state.gap.objectId}: sources added since it was checked come close. To close: record it again with evidence_gap, or quote what they say.`,
+        ]
+      : [],
+  )
+
+/** The facts the answer states although their evidence was judged thin: no gap is owed for them. */
+const factLines = (facts: readonly Single.Fact[]) =>
+  facts.map(
+    (fact) =>
+      `- ${fact.subquestion}: claim ${fact.claim.objectId} answers it on thin evidence, so the answer states it with that limit ("${fact.limit}"). More evidence would lift the limit; no gap is needed for it.`,
+  )
+
+/** How many quotes no claim cites are printed: the newest, since those are what the agent is working on. */
+const LOOSE = 6
+
+const looseLines = (quotes: ReturnType<typeof Evidence.looseQuotes>) =>
+  quotes.length === 0
+    ? []
+    : [
+        `${quotes.length === 1 ? "1 quote is" : `${quotes.length} quotes are`} on no claim yet${quotes.length > LOOSE ? `; the newest ${LOOSE}` : ""}. Cite each that bears on a sub-question in a claim; leave the rest:`,
+        ...quotes
+          .slice(-LOOSE)
+          .map(
+            (item) =>
+              `- ${item.fragment}${item.address === undefined ? "" : ` (${item.address})`}: ${Unused.clip(item.quote, 160)}`,
+          ),
+      ]
 
 export const install = Effect.fn("ResearchTools.install")(function* (
   ctx: Pick<Context, "tool" | "permission" | "session" | "location">,
@@ -231,6 +326,9 @@ export const install = Effect.fn("ResearchTools.install")(function* (
    * stopped (`until`), and the model calls it has made since `reads`. In milliseconds since the epoch.
    */
   const readers = new Map<Session.ID, { readonly reads: number; readonly until: number; readonly writes: number }>()
+  const repeats = Repeats.make()
+  if (Switches.on("repeated-passages"))
+    yield* ctx.session.hook("context", (event) => Effect.sync(() => repeats.note(event.sessionID, event.messages)))
   yield* ctx.session.hook("prompt", (event) =>
     tokensOf(event.sessionID).pipe(
       Effect.map((usage) => {
@@ -515,6 +613,28 @@ export const install = Effect.fn("ResearchTools.install")(function* (
         Effect.as(Effect.logWarning("research could not count a critic's calls", { cause }), undefined),
       ),
     )
+
+  /**
+   * Whether an agent has no model calls to spare for another look before it records a gap: past the wrap-up, a reader at
+   * the end of its time, or a critic near the calls kept for its judgment.
+   */
+  const lastTry = (sessionID: Session.ID, agent: string) =>
+    Switches.on("missing-claims")
+      ? Effect.gen(function* () {
+          if (agent === "critic") {
+            const left = yield* criticLeft(sessionID)
+            if (left !== undefined && left < CRITIC_VERDICTS + 2) return true
+          }
+          const spent = yield* spentBy(sessionID)
+          if (spent?.over === true) return true
+          if (agent !== "reader") return false
+          const own = readers.get(sessionID)
+          return (
+            spent?.readersStopped === true ||
+            (own !== undefined && (Date.now() >= own.until || own.writes >= READER_WRITES - 1))
+          )
+        })
+      : Effect.succeed(false)
 
   /** Counts a reader's model call against its time, which its first one sets from the time left before the wrap-up. */
   const time = (sessionID: Session.ID, spent: Evidence.Budget, run: string) => {
@@ -1198,7 +1318,17 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
     editor.add({
       name: "search",
-      description: "Paragraphs ranked by how well they match a query. Returns a receipt id a gap can cite.",
+      description: [
+        Switches.on("sentence-numbers")
+          ? "Paragraphs ranked by how well they match a query, with each sentence numbered: [s4] in ab12:3/p2 is quoted as ab12:3/p2/s4."
+          : "Paragraphs ranked by how well they match a query.",
+        ...(Switches.on("repeated-passages")
+          ? [
+              "A paragraph another result already gave you in full comes back as its address and closest sentence; library_read prints it again.",
+            ]
+          : []),
+        "Returns a receipt id a gap can cite.",
+      ].join(" "),
       options: { namespace: "library", permission: "library" },
       input: Schema.Struct({
         query: Schema.String,
@@ -1213,13 +1343,22 @@ export const install = Effect.fn("ResearchTools.install")(function* (
           const written = Receipt.commit(store(), call, started, stored("library.search", input, result), [])
           return { ...result, receipt: written.receipt.objectId }
         }).pipe(
-          Effect.map((result) => ({
-            output: result,
-            content: [
-              ...result.hits.map(passage),
+          Effect.map((result) => {
+            // A Code Mode program gets the output, not this text, so nothing it finds counts as shown.
+            const once = Switches.on("repeated-passages") && tool.codemode !== true
+            const content = [
+              ...result.hits.map((hit) => {
+                const sentences = Find.numbered(store(), hit.address)
+                const full = Switches.on("sentence-numbers") ? numbered({ ...hit, sentences }) : passage(hit)
+                if (!once || !repeats.holds(tool.sessionID, full)) return full
+                const short = repeated(hit, sentences, input.query)
+                return short.length < full.length ? short : full
+              }),
               `${result.searched} paragraphs searched; receipt ${result.receipt}`,
-            ].join("\n\n"),
-          })),
+            ].join("\n\n")
+            if (once) repeats.add(tool.sessionID, content)
+            return { output: result, content }
+          }),
         ),
     })
 
@@ -1269,11 +1408,19 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
     editor.add({
       name: "quote",
-      description:
-        "Cut a quote by address: the addressed sentence and, with sentences, the ones after it in its paragraph; a sentence cut off at a paragraph's end can run on into the next. Returns the fragment id a claim cites. A quoted table row comes with its table's title and column headings, copied from the source, or a line saying they were not found.",
+      description: !Switches.on("sentence-numbers")
+        ? "Cut a quote by address: the addressed sentence and, with sentences, the ones after it in its paragraph; a sentence cut off at a paragraph's end can run on into the next. Returns the fragment id a claim cites. A quoted table row comes with its table's title and column headings, copied from the source, or a line saying they were not found."
+        : "Cut a quote by address: the addressed sentence and, with sentences, the ones after it in its paragraph. Or give words copied from the source, and the program finds the sentence that holds them within the address, which may then be a paragraph, a section or a whole work. Check that the quote that comes back says what you meant to quote. A sentence cut off at a paragraph's end can run on into the next. Returns the fragment id a claim cites. A quoted table row comes with its table's title and column headings, copied from the source, or a line saying they were not found.",
       options: { namespace: "evidence", permission: "evidence" },
       input: Schema.Struct({
-        address: Schema.String,
+        address: Switches.on("sentence-numbers")
+          ? Schema.String.annotate({ description: "ab12:2/p3/s1, or with words also ab12:2/p3, ab12:2 or ab12" })
+          : Schema.String,
+        ...when("sentence-numbers", {
+          words: Schema.optional(Schema.String).annotate({
+            description: "A few words in a row from the sentence to quote, copied exactly, its figure included.",
+          }),
+        }),
         sentences: Schema.optional(Count.annotate({ description: "How many sentences, 1 to 20." })),
       }),
       output: QuoteOutput,
@@ -1285,13 +1432,14 @@ export const install = Effect.fn("ResearchTools.install")(function* (
             .catch(() => undefined),
         ).pipe(
           Effect.flatMap((table) => run(tool, (call) => Evidence.quote(store(), call, input, table))),
-          Effect.map(({ table, ...result }) => ({
+          Effect.map(({ table, beside, ...result }) => ({
             output: { ...result, ...(table === undefined ? {} : { table: AnswerRender.tableLines(table).join("\n") }) },
             content: [
               `fragment ${result.fragment} from ${result.title} at ${result.address}`,
               passage({ address: result.address, text: result.quote, page: result.page }),
               ...(table === undefined ? [] : tableLines(table)),
               ...(table === undefined || (table.title !== undefined && table.headings.length > 0) ? [] : [UNLABELLED]),
+              ...(Switches.on("sentence-numbers") ? besideLines(beside) : []),
             ].join("\n"),
           })),
         ),
@@ -1342,15 +1490,22 @@ export const install = Effect.fn("ResearchTools.install")(function* (
       }),
       output: ClaimOutput,
       execute: (input, tool) =>
-        run(tool, (call) => Evidence.claim(store(), call, input)).pipe(
-          Effect.map((result) => ({ output: result, content: `claim ${result.claim}` })),
+        run(tool, (call) => ({
+          ...Evidence.claim(store(), call, input),
+          loose: Evidence.looseQuotes(store(), call.context.run, call.context.session),
+        })).pipe(
+          Effect.map(({ loose, ...result }) => ({
+            output: result,
+            content: [`claim ${result.claim}`, ...looseLines(loose)].join("\n"),
+          })),
         ),
     })
 
     editor.add({
       name: "gap",
-      description:
-        "Record that a sub-question could not be answered: what is missing, the receipt ids of the searches it rests on, and how to close it.",
+      description: !Switches.on("missing-claims")
+        ? "Record that a sub-question could not be answered: what is missing, the receipt ids of the searches it rests on, and how to close it."
+        : "Record that a sub-question, or a fact it asks for, could not be answered from the library: what is missing, how to close it, and the wordings a source might use for it. The program searches every stored source for those wordings, tables included. If a source comes close the gap is not recorded yet and you get its passages: quote one that states the fact, or call again with that source in dismissed and the reason. The program writes the sentence the answer shows.",
       options: { namespace: "evidence", permission: "evidence" },
       input: Schema.Struct({
         subquestion: Schema.String.annotate({
@@ -1359,18 +1514,67 @@ export const install = Effect.fn("ResearchTools.install")(function* (
         missing: Schema.String,
         searched: Schema.Array(Schema.String),
         close: Schema.String,
+        ...when("missing-claims", {
+          wordings: Schema.Array(Schema.String).annotate({
+            description:
+              'What is missing, in at least two different wordings a source might print, each a few words, such as ["union membership rate", "workers in unions"]. No years or places here.',
+          }),
+          when_where: Schema.optional(Schema.Array(Schema.String)).annotate({
+            description: 'The period, place or group it is missing for, such as ["1983", "private sector"].',
+          }),
+          unit: Schema.optional(Schema.Array(Schema.String)).annotate({
+            description: 'The unit a figure would have, such as ["percent"].',
+          }),
+          dismissed: Schema.optional(
+            Schema.Array(Schema.Struct({ source: Schema.String, reason: Schema.Literals(Missing.REASONS) })),
+          ).annotate({
+            description:
+              "Only after this tool gave you passages: each source whose passages do not state the fact, by its short id, and why.",
+          }),
+        }),
       }),
-      output: GapOutput,
+      output: gapOutput(),
       execute: (input, tool) =>
-        run(tool, (call) => Evidence.gap(store(), call, input)).pipe(
-          Effect.map((result) => ({ output: result, content: `gap ${result.gap}` })),
+        Effect.flatMap(lastTry(tool.sessionID, tool.agent), (last) =>
+          run(tool, (call) => Evidence.gap(store(), call, input, last)),
+        ).pipe(
+          Effect.map((result) =>
+            "asked" in result && result.asked !== undefined
+              ? {
+                  output: {
+                    receipt: result.receipt,
+                    open: result.asked.map((source) => ({
+                      source: source.short,
+                      title: source.title,
+                      passages: source.passages.map(({ address, excerpt }) => ({
+                        address,
+                        text: excerpt.sentences.map((sentence) => sentence.text).join(" "),
+                      })),
+                    })),
+                  },
+                  content: openLines(result).join("\n\n"),
+                }
+              : {
+                  output: {
+                    gap: result.gap,
+                    receipt: result.receipt,
+                    ...(result.check === undefined ? {} : { sentence: result.check.sentence }),
+                  },
+                  content: [`gap ${result.gap}`, ...(result.check === undefined ? [] : [result.check.sentence])].join(
+                    "\n",
+                  ),
+                },
+          ),
         ),
     })
 
     editor.add({
       name: "dispute",
-      description:
-        "Attach a detractor to the claim it disputes: a fragment this session cut, with the role challenges (it contradicts the claim) or qualifies (it narrows it), and a note saying what it disputes. The answer shows it beside the claim.",
+      description: `Attach a detractor to the claim it disputes: a fragment this session cut, with the role challenges (it contradicts the claim) or qualifies (it narrows it), and a note saying what it disputes. The answer shows it beside the claim.${
+        Switches.on("single-source")
+          ? " Use challenges when the quote gives a different answer or cannot be true together with the claim, and qualifies when it only limits the claim's scope or strength: a challenged claim on thin evidence is not stated, a qualified one is, with the limit."
+          : ""
+      }`,
       options: { namespace: "evidence", permission: "evidence" },
       input: Schema.Struct({
         claim: Schema.String.annotate({ description: "The id of the claim it disputes, from research_claims." }),
@@ -1408,8 +1612,11 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
     editor.add({
       name: "thin",
-      description:
-        "Judge whether a sub-question's evidence is enough for an academic answer, once you have passed over its claims. You judge all of the run's claims on the sub-question and the evidence that counts for them, as they stand now; new evidence asks for a new judgment. The answer is refused while a sub-question's evidence is judged thin or not judged.",
+      description: `Judge whether a sub-question's evidence is enough for an academic answer, once you have passed over its claims. You judge all of the run's claims on the sub-question and the evidence that counts for them, as they stand now; new evidence asks for a new judgment. ${
+        Switches.on("single-source")
+          ? "You also say which claims answer the sub-question, a judgment apart: one that does, and that nothing contradicts, is stated in the answer even on thin evidence, with that limit. The answer is refused while it rests on any other claim of a sub-question judged thin, or one not judged."
+          : "The answer is refused while a sub-question's evidence is judged thin or not judged."
+      }`,
       options: { namespace: "evidence", permission: "evidence" },
       input: Schema.Struct({
         subquestion: Schema.optional(Schema.String).annotate({
@@ -1421,6 +1628,12 @@ export const install = Effect.fn("ResearchTools.install")(function* (
         claims: Schema.Array(Schema.String).annotate({
           description:
             "The ids of every claim you judge, as research_claims gave them: all of the sub-question's claims. Refused if a reader has added one since.",
+        }),
+        ...when("single-source", {
+          answers: Schema.Array(Schema.String).annotate({
+            description:
+              "Judge this first, and apart from how many sources there are: the ids of the claims whose own quote states what the claim says and answers the sub-question, for the same measure, group, place and period it asks about, as firmly as the claim puts it. Leave out a claim whose quote is about another year or group, or only touches the subject. An empty list if none does. That a claim rests on one source, or that a quote you attached with the role qualifies narrows it, is never a reason to leave it out.",
+          }),
         }),
         verdict: Schema.Literals(["enough", "thin"]),
         reason: Schema.String.annotate({
@@ -1438,7 +1651,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
         run(tool, (call) => Evidence.thin(store(), call, input)).pipe(
           Effect.map((result) => ({
             output: result,
-            content: `${input.subquestion ?? `claim ${input.claim}`}: evidence judged ${result.verdict} (judgment ${result.judgment})`,
+            content: `${input.subquestion ?? `claim ${input.claim}`}: evidence judged ${result.verdict} (judgment ${result.judgment})${input.answers === undefined || input.subquestion === undefined ? "" : `; ${input.answers.length === 0 ? "no claim answers it" : `answered by ${input.answers.join(", ")}`}`}`,
           })),
         ),
     })
@@ -1555,7 +1768,12 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                 return `- source ${short}: ${line}`
               },
             )
-          return { claims: listed, grades: new Map(listed.map((item) => [item.claim, gradesOf(item.claim)])) }
+          // An agent that lost its context to a summary finds here the quotes it had cut and not yet used.
+          const loose =
+            input.claim === undefined && input.subquestion === undefined
+              ? Evidence.looseQuotes(store(), call.context.run, call.context.session)
+              : []
+          return { loose, claims: listed, grades: new Map(listed.map((item) => [item.claim, gradesOf(item.claim)])) }
         }).pipe(
           Effect.map((result) => ({
             output: {
@@ -1567,7 +1785,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                 })),
               })),
             },
-            content:
+            content: [
               result.claims.length === 0
                 ? "no claims"
                 : result.claims
@@ -1585,6 +1803,8 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                       ].join("\n"),
                     )
                     .join("\n\n"),
+              ...(result.loose.length === 0 ? [] : [looseLines(result.loose).join("\n")]),
+            ].join("\n\n"),
           })),
         ),
     })
@@ -1599,8 +1819,17 @@ export const install = Effect.fn("ResearchTools.install")(function* (
       execute: (_input, tool) =>
         Effect.flatMap(runOf(tool.sessionID), usageFor).pipe(
           Effect.flatMap((usage) => Effect.map(unattendedSession(tool.sessionID), (quiet) => ({ usage, quiet }))),
-          Effect.flatMap(({ usage, quiet }) => run(tool, (call) => statusOf(call.context.run, usage, quiet))),
-          Effect.map((result) => ({
+          Effect.flatMap(({ usage, quiet }) =>
+            run(tool, (call) => ({
+              result: statusOf(call.context.run, usage, quiet),
+              stale: Switches.on("missing-claims")
+                ? staleLines(Missing.states(store(), store().graph(), call.context.run))
+                : [],
+              facts: factLines(Single.usable(store(), store().graph(), call.context.run)),
+              single: Single.latest(store(), store().graph(), call.context.run),
+            })),
+          ),
+          Effect.map(({ result, stale, facts, single }) => ({
             output: result,
             content:
               result.protocol === undefined
@@ -1614,13 +1843,17 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                     result.screening === undefined ? "" : Screening.line(result.screening),
                     ...result.open.map((item) => `- ${item.detail}. To close: ${item.close}.`),
                     result.open.length === 0 ? "nothing is open" : "",
+                    ...stale,
+                    ...facts,
                     ...(result.unfinished.length === 0
                       ? []
                       : [
                           "Left unfinished, because the budget is spent (the answer discloses these):",
                           ...result.unfinished.map((item) => `- ${item.detail}`),
                         ]),
-                    ...integrityLines(result.integrity),
+                    ...integrityLines(
+                      result.integrity === undefined ? undefined : Single.excuse(result.integrity, single),
+                    ),
                     ...reviewLines(result.review),
                     ...standingLines(result.standing),
                     ...deniedLines(result.denied),
@@ -1651,16 +1884,18 @@ export const install = Effect.fn("ResearchTools.install")(function* (
               number: index + 1,
               text: sentence.text,
               ...(sentence.claim === "none" ? {} : { claim: sentence.claim.objectId }),
+              ...(sentence.gap === undefined ? {} : { gap: sentence.gap.objectId }),
             })),
+            limits: sentences.map((sentence) => (sentence.limit === undefined ? "" : ` ${sentence.limit}`)),
           }
         }).pipe(
-          Effect.map((result) => ({
+          Effect.map(({ limits, ...result }) => ({
             output: result,
             content: [
               `answer ${result.answer}:`,
               ...result.sentences.map(
-                (item) =>
-                  `${item.number}. ${item.text} [${item.claim === undefined ? "no claim" : `claim ${item.claim}`}]`,
+                (item, index) =>
+                  `${item.number}. ${item.text}${limits[index]} [${item.claim !== undefined ? `claim ${item.claim}` : item.gap !== undefined ? `gap ${item.gap}, in the program's words` : "no claim"}]`,
               ),
             ].join("\n"),
           })),
@@ -1709,11 +1944,21 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
     editor.add({
       name: "answer",
-      description:
-        "Compose the answer: each sentence with the claim id it rests on. The program numbers the citations. In a run, only the writer may call it.",
+      description: `Compose the answer: each sentence with the claim id it rests on. The program numbers the citations. ${Switches.on("unused-findings") ? "A claim of the run that no sentence uses goes in leave_out with the reason; a draft that does neither is refused once. " : ""}${Switches.on("missing-claims") ? "To say that something was not found, give a sentence the id of the gap in gap, and no claim: the program writes its words. A sentence that says the sources lack something and names no gap is refused. " : ""}${Switches.on("single-source") ? "A claim the critic found to answer its sub-question is stated even when the evidence is thin, and the program adds that limit after the sentence; a draft that withholds it is refused. " : ""}In a run, only the writer may call it.`,
       options: { namespace: "research", permission: "research" },
       input: Schema.Struct({
-        sentences: Schema.Array(Schema.Struct({ text: Schema.String, claim: Schema.optional(Schema.String) })),
+        sentences: Schema.Array(
+          Schema.Struct({
+            text: Schema.String,
+            claim: Schema.optional(Schema.String),
+            ...when("missing-claims", { gap: Schema.optional(Schema.String) }),
+          }),
+        ),
+        ...when("unused-findings", {
+          leave_out: Schema.optional(
+            Schema.Array(Schema.Struct({ claim: Schema.String, reason: Schema.String })),
+          ).annotate({ description: "Claims the answer does not use, each with why." }),
+        }),
       }),
       output: AnswerOutput,
       execute: (input, tool) =>
@@ -1989,6 +2234,21 @@ const ClaimOutput = Schema.Struct({
 })
 
 const GapOutput = Schema.Struct({ gap: Schema.String, receipt: Schema.String })
+
+const CheckedGapOutput = Schema.Struct({
+  /** Absent while the gap is not recorded. */
+  gap: Schema.optional(Schema.String),
+  /** What the answer says of it, in the program's words. */
+  sentence: Schema.optional(Schema.String),
+  receipt: Schema.String,
+  /** The sources that come close, to be quoted or dismissed before the gap is recorded. */
+  open: Schema.optional(
+    Schema.Array(Schema.Struct({ source: Schema.String, title: Schema.String, passages: Schema.Array(Passage) })),
+  ),
+})
+
+const gapOutput = () =>
+  Switches.on("missing-claims") ? CheckedGapOutput : (GapOutput as unknown as typeof CheckedGapOutput)
 
 const CheckOutput = Schema.Struct({
   record: Schema.Struct({

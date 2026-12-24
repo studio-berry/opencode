@@ -259,7 +259,7 @@ describe("a run", () => {
     })
     expect(() =>
       Evidence.gap(lib.store, reader(), { subquestion: "education", missing: "an estimate", searched: [], close: "x" }),
-    ).toThrow("names the searches")
+    ).toThrow("at least two different wordings")
     expect(() =>
       Evidence.gap(lib.store, reader(), {
         subquestion: "educaton",
@@ -275,6 +275,7 @@ describe("a run", () => {
       missing: "a decomposition of the returns to education",
       searched: [search.objectId],
       close: "add Goldin and Katz (2008)",
+      wordings: ["college wage premium", "skill-biased technology"],
     })
     // The answer still owes a critic's pass, and the critic's judgment of whether the evidence is enough.
     expect(Evidence.status(lib.store.graph(), started.run).open).toEqual([
@@ -441,6 +442,9 @@ describe("a run", () => {
         { text: "Union decline explains about a fifth of the rise.", claim: fifth.claim },
         { text: "Density fell by two thirds.", claim: density.claim },
       ],
+      leave_out: Evidence.claimsOf(lib.store.graph(), started.run)
+        .filter((id) => id !== fifth.claim && id !== density.claim)
+        .map((claim) => ({ claim, reason: "The first claim says the same." })),
     })
     expect(answered.markdown).toContain(
       "The critic found this. Contradicts the claim (the part “Union decline explains about a fifth of the rise”): Critics point to trade rather than to union decline.",
@@ -537,6 +541,7 @@ function disclose(store: Store.Store, run: string) {
       missing: "no stored source addresses it",
       searched: [searched],
       close: "add sources on it",
+      wordings: ["tariff schedule", "customs duty"],
     })
 }
 
