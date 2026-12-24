@@ -61,6 +61,7 @@ const gap = await tools.evidence.gap({
   missing: "No source measures trade.",
   searched: [search.receipt],
   close: "Search the trade literature.",
+  wordings: ["tariff schedule", "customs duty"],
 })
 const status = await tools.research.status({})
 const check = await tools.evidence.check({})

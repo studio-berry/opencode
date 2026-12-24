@@ -17,6 +17,8 @@ export const NAMES = [
   "unused-findings",
   /** A paragraph a search already put in the conversation is not printed in full again. */
   "repeated-passages",
+  /** Every source is searched before a gap is recorded, and a statement that something is missing must name a gap. */
+  "missing-claims",
 ] as const
 export type Name = (typeof NAMES)[number]
 

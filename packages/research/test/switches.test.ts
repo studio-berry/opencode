@@ -184,6 +184,9 @@ describe("the switches", () => {
       const fields = (tool: string) => Object.keys(tools.get(tool).input.fields)
       expect(fields("evidence_quote").includes("words")).toBe(name !== "sentence-numbers")
       expect(fields("research_answer").includes("leave_out")).toBe(name !== "unused-findings")
+      expect(fields("evidence_gap").includes("wordings")).toBe(name !== "missing-claims")
+      expect(instructions("reader", "full").includes("not recorded yet")).toBe(name !== "missing-claims")
+      expect(instructions("writer", "full").includes("the id of a gap")).toBe(name !== "missing-claims")
       expect(instructions("reader", "full").includes("words copied from it")).toBe(name !== "sentence-numbers")
       expect(instructions("writer", "full").includes("leave_out")).toBe(name !== "unused-findings")
       const whole = () =>

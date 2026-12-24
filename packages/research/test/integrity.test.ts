@@ -544,6 +544,7 @@ describe("the integrity check before an answer", () => {
         missing: "a full text of Western (2011)",
         searched: [receipt],
         close: "add the article's PDF",
+        wordings: ["variance decomposition appendix", "reweighting counterfactual"],
       })
     gap(early.revision.objectId)
     expect(() => lib.compose(draft)).toThrow("thin-evidence")

@@ -110,6 +110,10 @@ export interface Sentence {
   readonly weak?: boolean
   /** The sentence says the library does not support something, and these sources' quotes on its claim disagree. */
   readonly contrary?: readonly string[]
+  /** The sentence is the program's statement of a gap, and how far the library was searched for it. */
+  readonly gap?: "checked" | "unchecked" | "stale"
+  /** The sentence says the library lacks something, and no search of every source stands behind it. */
+  readonly unproven?: boolean
 }
 
 export interface Claim {
@@ -270,14 +274,18 @@ function trimStops(text: string) {
 function tierCounts(view: View) {
   return and(
     TIERS.flatMap((tier) => {
-      const n = view.sentences.filter((sentence) => sentence.tier === tier).length
+      const n = view.sentences.filter((sentence) => sentence.gap === undefined && sentence.tier === tier).length
       return n === 0 ? [] : [`${n} ${TIER_LABEL[tier]}`]
-    }),
+    }).concat(
+      view.sentences.some((sentence) => sentence.gap !== undefined)
+        ? [`${view.sentences.filter((sentence) => sentence.gap !== undefined).length} on what was not found`]
+        : [],
+    ),
   )
 }
 
 function usedTiers(view: View) {
-  return TIERS.filter((tier) => view.sentences.some((sentence) => sentence.tier === tier))
+  return TIERS.filter((tier) => view.sentences.some((sentence) => sentence.gap === undefined && sentence.tier === tier))
 }
 
 function unbackedText(numbers: readonly string[]) {
@@ -287,6 +295,16 @@ function unbackedText(numbers: readonly string[]) {
 function contraryText(sources: readonly string[]) {
   return `the library holds evidence on both sides; ${and(sources)} ${sources.length === 1 ? "disagrees" : "disagree"} with the claim`
 }
+
+/** How a gap's sentence is marked: what the program did to find the missing fact. */
+const GAP_LABEL = {
+  checked: "gap, every source searched",
+  unchecked: "gap, not checked",
+  stale: "gap, sources added since",
+} as const
+const gapOf = (gap: string) => GAP_LABEL[gap in GAP_LABEL ? (gap as keyof typeof GAP_LABEL) : "unchecked"]
+
+const UNPROVEN = "says something is missing, which no search of every source shows"
 
 function captionOf(quote: Quote, references: ReadonlyMap<number, string>) {
   const source = trimStops(references.get(quote.source) ?? `Source ${quote.source}`)
@@ -598,11 +616,15 @@ const DENIED_HEADING = "Needed your approval"
 /** The opening line of the answer: how many sentences, how each is backed, and how to read the markers. */
 function summaryOf(view: View) {
   const denied = view.sentences.filter((sentence) => sentence.contrary !== undefined).length
+  const unproven = view.sentences.filter((sentence) => sentence.unproven === true).length
   const checks = [
     checksSummary(view.integrity),
     denied === 0
       ? ""
       : `${count(denied, "sentence")} ${denied === 1 ? "calls" : "call"} evidence missing that the library holds, and ${denied === 1 ? "is" : "are"} marked.`,
+    unproven === 0
+      ? ""
+      : `${count(unproven, "sentence")} ${unproven === 1 ? "says" : "say"} something is missing without a search of every source, and ${unproven === 1 ? "is" : "are"} marked.`,
   ]
     .filter((line) => line !== "")
     .join(" ")
@@ -627,6 +649,7 @@ function code(text: string) {
 
 /** What follows a sentence in Markdown: its note number and tier, or `unsupported`, and any number its evidence lacks. */
 function marker(sentence: Sentence) {
+  if (sentence.gap !== undefined) return ` [${gapOf(sentence.gap)}]`
   const tier = tierOf(sentence.tier)
   const backed =
     sentence.claim === undefined
@@ -637,7 +660,8 @@ function marker(sentence: Sentence) {
   const warning = sentence.unbacked.length === 0 ? "" : `; **${unbackedText(sentence.unbacked)}**`
   const weak = sentence.weak === true ? `; **${WEAK_MARK}**` : ""
   const contrary = sentence.contrary === undefined ? "" : `; **${contraryText(sentence.contrary)}**`
-  return ` [${backed}${warning}${weak}${contrary}]`
+  const unproven = sentence.unproven === true ? `; **${UNPROVEN}**` : ""
+  return ` [${backed}${warning}${weak}${contrary}${unproven}]`
 }
 
 /** The answer in Markdown: the text with a marker after each sentence, then the notes, sources and open items. */
@@ -795,6 +819,8 @@ export function chip(input: {
 
 function htmlSentence(sentence: Sentence, index: number) {
   const id = `s-${index + 1}`
+  if (sentence.gap !== undefined)
+    return `<span class="sentence" id="${id}">${escape(sentence.text)}</span> ${chip({ tone: "warning", slot: "?", label: gapOf(sentence.gap) })}`
   const tier = tierOf(sentence.tier)
   const mark =
     sentence.claim === undefined
@@ -814,6 +840,7 @@ function htmlSentence(sentence: Sentence, index: number) {
     ...(sentence.contrary === undefined
       ? []
       : [chip({ tone: "warning", slot: "!", label: contraryText(sentence.contrary) })]),
+    ...(sentence.unproven === true ? [chip({ tone: "warning", slot: "!", label: UNPROVEN })] : []),
   ].join(" ")
   return `<span class="sentence${tier === "unsupported" || sentence.claim === undefined ? " sentence-unsupported" : ""}" id="${id}">${escape(sentence.text)}</span> ${mark}${warning === "" ? "" : ` ${warning}`}`
 }

@@ -64,7 +64,8 @@ and the server's own auth. The SDK has them as `client.experimental.research.sta
    for published detractors. Each objection is a quote attached with `evidence_dispute`. When honest searching finds
    none, it records that with `evidence_stands`.
 4. **Gaps.** A sub-question that cannot be answered gets a gap (`evidence_gap`) naming the searches it rests on and how
-   to close it. Silence is not an answer.
+   to close it. Silence is not an answer. The program searches every source for what is missing before it records the
+   gap (below).
 5. **Answer.** The `writer` cannot search or read. It composes the answer from claim ids with `research_answer`, one
    claim per sentence, and the program numbers the citations. Gaps and unfinished work are disclosed in the answer.
 
@@ -104,6 +105,25 @@ list of wordings does (`denial.ts`), so a paraphrase it does not know gets throu
 read as a hedge. Each claim is refused for this once in a run, once in all after the wrap-up point, and not at all when
 under a quarter of the reserve is left in model calls or input tokens. After that the answer is written, the sentence is
 marked in it, and the check's artifact, one of the answer's inputs, lists it as `unresolved`.
+
+A statement that something is missing needs a search of every source behind it. `evidence_gap` asks for the missing
+fact in at least two wordings, with its period or place and its unit. The program looks for them in every stored text,
+titles, headings and tables included (`Sweep`), whatever searches the agent names. While a source comes close the gap is not
+recorded (`NOT RECORDED YET`): the agent gets up to three passages from each of the eight closest sources, and
+quotes one in a claim or dismisses the source with a reason (other period, other population, other measure, not about
+this). A dismissal counts only for passages the agent was given. The gap then reads as the program writes it, "Not found:
+orchard yield, 2023. Searched 12 of 12 readable sources; 9 passages checked.", never that no source has it. Its receipt keeps the
+terms, the texts searched, and how each match was settled. A claim or a sentence of the answer that says the library
+lacks something is refused (`missing-unproven:`); a sentence of the answer can name a gap instead, in `gap`, and the
+program puts in the gap's words. When a source added since a gap was checked comes close, `research_status` lists the
+gap and the answer's sentence says so.
+
+These checks send a run's agents back eight times in all, a gap twice, the same words once and an answer's drafts twice,
+or once after the wrap-up point. After that, at the end of a reader's time or past the wrap-up, a gap is recorded as
+"Not checked", and a sentence is written and marked. The checks have their own versions and receipts that replay reruns
+(`research.sweep`, `research.missing`). They read words, not meaning: a list of wordings (`absent.ts`) finds the
+statements, so a paraphrase it does not know gets through, a source that says the thing in words nobody listed is
+not found, and nobody checks that a dismissal is right.
 
 What a run finds and does not use is listed by the program, since a finding is otherwise dropped with nobody deciding
 to. `evidence_claim` and `research_claims` name the quotes a session cut that no claim cites. `research_answer` refuses
@@ -372,10 +392,11 @@ messages of the model call itself, and from the searches made beside it in the s
 removed is printed in full again. The receipt keeps every hit whole. `library_read` and `library_grep` always print what
 they are asked for.
 
-Three of these changes can be switched off, each alone, to measure what it does: `OPENCODE_RESEARCH_OFF` in the
+Four of these changes can be switched off, each alone, to measure what it does: `OPENCODE_RESEARCH_OFF` in the
 environment of the server and of `opencode research run` takes `sentence-numbers` (numbered search results, quoting by
-words and the sentences beside a quote), `unused-findings` (listing what a run found and did not use) and
-`repeated-passages`, separated by commas. A name it does not know is an error. Receipts written by the research agents'
+words and the sentences beside a quote), `unused-findings` (listing what a run found and did not use),
+`repeated-passages` and `missing-claims` (the search behind a gap, and refusing statements that something is missing),
+separated by commas. A name it does not know is an error. Receipts written by the research agents'
 tool calls pin what was off as `switched-off`.
 
 A quoted table row also comes with its table's title, column headings and whole row, copied by the program from

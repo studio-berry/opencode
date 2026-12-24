@@ -9,6 +9,7 @@ import path from "node:path"
 import { Ratings } from "../src/ratings.js"
 import { Agents } from "../src/agents.js"
 import { sources } from "../src/skills.js"
+import { Missing } from "../src/missing.js"
 import { Team } from "../src/team.js"
 import { Tools } from "../src/tools.js"
 
@@ -175,7 +176,12 @@ describe("the writer's brief", () => {
     expect(prompt).not.toContain("most of the rise")
     expect(prompt).not.toContain("Some argue")
     expect(prompt).not.toContain(other)
-    expect(Team.brief(run.store.graph(), team.run, input.prompt)).toBe(prompt)
+    // The run's gap is there in the program's words, with the id a sentence names it by.
+    const gaps = Missing.states(run.store, run.store.graph(), team.run)
+    expect(gaps).toHaveLength(1)
+    expect(prompt).toContain(`- ${gaps[0]!.gap.objectId}: Not found: tariff schedule. Searched 1 of 1 readable source`)
+    expect(prompt).not.toContain("No source here measures trade.")
+    expect(Team.brief(run.store.graph(), team.run, input.prompt, gaps)).toBe(prompt)
   })
 
   test("a follow-up to the same writer is rewritten too", async () => {
@@ -189,7 +195,9 @@ describe("the writer's brief", () => {
     }
     const event = { tool: "subagent", agent: "research", sessionID: "ses-lead", input }
     expect(await run.before(event)).toBe(true)
-    expect((event.input as { prompt: string }).prompt).toBe(Team.brief(run.store.graph(), team.run, input.prompt))
+    expect((event.input as { prompt: string }).prompt).toBe(
+      Team.brief(run.store.graph(), team.run, input.prompt, Missing.states(run.store, run.store.graph(), team.run)),
+    )
     expect((event.input as { prompt: string }).prompt).not.toContain("most of it")
   })
 
@@ -422,6 +430,7 @@ async function harness() {
         missing: "No source here measures trade.",
         searched: [grep.output.receipt],
         close: "Add trade studies.",
+        wordings: ["tariff schedule", "customs duty"],
       },
       "ses-reader",
       "reader",

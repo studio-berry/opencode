@@ -15,15 +15,16 @@ export * as Denial from "./denial.js"
  * `contrary.ts`), so the rule is kept to plain statements rather than widened to catch every paraphrase.
  */
 
-const NOUN =
+/** The pieces below are shared with `absent.ts`. A change to any changes what both read, and so both checks' versions. */
+export const NOUN =
   "(?:sources|evidence|literature|record|papers|studies|documents|articles|reports|materials|research|works|passages|quotes)"
-const PLACE = "(?:library|collection|corpus)"
-const HELD =
+export const PLACE = "(?:library|collection|corpus)"
+export const HELD =
   "(?:available|held|cited|stored|reviewed|collected|gathered|existing|current|underlying|retrieved|quoted|read|used)"
 const COUNT = "(?:\\d{1,3}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen)"
 
 /** The library or its sources as a whole. "Two of the sources" and "the ministry's records" are not that. */
-const WHOLE = [
+export const WHOLE = [
   "(?:(?:the|this|these|our|its|all|any|all of the|any of the|either of the) )?",
   `(?:${COUNT} )?(?:${HELD} )?`,
   `(?:${PLACE}(?:'s)?(?: ${COUNT})?(?: ${HELD})?(?: ${NOUN})?|${NOUN})`,
@@ -31,10 +32,10 @@ const WHOLE = [
 ].join("")
 
 /** Where a subject may start: the sentence, a clause, or after a word that opens one. */
-const OPENS =
+export const OPENS =
   "(?:^|[,;:(\\u2013\\u2014-] ?|\\b(?:that|and|but|so|because|while|whereas|although|though|since|yet|as|thus|therefore|overall|here|currently) )"
 
-const NOT =
+export const NOT =
   "(?:(?:do|does|did|can|could|would)(?: not|n't)|cannot|can't|fails? to|failed to|never)(?:,? (?:actually|really|in fact|however|itself|themselves|at all),?)?"
 
 /** What sources do when they back something, or speak of it at all. */
@@ -49,10 +50,10 @@ const HASS =
   "(?:contains?|holds?|has|have|includes?|offers?|provides?|gives?|finds?|found|presents?|suppl(?:y|ies)|shows?|yields?)"
 
 /** What a library holds on a subject, when it holds something. */
-const THING =
+export const THING =
   "(?:supporting |relevant |published |empirical )?(?:evidence|support|backing|sources?|stud(?:y|ies)|papers?|works?|research|articles?|reports?|documents?|indication|basis|reason|mention|discussion|data|information|material)"
 
-const PATTERNS = [
+export const PATTERNS = [
   // "The library does not support X", "the sources fail to back X", "nor do the sources support X".
   `${OPENS}${WHOLE}(?:, [^.;:,]{1,30},)? ${NOT} ${BACK}\\b`,
   `\\bn(?:or|either) (?:do|does|did|can|could) ${WHOLE} ${BACK}\\b`,
@@ -97,19 +98,19 @@ const MEASURE = new RegExp(
   "^(?: (?:for|on|of|about|as to|that|to|with|giving|stating|any|a|an|the|either|its|their|such|enough|reliable|usable|separate|precise|exact|specific|overall|single|comparable|annual|direct|numerical|quantitative)\\b){0,4} (?:how|whether|which|when|where|why|who|what|figures?|estimates?|numbers?|rates?|percentages?|shares?|sizes?|amounts?|magnitudes?|values?|dates?|breakdowns?|rankings?|statistics?|counts?|measure(?:s|ments?)?|comparisons?|totals?|averages?)\\b",
 )
 /** Straight after "support": a stronger or narrower statement than the thing itself. */
-const STRONGER =
+export const STRONGER =
   /^(?: (?:a|an|any|the|such|more|very))? (?:single|sole|only|precise|exact|specific|definitive|definite|firm|firmer|strong|stronger|sweeping|general|simple|causal|larger|broad|broader|universal|uniform|choosing|ranking|putting|preferring)\b/
 /** Later in the same clause: the denial is of the thing alone, or of all of it. */
-const ALONE =
+export const ALONE =
   /^[^.;:,]{0,160}?\b(?:alone|solely|exclusively|entirely|wholly|equally|by itself|by themselves|on its own|on their own|the only|the sole|every|all of|all the)\b/
 /** Material on a period: "no data after 2010", "no evidence for 1983". */
 const PERIOD = /^ (?:after|before|for|from|since|until|on|in|covering|between)(?: the)? (?:years? )?(?:1[5-9]|20)\d\d/
 const EXCEPTION =
   /\b(?:apart from|except(?: for)?|other than|aside from|besides|with the exception of|with one exception|save for|not that|not true that|not the case that)\b/
 /** Before the statement: a named work or its authors say it, not the answer. */
-const REPORTED =
+export const REPORTED =
   /\b(?:argu|conclud|report|claim|writ|wrote|stat|say|said|maintain|contend|find|found|note|assert|caution|warn|object|repl)[a-z]* (?:in \S{1,40} )?that (?:[^.;:]{0,60} )?$/
-const OWN =
+export const OWN =
   /\b(?:we|i|this (?:run|review|search|report|answer)|the (?:run|review|search|answer|library|sources|evidence)) (?:\w+ )?(?:argu|conclud|report|claim|writ|wrote|stat|say|said|find|found|note)[a-z]* (?:in \S{1,40} )?that (?:[^.;:]{0,60} )?$/
 
 /** The words in `text` that deny support, as written, or undefined when it says no such thing. */
