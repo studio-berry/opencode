@@ -24,6 +24,7 @@ import { Integrity } from "./integrity.js"
 import { Ratings } from "./ratings.js"
 import { Review } from "./review.js"
 import { Screening } from "./screening.js"
+import { Switches } from "./switches.js"
 import { Unused } from "./unused.js"
 import { Words } from "./words.js"
 
@@ -107,7 +108,12 @@ function addressed(store: Store.Reader, input: Passage) {
       ? []
       : Tree.onward(located.tree, position.section, position.paragraph)
   const own = paragraph.filter((node) => node.section === position.section && node.paragraph === position.paragraph)
-  if (position.sentence === undefined && input.sentences === undefined && own.length > 1)
+  if (
+    position.sentence === undefined &&
+    input.sentences === undefined &&
+    own.length > 1 &&
+    Switches.on("sentence-numbers")
+  )
     throw new Error(
       `${input.address} names a paragraph of ${own.length} sentences, not one of them: ${nearby(located.tree, position)}. Add the sentence, as in ${input.address}/s2, or give words copied from it`,
     )
@@ -1030,6 +1036,7 @@ function holes(models: readonly ResearchRecord.Revision<"receipt">[]) {
 /** A claim of the run as an agent reads it: its words, its tier, and each quote with the address it was cut from. */
 /** The run's quotes no claim cites, or one session's, each with its words and where it was cut. */
 export function looseQuotes(store: Store.Reader, run: string, session?: string) {
+  if (!Switches.on("unused-findings")) return []
   const graph = store.graph()
   return Unused.quotes(graph, run, session).map((fragment) => {
     const place = placeOf(store, graph, fragment)
@@ -1247,14 +1254,16 @@ export function answer(
     last: !roomToRewrite(spentThen),
   })
   // A claim the run wrote and the draft does not use goes back to the writer once, with the other refusals.
-  const unused = Unused.record(store, call, {
-    run: checked.run,
-    asOfSeq: checked.asOfSeq,
-    sentences: checked.sentences,
-    leftOut: input.leave_out ?? [],
-    last: !roomToRewrite(spentThen),
-    critic: Critic.pin(store.algorithm).digest,
-  })
+  const unused = !Switches.on("unused-findings")
+    ? undefined
+    : Unused.record(store, call, {
+        run: checked.run,
+        asOfSeq: checked.asOfSeq,
+        sentences: checked.sentences,
+        leftOut: input.leave_out ?? [],
+        last: !roomToRewrite(spentThen),
+        critic: Critic.pin(store.algorithm).digest,
+      })
   const refusals = [
     ...(Integrity.blocking(verdict).length > 0 ? [Integrity.refusal(verdict, verdictArtifact.objectId)] : []),
     ...(contrary === undefined ? [] : [Contrary.refusal(contrary.output, contrary.artifact.objectId) ?? []].flat()),

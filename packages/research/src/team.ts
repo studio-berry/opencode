@@ -14,6 +14,7 @@ import { Critic } from "./critic.js"
 import { Evidence } from "./evidence.js"
 import type { Review } from "./review.js"
 import { optional } from "./skills.js"
+import { Switches } from "./switches.js"
 import { resolveRun } from "./tools.js"
 
 /**
@@ -93,6 +94,7 @@ export function brief(graph: Graph.Graph, run: string, prompt: string) {
       "Name the claims the writer composes from by their ids (claim-...), in the order the argument needs. The program writes the writer's brief from those ids alone; any other text is dropped.",
     )
   const others = [...held].filter((id) => {
+    if (!Switches.on("unused-findings")) return false
     const claim = graph.latest(id)?.revision
     return !named.includes(id) && claim !== undefined && !Critic.wrote(graph, claim)
   })

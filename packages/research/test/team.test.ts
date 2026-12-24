@@ -134,7 +134,7 @@ describe("the writer's toolset", () => {
         { description: name, input: {} },
       ]),
     )
-    const writer = { agent: "writer", tools: { ...offered } }
+    const writer = { agent: "writer", messages: [], tools: { ...offered } }
     await run.context(writer)
     expect(Object.keys(writer.tools).toSorted()).toEqual([...Team.WRITER_TOOLS].toSorted())
     const generated = { agent: "writer", tools: { ...offered } }

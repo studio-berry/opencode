@@ -28,6 +28,8 @@ import path from "node:path"
 import { Answer } from "./answer.js"
 import { AnswerRender } from "./answer-render.js"
 import { Evidence } from "./evidence.js"
+import { Repeats } from "./repeats.js"
+import { Switches } from "./switches.js"
 import { Unused } from "./unused.js"
 import { GATE, local } from "./gate.js"
 import { Integrity } from "./integrity.js"
@@ -130,6 +132,20 @@ const numbered = (item: {
     : item.sentences.length === 1
       ? passage({ ...item, address: `${item.address}/s${item.sentences[0]!.sentence}` })
       : passage({ ...item, text: item.sentences.map((each) => `[s${each.sentence}] ${each.text}`).join(" ") })
+
+/** A paragraph the model already has in full: its address and the sentence closest to the query, to quote from. */
+const repeated = (
+  item: { readonly address: string },
+  sentences: readonly { readonly sentence: number; readonly text: string }[],
+  query: string,
+) => {
+  const nearest = Find.closest(sentences, query)
+  return `<passage address="${item.address}" repeated="in full in another result">\n${nearest === undefined ? "" : `[s${nearest.sentence}] ${nearest.text}`}\n</passage>`
+}
+
+/** Input fields only offered while their switch is on. */
+const when = <F extends Schema.Struct.Fields>(name: Switches.Name, fields: F): F =>
+  Switches.on(name) ? fields : ({} as F)
 
 /** The sentences on either side of a quote, so a quote cut one sentence off is seen and cut again. */
 const besideLines = (beside: ReturnType<typeof Evidence.quote>["beside"]) =>
@@ -270,6 +286,9 @@ export const install = Effect.fn("ResearchTools.install")(function* (
    * stopped (`until`), and the model calls it has made since `reads`. In milliseconds since the epoch.
    */
   const readers = new Map<Session.ID, { readonly reads: number; readonly until: number; readonly writes: number }>()
+  const repeats = Repeats.make()
+  if (Switches.on("repeated-passages"))
+    yield* ctx.session.hook("context", (event) => Effect.sync(() => repeats.note(event.sessionID, event.messages)))
   yield* ctx.session.hook("prompt", (event) =>
     tokensOf(event.sessionID).pipe(
       Effect.map((usage) => {
@@ -1237,8 +1256,17 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
     editor.add({
       name: "search",
-      description:
-        "Paragraphs ranked by how well they match a query, with each sentence numbered: [s4] in ab12:3/p2 is quoted as ab12:3/p2/s4. Returns a receipt id a gap can cite.",
+      description: [
+        Switches.on("sentence-numbers")
+          ? "Paragraphs ranked by how well they match a query, with each sentence numbered: [s4] in ab12:3/p2 is quoted as ab12:3/p2/s4."
+          : "Paragraphs ranked by how well they match a query.",
+        ...(Switches.on("repeated-passages")
+          ? [
+              "A paragraph another result already gave you in full comes back as its address and closest sentence; library_read prints it again.",
+            ]
+          : []),
+        "Returns a receipt id a gap can cite.",
+      ].join(" "),
       options: { namespace: "library", permission: "library" },
       input: Schema.Struct({
         query: Schema.String,
@@ -1253,13 +1281,22 @@ export const install = Effect.fn("ResearchTools.install")(function* (
           const written = Receipt.commit(store(), call, started, stored("library.search", input, result), [])
           return { ...result, receipt: written.receipt.objectId }
         }).pipe(
-          Effect.map((result) => ({
-            output: result,
-            content: [
-              ...result.hits.map((hit) => numbered({ ...hit, sentences: Find.numbered(store(), hit.address) })),
+          Effect.map((result) => {
+            // A Code Mode program gets the output, not this text, so nothing it finds counts as shown.
+            const once = Switches.on("repeated-passages") && tool.codemode !== true
+            const content = [
+              ...result.hits.map((hit) => {
+                const sentences = Find.numbered(store(), hit.address)
+                const full = Switches.on("sentence-numbers") ? numbered({ ...hit, sentences }) : passage(hit)
+                if (!once || !repeats.holds(tool.sessionID, full)) return full
+                const short = repeated(hit, sentences, input.query)
+                return short.length < full.length ? short : full
+              }),
               `${result.searched} paragraphs searched; receipt ${result.receipt}`,
-            ].join("\n\n"),
-          })),
+            ].join("\n\n")
+            if (once) repeats.add(tool.sessionID, content)
+            return { output: result, content }
+          }),
         ),
     })
 
@@ -1309,13 +1346,18 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
     editor.add({
       name: "quote",
-      description:
-        "Cut a quote by address: the addressed sentence and, with sentences, the ones after it in its paragraph. Or give words copied from the source, and the program finds the sentence that holds them within the address, which may then be a paragraph, a section or a whole work. Check that the quote that comes back says what you meant to quote. A sentence cut off at a paragraph's end can run on into the next. Returns the fragment id a claim cites. A quoted table row comes with its table's title and column headings, copied from the source, or a line saying they were not found.",
+      description: !Switches.on("sentence-numbers")
+        ? "Cut a quote by address: the addressed sentence and, with sentences, the ones after it in its paragraph; a sentence cut off at a paragraph's end can run on into the next. Returns the fragment id a claim cites. A quoted table row comes with its table's title and column headings, copied from the source, or a line saying they were not found."
+        : "Cut a quote by address: the addressed sentence and, with sentences, the ones after it in its paragraph. Or give words copied from the source, and the program finds the sentence that holds them within the address, which may then be a paragraph, a section or a whole work. Check that the quote that comes back says what you meant to quote. A sentence cut off at a paragraph's end can run on into the next. Returns the fragment id a claim cites. A quoted table row comes with its table's title and column headings, copied from the source, or a line saying they were not found.",
       options: { namespace: "evidence", permission: "evidence" },
       input: Schema.Struct({
-        address: Schema.String.annotate({ description: "ab12:2/p3/s1, or with words also ab12:2/p3, ab12:2 or ab12" }),
-        words: Schema.optional(Schema.String).annotate({
-          description: "A few words in a row from the sentence to quote, copied exactly, its figure included.",
+        address: Switches.on("sentence-numbers")
+          ? Schema.String.annotate({ description: "ab12:2/p3/s1, or with words also ab12:2/p3, ab12:2 or ab12" })
+          : Schema.String,
+        ...when("sentence-numbers", {
+          words: Schema.optional(Schema.String).annotate({
+            description: "A few words in a row from the sentence to quote, copied exactly, its figure included.",
+          }),
         }),
         sentences: Schema.optional(Count.annotate({ description: "How many sentences, 1 to 20." })),
       }),
@@ -1335,7 +1377,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
               passage({ address: result.address, text: result.quote, page: result.page }),
               ...(table === undefined ? [] : tableLines(table)),
               ...(table === undefined || (table.title !== undefined && table.headings.length > 0) ? [] : [UNLABELLED]),
-              ...besideLines(beside),
+              ...(Switches.on("sentence-numbers") ? besideLines(beside) : []),
             ].join("\n"),
           })),
         ),
@@ -1766,14 +1808,15 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
     editor.add({
       name: "answer",
-      description:
-        "Compose the answer: each sentence with the claim id it rests on. The program numbers the citations. A claim of the run that no sentence uses goes in leave_out with the reason; a draft that does neither is refused once. In a run, only the writer may call it.",
+      description: `Compose the answer: each sentence with the claim id it rests on. The program numbers the citations. ${Switches.on("unused-findings") ? "A claim of the run that no sentence uses goes in leave_out with the reason; a draft that does neither is refused once. " : ""}In a run, only the writer may call it.`,
       options: { namespace: "research", permission: "research" },
       input: Schema.Struct({
         sentences: Schema.Array(Schema.Struct({ text: Schema.String, claim: Schema.optional(Schema.String) })),
-        leave_out: Schema.optional(
-          Schema.Array(Schema.Struct({ claim: Schema.String, reason: Schema.String })),
-        ).annotate({ description: "Claims the answer does not use, each with why." }),
+        ...when("unused-findings", {
+          leave_out: Schema.optional(
+            Schema.Array(Schema.Struct({ claim: Schema.String, reason: Schema.String })),
+          ).annotate({ description: "Claims the answer does not use, each with why." }),
+        }),
       }),
       output: AnswerOutput,
       execute: (input, tool) =>

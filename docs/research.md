@@ -364,7 +364,21 @@ holds them within the address, which may then be a paragraph, a section or the w
 forms of quotes and dashes make no difference, and longer wording is found where a PDF's text has stray spaces. Words
 that fit several places or none are refused with the places that do hold them. The words only say where: the program
 still copies the quote from the stored text. A paragraph named without a sentence is refused, unless it has only one or
-`sentences` is given. The quote comes back with the sentences beside it, so one cut a sentence off is seen. A quoted table row also comes with its table's title, column headings and whole row, copied by the program from
+`sentences` is given. The quote comes back with the sentences beside it, so one cut a sentence off is seen.
+
+A paragraph that a search has already given a session in full is not printed again: a later search gives its address and
+the one sentence that shares most words with the query, marked `repeated`. What the model already has is taken from the
+messages of the model call itself, and from the searches made beside it in the same step, so a paragraph a summary
+removed is printed in full again. The receipt keeps every hit whole. `library_read` and `library_grep` always print what
+they are asked for.
+
+Three of these changes can be switched off, each alone, to measure what it does: `OPENCODE_RESEARCH_OFF` in the
+environment of the server and of `opencode research run` takes `sentence-numbers` (numbered search results, quoting by
+words and the sentences beside a quote), `unused-findings` (listing what a run found and did not use) and
+`repeated-passages`, separated by commas. A name it does not know is an error. Receipts written by the research agents'
+tool calls pin what was off as `switched-off`.
+
+A quoted table row also comes with its table's title, column headings and whole row, copied by the program from
 the stored source, never typed by a model. They are kept beside the quote, in the receipt of the call that cut it, so the
 quote itself and what checks it are unchanged. Where the title or headings are not clearly that table's, they are said not
 to be found. The reader, the critic, the writer and the answer all show them. See [packages/research-library/README.md](../packages/research-library/README.md) for how works are added.

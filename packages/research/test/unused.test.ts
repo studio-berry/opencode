@@ -9,6 +9,7 @@ import { Answer } from "../src/answer.js"
 import { Evidence } from "../src/evidence.js"
 import { Integrity } from "../src/integrity.js"
 import { sources } from "../src/skills.js"
+import { Switches } from "../src/switches.js"
 import { Team } from "../src/team.js"
 import { Tools } from "../src/tools.js"
 import { Unused } from "../src/unused.js"
@@ -219,6 +220,23 @@ describe("what a run found and did not use", () => {
       record: { ok: true },
       replay: { ok: true, mismatches: 0, unverifiable: 0 },
     })
+  })
+
+  test("nothing is asked for or listed while the check is switched off", async () => {
+    const { store, run, quote, claim, judge, compose } = await project()
+    const frost = claim("Late frost explains 20 percent.", quote({ address: ":1/p1/s6" }).fragment)
+    claim("Pollinator loss explains most of it.", quote({ address: ":1/p2/s1" }).fragment)
+    quote({ address: ":1/p1/s3" })
+    judge()
+    process.env[Switches.VARIABLE] = "unused-findings"
+    try {
+      expect(Evidence.looseQuotes(store, run)).toEqual([])
+      expect(Team.brief(store.graph(), run, frost)).not.toContain("leave_out")
+      const written = compose([{ text: "Late frost explains 20 percent of the fall.", claim: frost }])
+      expect(Answer.read(store, written.answer).leftOut).toBeUndefined()
+    } finally {
+      delete process.env[Switches.VARIABLE]
+    }
   })
 
   test("a claim left out with a reason, or used, is never refused", async () => {

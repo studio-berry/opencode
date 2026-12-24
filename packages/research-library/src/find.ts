@@ -217,6 +217,18 @@ export interface Search {
   readonly searched: number
 }
 
+const termsOf = (query: string) => [...new Set(query.toLowerCase().match(/[a-z0-9][a-z0-9'-]{2,}/g) ?? [])]
+
+/** The sentence that holds the most of a query's terms, the first of those that hold as many. */
+export function closest<T extends { readonly text: string }>(sentences: readonly T[], query: string): T | undefined {
+  const terms = termsOf(query)
+  const held = sentences.map((item) => {
+    const text = item.text.toLowerCase()
+    return terms.filter((term) => text.includes(term)).length
+  })
+  return sentences[held.indexOf(Math.max(...held))]
+}
+
 /**
  * Lexical ranking over paragraphs and headings (TF-IDF without an index), which replays by running again. Every hit is
  * an exact paragraph or heading with an address.
@@ -225,7 +237,7 @@ export function search(
   reader: Store.Reader,
   input: { readonly query: string; readonly source?: string | Ref.Exact; readonly limit?: number },
 ): Search {
-  const terms = [...new Set(input.query.toLowerCase().match(/[a-z0-9][a-z0-9'-]{2,}/g) ?? [])]
+  const terms = termsOf(input.query)
   if (terms.length === 0) return { hits: [], truncated: false, searched: 0 }
   const paragraphs = texts(reader, input.source).flatMap((located) =>
     indexOf(located.tree).paragraphs.map((paragraph) => ({ located, ...paragraph })),
