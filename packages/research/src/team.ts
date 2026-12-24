@@ -132,7 +132,10 @@ export function brief(
       ? []
       : [
           "Claims the critic found to answer their sub-question, on evidence it judged thin. State each with its figure; the program adds the limit after the sentence, so do not write it, and never call the fact missing or not established:",
-          ...facts.map((fact) => `- ${fact.claim.objectId} (${fact.subquestion}): "${fact.limit}"`),
+          ...facts.map(
+            (fact) =>
+              `- ${fact.claim.objectId} (${fact.subquestion}): "${fact.limit}"${fact.narrowed ? " Say in the sentence how the quote with the role qualifies narrows it." : ""}`,
+          ),
         ]),
     ...(gaps.length === 0
       ? []

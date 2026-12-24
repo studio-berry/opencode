@@ -94,7 +94,7 @@ async function project() {
       reason: "Only one source reports it",
       ...(answers === undefined ? {} : { answers }),
     })
-  const dispute = (id: string, role: "challenges" | "qualifies" = "qualifies") =>
+  const dispute = (id: string, role: "challenges" | "qualifies") =>
     Evidence.dispute(store, call("session-critic", run, "critic"), {
       claim: id,
       fragment: quote(`${harvests}:1/p5/s1`, "critic"),
@@ -246,6 +246,26 @@ describe("one good source", () => {
     expect(compose(draft, [{ claim: same, reason: `${rate} says the same` }]).markdown).toContain(LIMIT)
   })
 
+  test("is stated when a quote only qualifies it, and the answer says that and shows the quote", async () => {
+    for (const late of [false, true]) {
+      const { store, run, harvests, claim, judge, dispute, compose, facts } = await project()
+      const rate = claim(RATE, `${harvests}:1/p1/s1`)
+      if (!late) dispute(rate, "qualifies")
+      judge([rate])
+      if (late) dispute(rate, "qualifies")
+      const limit = `${LIMIT} Another quote narrows it; see its note.`
+      expect(facts()).toMatchObject([{ narrowed: true, limit }])
+      expect(Team.brief(store.graph(), run, rate, [], facts())).toContain("Say in the sentence how the quote")
+      // Withholding it is refused like any other such fact.
+      expect(refused(() => compose([{ text: "Yields differ between farms." }]))).toStartWith(Single.REFUSED)
+      const { markdown } = compose([{ text: RATE, claim: rate }])
+      expect(markdown).toContain(`${RATE} ${limit} [1, quoted`)
+      expect(markdown).toContain("> The 2023 orchard returns left out the smallest farms.")
+      expect(markdown).toContain("Narrows the claim (the part “16.8 tonnes per hectare”)")
+      await replays(store, run)
+    }
+  })
+
   test("is not called one source when its claim quotes two", async () => {
     const { harvests, survey, claim, judge, compose } = await project()
     const rate = claim(RATE, `${harvests}:1/p1/s1`, `${survey}:1/p1/s1`)
@@ -331,19 +351,30 @@ describe("today's treatment stays", () => {
     expect(compose([{ text: RATE, claim: rate }], [{ claim: pears, reason: "other crop" }]).markdown).toContain(LIMIT)
   })
 
-  test("for a disputed claim, whichever way the critic's quote cuts and whenever it came", async () => {
-    for (const role of ["qualifies", "challenges"] as const) {
+  test("for a claim a quote challenges, also when another only qualifies it", async () => {
+    for (const roles of [["challenges"], ["qualifies", "challenges"], ["challenges", "qualifies"]] as const) {
       const { store, run, harvests, claim, judge, dispute, compose, facts } = await project()
       const rate = claim(RATE, `${harvests}:1/p1/s1`)
       judge([rate])
       expect(facts()).toHaveLength(1)
-      dispute(rate, role)
+      for (const role of roles) dispute(rate, role)
       expect(facts()).toEqual([])
       expect(refused(() => compose([{ text: RATE, claim: rate }]))).toContain(
         "judged the evidence on sub-question yield thin",
       )
       await replays(store, run)
     }
+  })
+
+  test("for a claim a quote qualifies that the critic did not name", async () => {
+    const { harvests, claim, judge, dispute, compose, facts } = await project()
+    const rate = claim(RATE, `${harvests}:1/p1/s1`)
+    dispute(rate, "qualifies")
+    judge([])
+    expect(facts()).toEqual([])
+    const message = refused(() => compose([{ text: RATE, claim: rate }]))
+    expect(message).toContain("judged the evidence on sub-question yield thin")
+    expect(message).not.toContain(Single.REFUSED)
   })
 
   test("for a sub-question with no claim: its gap is reported as missing", async () => {

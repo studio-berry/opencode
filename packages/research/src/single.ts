@@ -15,10 +15,10 @@ import type { Unused } from "./unused.js"
  * "Does the quote answer the question?" and "is the evidence enough?" are two questions, and one verdict used to answer
  * both: a sub-question judged thin blocked its answer until a gap was recorded, so a fact the run had quoted ended up
  * reported as not found. Now the critic answers the first on its own, claim by claim (`ANSWERS`). Where it says yes and
- * nothing disputes the claim, a thin verdict no longer blocks the answer. It becomes a limit the program prints after
+ * nothing contradicts the claim, a thin verdict no longer blocks the answer. It becomes a limit the program prints after
  * the sentence, and a draft that withholds the claim is sent back.
  *
- * Only the second question is softened. A claim the critic did not say answers its sub-question, one with a detractor,
+ * Only the second question is softened. A claim the critic did not say answers its sub-question, one a quote challenges,
  * and a sub-question with no claim are treated as before, and so is evidence the critic has not judged.
  *
  * The integrity check is not changed and still records the thin verdict as a finding. This check says which of those
@@ -40,14 +40,16 @@ export const DRAFTS = 2
 
 type Claim = ResearchRecord.Revision<"claim">
 
-/** A claim that answers its sub-question on evidence the critic judged thin, and that nothing disputes. */
+/** A claim that answers its sub-question on evidence the critic judged thin, and that nothing contradicts. */
 export interface Fact {
   readonly claim: Ref.Exact
   readonly text: string
   readonly subquestion: string
   /** How many distinct sources its supporting quotes come from. */
   readonly sources: number
-  /** What the answer says of it: the thin verdict as a stated limit. */
+  /** True when a quote narrows the claim in scope or strength (`qualifies`): the answer states it and says so. */
+  readonly narrowed: boolean
+  /** What the answer says of it: the thin verdict as a stated limit, and that a quote narrows it. */
   readonly limit: string
   /** The critic's two judgments: that its quotes answer the sub-question, and that the evidence is thin. */
   readonly answers: Ref.Exact
@@ -110,12 +112,10 @@ export function restsOf(graph: Graph.Graph, claim: Claim, at = graph.lastSeq) {
 const supports = (graph: Graph.Graph, claim: Claim, at: number) =>
   Tier.counting(graph, ResearchRecord.refOf(claim), at).filter((link) => link.body.role === "supports")
 
-/** True when something cuts against the claim: a challenging quote from anyone, or any detractor of the critic's. */
-function disputed(graph: Graph.Graph, claim: Claim, at: number, critic: string) {
-  return Tier.counting(graph, ResearchRecord.refOf(claim), at).some(
-    (link) => link.body.role === "challenges" || (link.body.role !== "supports" && Critic.wrote(graph, link, critic)),
-  )
-}
+/** True when a quote contradicts the claim, whoever attached it. One that only narrows it is a limit, not a dispute. */
+const disputed = (graph: Graph.Graph, claim: Claim, at: number) => has(graph, claim, at, "challenges")
+const has = (graph: Graph.Graph, claim: Claim, at: number, role: "challenges" | "qualifies") =>
+  Tier.counting(graph, ResearchRecord.refOf(claim), at).some((link) => link.body.role === role)
 
 /** The critic's latest word on whether the claim's quotes answer its sub-question, over its support as it stands. */
 function answering(graph: Graph.Graph, run: string, claim: Claim, at: number, critic: string) {
@@ -137,11 +137,11 @@ function answering(graph: Graph.Graph, run: string, claim: Claim, at: number, cr
     : undefined
 }
 
-const limitOf = (sources: number) =>
-  sources === 1 ? "This rests on one source." : "The critic judged the evidence for this thin."
+const limitOf = (sources: number, narrowed: boolean) =>
+  `${sources === 1 ? "This rests on one source." : "The critic judged the evidence for this thin."}${narrowed ? " Another quote narrows it; see its note." : ""}`
 
 /**
- * The run's facts at the fence: claims the critic found to answer their sub-question, that nothing disputes, on
+ * The run's facts at the fence: claims the critic found to answer their sub-question, that nothing contradicts, on
  * evidence it judged thin. None in a run whose critic was not asked, as with the switch off.
  */
 export function facts(
@@ -159,15 +159,17 @@ export function facts(
     return group.claims.flatMap((claim): Fact[] => {
       const answers = answering(graph, run, claim, at, critic)
       if (answers === undefined || supports(graph, claim, at).length === 0) return []
-      if (disputed(graph, claim, at, critic) || otherYear(subquestion.text, said(graph, claim, at))) return []
+      if (disputed(graph, claim, at) || otherYear(subquestion.text, said(graph, claim, at))) return []
       const sources = Integrity.sourcesOf(graph, ResearchRecord.refOf(claim), at, "supports").length
+      const narrowed = has(graph, claim, at, "qualifies")
       return [
         {
           claim: ResearchRecord.refOf(claim),
           text: claim.body.text,
           subquestion: subquestion.id,
           sources,
-          limit: limitOf(sources),
+          narrowed,
+          limit: limitOf(sources, narrowed),
           answers,
           thin: ResearchRecord.refOf(thin),
         },
@@ -439,9 +441,9 @@ export function refusal(output: Output) {
   const open = output.findings.filter((finding) => finding.status === "refused")
   if (open.length === 0) return undefined
   return [
-    `${REFUSED}: the critic found that ${open.length === 1 ? "a quote answers its sub-question" : "these quotes answer their sub-questions"} and nothing disputes ${open.length === 1 ? "it" : "them"}, but the draft withholds what ${open.length === 1 ? "it says" : "they say"}. Thin evidence is a limit on a fact, not a reason to leave it out. State each and compose again:`,
+    `${REFUSED}: the critic found that ${open.length === 1 ? "a quote answers its sub-question" : "these quotes answer their sub-questions"} and nothing contradicts ${open.length === 1 ? "it" : "them"}, but the draft withholds what ${open.length === 1 ? "it says" : "they say"}. Thin evidence is a limit on a fact, not a reason to leave it out. State each and compose again:`,
     ...open.map((finding) => `- ${finding.claim.objectId}: ${finding.text} Here ${HOW[finding.how](finding)}.`),
-    'To fix: rest a sentence on the claim that states it with its figure, and drop any sentence or gap that calls it missing or not established. The program adds the limit after the sentence, such as "This rests on one source.", so do not write it. Only a claim that says the same as another may be left out: name that other claim\'s id in the reason in leave_out.',
+    'To fix: rest a sentence on the claim that states it with its figure, and drop any sentence or gap that calls it missing or not established. The program adds the limit after the sentence, such as "This rests on one source.", so do not write it; where a quote narrows the claim, say how. Only a claim that says the same as another may be left out: name that other claim\'s id in the reason in leave_out.',
   ].join("\n")
 }
 
@@ -449,7 +451,7 @@ export function refusal(output: Output) {
 export function advice(output: Output) {
   return output.blocking.map((group) => {
     const usable = output.facts.filter((fact) => fact.subquestion === group.subquestion)
-    return `On sub-question ${group.subquestion} the draft may state ${usable.map((fact) => fact.claim.objectId).join(", ")} on thin evidence, but not ${group.claims.join(", ")}: the critic did not find that ${group.claims.length === 1 ? "it answers" : "they answer"} the sub-question, or something disputes ${group.claims.length === 1 ? "it" : "them"}. Leave ${group.claims.length === 1 ? "that claim" : "those claims"} out of the draft.`
+    return `On sub-question ${group.subquestion} the draft may state ${usable.map((fact) => fact.claim.objectId).join(", ")} on thin evidence, but not ${group.claims.join(", ")}: the critic did not find that ${group.claims.length === 1 ? "it answers" : "they answer"} the sub-question, or a quote contradicts ${group.claims.length === 1 ? "it" : "them"}. Leave ${group.claims.length === 1 ? "that claim" : "those claims"} out of the draft.`
   })
 }
 

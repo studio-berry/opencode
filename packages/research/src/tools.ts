@@ -1570,8 +1570,11 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
     editor.add({
       name: "dispute",
-      description:
-        "Attach a detractor to the claim it disputes: a fragment this session cut, with the role challenges (it contradicts the claim) or qualifies (it narrows it), and a note saying what it disputes. The answer shows it beside the claim.",
+      description: `Attach a detractor to the claim it disputes: a fragment this session cut, with the role challenges (it contradicts the claim) or qualifies (it narrows it), and a note saying what it disputes. The answer shows it beside the claim.${
+        Switches.on("single-source")
+          ? " Use challenges when the quote gives a different answer or cannot be true together with the claim, and qualifies when it only limits the claim's scope or strength: a challenged claim on thin evidence is not stated, a qualified one is, with the limit."
+          : ""
+      }`,
       options: { namespace: "evidence", permission: "evidence" },
       input: Schema.Struct({
         claim: Schema.String.annotate({ description: "The id of the claim it disputes, from research_claims." }),
@@ -1611,7 +1614,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
       name: "thin",
       description: `Judge whether a sub-question's evidence is enough for an academic answer, once you have passed over its claims. You judge all of the run's claims on the sub-question and the evidence that counts for them, as they stand now; new evidence asks for a new judgment. ${
         Switches.on("single-source")
-          ? "You also say which claims answer the sub-question, a judgment apart: one that does, and that nothing disputes, is stated in the answer even on thin evidence, with that limit. The answer is refused while it rests on any other claim of a sub-question judged thin, or one not judged."
+          ? "You also say which claims answer the sub-question, a judgment apart: one that does, and that nothing contradicts, is stated in the answer even on thin evidence, with that limit. The answer is refused while it rests on any other claim of a sub-question judged thin, or one not judged."
           : "The answer is refused while a sub-question's evidence is judged thin or not judged."
       }`,
       options: { namespace: "evidence", permission: "evidence" },
@@ -1629,7 +1632,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
         ...when("single-source", {
           answers: Schema.Array(Schema.String).annotate({
             description:
-              "Judge this first, and apart from how many sources there are: the ids of the claims whose own quote states what the claim says and answers the sub-question, for the same measure, group, place and period it asks about, as firmly as the claim puts it. Leave out a claim whose quote is about another year or group, or only touches the subject. An empty list if none does. That a claim rests on one source is never a reason to leave it out.",
+              "Judge this first, and apart from how many sources there are: the ids of the claims whose own quote states what the claim says and answers the sub-question, for the same measure, group, place and period it asks about, as firmly as the claim puts it. Leave out a claim whose quote is about another year or group, or only touches the subject. An empty list if none does. That a claim rests on one source, or that a quote you attached with the role qualifies narrows it, is never a reason to leave it out.",
           }),
         }),
         verdict: Schema.Literals(["enough", "thin"]),

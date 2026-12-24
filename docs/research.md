@@ -106,18 +106,20 @@ read as a hedge. Each claim is refused for this once in a run, once in all after
 under a quarter of the reserve is left in model calls or input tokens. After that the answer is written, the sentence is
 marked in it, and the check's artifact, one of the answer's inputs, lists it as `unresolved`.
 
-A fact with one good quote is reported as resting on one source, and never withheld for want of a second. "Does the quote
-answer the question?" and "is the evidence enough?" are two judgments: beside enough or thin, `evidence_thin` asks the
-critic which claims' own quotes answer the sub-question, for the measure, group, place and period it asks about. When the
-critic names a claim and nothing disputes it, a thin verdict no longer blocks the answer. The program prints it as a limit
-after the sentence, "This rests on one source.", or for more than one source that the critic judged the evidence thin. A
-draft is refused (`fact-withheld:`) when it leaves such a claim out, says that it is not established, gives none of its
-figures, or calls it missing elsewhere: twice a run, once past the wrap-up, and then the answer is let through with what
-it withholds marked or listed. A claim the critic did not name, one with a detractor, and one that rests on a retracted
-source are treated as before, and so is a claim that never names the one year its sub-question asks about. The integrity
-check still records the thin verdict; this check (`research.single-source@1`) records which of its findings it answers.
-It takes the critic's word that a quote answers the question. "Not established" is found by a list of wordings, and
-"missing" only where every word of the statement is in the claim or its quotes.
+A fact with one good quote is reported as resting on one source, and never withheld for want of a second. "Does the
+quote answer the question?" and "is the evidence enough?" are two judgments: beside enough or thin, `evidence_thin` asks
+the critic which claims' own quotes answer the sub-question, for the measure, group, place and period it asks about.
+When the critic names a claim and no quote contradicts it (`challenges`), a thin verdict no longer blocks the answer.
+The program prints it as a limit after the sentence, "This rests on one source.", or for more than one source that the
+critic judged the evidence thin. A draft is refused (`fact-withheld:`) when it leaves such a claim out, says that it is
+not established, gives none of its figures, or calls it missing elsewhere: twice a run, once past the wrap-up, and then
+the answer is let through with what it withholds marked or listed. A quote that only narrows the claim (`qualifies`) is
+no reason to withhold it: the limit then also says that another quote narrows it, and points to the note. A claim the
+critic did not name, one a quote challenges, and one that rests on a retracted source are treated as before, and so is a
+claim that never names the one year its sub-question asks about. The integrity check still records the thin verdict;
+this check (`research.single-source@1`) records which of its findings it answers. It takes the critic's word that a
+quote answers the question. "Not established" is found by a list of wordings, and "missing" only where every word of the
+statement is in the claim or its quotes.
 
 A statement that something is missing needs a search of every source behind it. `evidence_gap` asks for the missing
 fact in at least two wordings, with its period or place and its unit. The program looks for them in every stored text,
