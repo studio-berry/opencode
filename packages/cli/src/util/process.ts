@@ -8,20 +8,27 @@ export function selfCommand() {
   if (runtime !== "bun" && runtime !== "node" && runtime !== "nodejs") return [process.execPath]
   if (!entrypoint) throw new Error("Failed to resolve CLI entrypoint")
   if (runtime === "node" || runtime === "nodejs") return [process.execPath, ...nodeFlags(), entrypoint]
-  return [process.execPath, ...bunConfig(entrypoint), entrypoint]
+  return [process.execPath, ...sourceFlags(entrypoint), entrypoint]
 }
 
 /**
  * Bun reads `bunfig.toml` from the working directory, so a dev CLI run from source elsewhere (say, a research project)
- * starts its own children without packages/cli's preload, and they fail to load the TUI's JSX. Name the config beside
- * the source entrypoint explicitly. A compiled binary or a bundled entrypoint needs none.
+ * starts its own children without packages/cli's preload, and they fail to load the TUI's JSX. Bun also resolves the
+ * preload that file names from the working directory, wherever the file is; where that has no `node_modules`, it
+ * downloads the newest `@opentui/solid` from npm, unpinned, and can't start offline. So name the installed preload by
+ * its path, and never auto-install. The workspace's own config, which has no preload, keeps out one in the working
+ * directory. A compiled binary or a bundled entrypoint needs none of this.
  */
-function bunConfig(entry: string) {
+function sourceFlags(entry: string) {
   if (!/\.tsx?$/.test(entry)) return []
   // Up to the entrypoint's own package, never past it into an unrelated project.
   for (let dir = path.dirname(entry); ; dir = path.dirname(dir)) {
-    const file = path.join(dir, "bunfig.toml")
-    if (existsSync(file)) return [`--config=${file}`]
+    if (existsSync(path.join(dir, "bunfig.toml")))
+      return [
+        "--no-install",
+        `--config=${path.resolve(dir, "../../bunfig.toml")}`,
+        `--preload=${Bun.resolveSync("@opentui/solid/preload", dir)}`,
+      ]
     if (existsSync(path.join(dir, "package.json")) || path.dirname(dir) === dir) return []
   }
 }
