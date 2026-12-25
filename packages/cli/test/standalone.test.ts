@@ -34,6 +34,45 @@ test("standalone server exits when its owner is killed", async () => {
   }
 })
 
+test("a source checkout starts its server from another directory without the npm registry", async () => {
+  await using root = await tmpdir("opencode-cli-offline-")
+  const requests: string[] = []
+  await using registry = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(request) {
+      requests.push(new URL(request.url).pathname)
+      return new Response(undefined, { status: 503 })
+    },
+  })
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      `--tsconfig-override=${path.join(import.meta.dir, "../tsconfig.json")}`,
+      path.join(import.meta.dir, "../src/index.ts"),
+      "debug",
+      "config",
+      "--standalone",
+    ],
+    {
+      cwd: root.path,
+      env: isolatedEnv(root.path, {
+        BUN_CONFIG_REGISTRY: registry.url.href,
+        // An empty cache, so a package an earlier run downloaded can't hide the request.
+        BUN_INSTALL_CACHE_DIR: path.join(root.path, "bun-cache"),
+        OPENCODE_DISABLE_MODELS_FETCH: "1",
+      }),
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  )
+  const [stderr, exitCode] = await Promise.all([new Response(child.stderr).text(), child.exited])
+
+  expect(requests).toEqual([])
+  expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" })
+})
+
 async function readLine(stream: ReadableStream<Uint8Array>, prefix: string) {
   const reader = stream.getReader()
   const decoder = new TextDecoder()
