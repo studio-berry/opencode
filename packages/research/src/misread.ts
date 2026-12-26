@@ -13,10 +13,11 @@ import type { Stated } from "./integrity.js"
  * - `scan`: the text recognition of a scanned page read a letter for a digit, so the quote reads "I 700" for 1700.
  *   Only numbers that hold such a letter are read again, and only I, l, i (1) and O, o (0) count.
  * - `label`: the digits belong to a name or a symbol ("Falcon 3-8B", "Orca-2-13B", R^2), or repeat the run's question: a
- *   year it names, or a number with the same word beside it. A percentage is never a label.
+ *   year it names, written as a date ("the 1887 survey"), or a number with the same word beside it. A percentage is
+ *   never a label.
  *
- * What it cannot tell: whether a quote's 107 was printed as 10^7 or as 107. A quote that counts something ("107
- * patients") does not back a power, and any other 107 does.
+ * What it cannot tell: whether a quote's 107 was printed as 10^7 or as 107. A quote where
+ * a plural noun follows ("107 patients", "107 cells") is read as a count and does not back a power; any other 107 does.
  */
 export type Cause = "power" | "scan" | "label"
 
@@ -66,7 +67,11 @@ const FLAT = new RegExp(
   "g",
 )
 /** "107" alone. */
-const BARE = /(?<![\w.]|\d,)10([1-9]\d?(?:\.\d+)?)(?![\w%]|[.,]\d|\s?(?:%|per ?cent\b))/g
+const BARE = /(?<![\w.]|\d,|[×xX*·⋅∙]\s?)10([1-9]\d?(?:\.\d+)?)(?![\w%]|[.,]\d|\s?(?:%|per ?cent\b))/g
+
+/** A plural noun after a number, one word between them allowed: "107 patients", "107 adult mice". */
+const COUNTS =
+  /^[\s-]+(?:(?!(?:and|at|by|for|from|in|of|on|or|per|than|to|with)\b)[a-z]+[\s-]+)?(?:[a-z]{2,}[^\W\dsui]s|people|men|women|children|mice|feet|bacteria|species|series)\b/i
 
 const SUPERSCRIPT = "⁰¹²³⁴⁵⁶⁷⁸⁹"
 
@@ -108,7 +113,7 @@ function powerBacked(power: Power, given: Given) {
       exponent: Number(match[3]) * (/[-−–]/.test(match[2]) ? -1 : 1),
     })),
     ...[...quote.matchAll(BARE)]
-      .filter((match) => !given.rules.counted.test(quote.slice(match.index + match[0].length)))
+      .filter((match) => !COUNTS.test(quote.slice(match.index + match[0].length, match.index + match[0].length + 80)))
       .map((match) => ({ times: 1, exponent: Number(match[1]) })),
   ])
   // The plain numbers too: 12,000,000 states 1.2 x 10^7.
@@ -116,6 +121,12 @@ function powerBacked(power: Power, given: Given) {
   const times = plain(power.times ?? "1")
   // A multiplier is read as rounded where it was written; a bare power is exact.
   const slack = power.times === undefined ? 1e-9 : 0.5 * 10 ** -(power.times.split(".")[1]?.length ?? 0) + 1e-9
+  // "Of the order of 10^7" is what a quoted 1.24 x 10^7 says.
+  if (
+    power.times === undefined &&
+    quoted.some((item) => item.times >= 1 && item.times < 10 && item.exponent === power.exponent)
+  )
+    return true
   return all.some((item) => Math.abs(item.times * 10 ** (item.exponent - power.exponent) - times) <= slack)
 }
 
@@ -183,20 +194,47 @@ function labelled(text: string, figure: Stated, given: Given) {
 
 /** Repeats the question: a year it names, or its number with the same word beside it ("500 mg", "8-hour"). */
 function asked(text: string, figure: Stated, given: Given) {
-  const year = isYear(text, figure, given)
   const beside = neighbours(text, figure)
   return given.rules
     .figures(given.question)
     .concat(years(given.question))
     .some((item) => {
       if (item.percent || item.value !== figure.value) return false
-      if (year && isYear(given.question, item, given)) return true
+      // A year of the question passes as a date alone: a figure that happens to equal it is still a figure.
+      if (isYear(given.question, item, given)) return /^\d{4}$/.test(figure.written) && dated(text, figure)
       const there = neighbours(given.question, item)
       return (
         (beside.next !== undefined && beside.next === there.next) ||
         (beside.name !== undefined && beside.name === there.name)
       )
     })
+}
+
+/**
+ * What a year can date, after at most two words that are no plural: "the 1887 survey", "the 1887 hourly wage rate". Of
+ * the plurals only measures: "the 1887 surveys" may count them.
+ */
+const DATES =
+  /^ (?:(?!(?:and|at|by|for|from|in|of|on|or|per|than|to|with|is|are|was|were)\b)[a-z]+(?<!s)[ -]){0,2}(?:survey|census|report|release|edition|study|paper|article|dataset|data|season|election|reform|law|recession|crisis|strike|rates?|levels?|figures?|estimates?|results?|prices?|wages?)\b/i
+/** Units and money: what such a word follows is an amount, whatever comes after. */
+const UNIT =
+  /^[ -]?(?:dollars?|pounds?|euros?|yen|cents?|shillings?|francs?|marks?|usd|gbp|eur|thousand|[mbtr]illion|points?|percent(?:age)?|degrees?|°|hours?|minutes?|seconds?|days?|weeks?|months?|years?|miles?|feet|foot|inch(?:es)?|tons?|tonnes?|volts?|watts?|(?:kilo|centi|milli|micro|nano)?(?:met(?:er|re)|lit(?:er|re)|gram)s?|[kcmµμn]?[mglsvw]|[kmgt]?w?h|[kmgt]b|[kmg]?hz)\b/i
+const CURRENCY = /(?:[$£€¥]|\b(?:USD|GBP|EUR|JPY|CAD|AUD|CHF|Rs)\.?)\s?$/
+const DETERMINER = /(?:^|[\s("“])(?:the|this|that|its|their|our|an?|each|every) $/i
+
+/**
+ * Whether a year of the question is written as a date: "the 1887 survey", "Lind's 1887 survey", "as of 1887". Never as
+ * money, before a unit, at the end of a range or as what something is compared with. What the check's own year rule
+ * passes ("in 1887") does not get here.
+ */
+function dated(text: string, figure: Stated) {
+  const before = text.slice(Math.max(0, figure.index - 40), figure.index)
+  const after = text.slice(figure.index + figure.written.length, figure.index + figure.written.length + 80)
+  if (CURRENCY.test(before) || UNIT.test(after)) return false
+  if (/\b(?:as of|(?:end|start|beginning|middle|close) of) $/i.test(before)) return /^(?:[.,;:)]|$)/.test(after)
+  const name = /(?:^|\W)([A-Z]\w*) $/.exec(before)?.[1]
+  const naming = DETERMINER.test(before) || /['’]s $/.test(before) || (name !== undefined && !OPENER.test(name))
+  return naming && DATES.test(after)
 }
 
 /** Every four-digit number, since the check's own reading leaves out a year in year context. */
@@ -209,7 +247,7 @@ function years(text: string): Stated[] {
   }))
 }
 
-/** A year, unless it counts something: "1887 hands" is a count, "the 1887 hands" and "the 1887 survey" are not. */
+/** A number the question uses as a year: "the 1887 survey" and not "1887 hands". */
 function isYear(text: string, figure: Stated, given: Given) {
   const after = text.slice(figure.index + figure.written.length)
   return (
@@ -217,8 +255,7 @@ function isYear(text: string, figure: Stated, given: Given) {
     figure.value >= 1500 &&
     figure.value <= 2100 &&
     !given.rules.counted.test(after) &&
-    (!/^ [a-z]+[^\Ws]s\b/.test(after) ||
-      /\b(?:the|this|that|its|their|our|each|every) $/i.test(text.slice(Math.max(0, figure.index - 10), figure.index)))
+    !/^ [a-z]{2,}[^\W\dsui]s\b/.test(after)
   )
 }
 

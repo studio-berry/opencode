@@ -23,7 +23,9 @@ const QUESTION =
   "How did the Falcon 3-8B model and the 1887 mill survey treat a 500 mg dose, and did output fall by 40%?"
 /** One quote each, so a sentence is checked against one quote alone. */
 const QUOTES = {
-  cells: "Each vial held 107 cells before the wash.",
+  cells: "Cell density reached 107 per vial before the wash.",
+  counted: "Each vial held 107 cells before the wash.",
+  between: "The team bred 107 adult mice at one site.",
   patients: "The trial enrolled 107 patients at one site.",
   yield: "The mean yield was 1.24 × 107 copies per gram.",
   apart: "The mean yield was 1.24 x 10 7 copies per gram.",
@@ -97,9 +99,9 @@ async function run() {
 const FALSE_ALARMS: readonly [string, Quote | "none"][] = [
   // A superscript the extracted text lost.
   ["Each vial held 10^7 cells.", "cells"],
-  ["Each vial held 10^{7} cells.", "cells"],
-  ["Each vial held 10<sup>7</sup> cells.", "cells"],
-  ["Each vial held 10⁷ cells.", "cells"],
+  ["Density reached 10^{7} per vial.", "cells"],
+  ["Density reached 10<sup>7</sup> per vial.", "cells"],
+  ["Density reached 10⁷ per vial.", "cells"],
   ["The yield was 1.24 × 10^7 copies per gram.", "yield"],
   ["The yield was about 1.2 x 10^7 copies per gram.", "yield"],
   ["The yield was $1.24 \\times 10^{7}$ copies per gram.", "yield"],
@@ -122,6 +124,12 @@ const FALSE_ALARMS: readonly [string, Quote | "none"][] = [
   ["The 1887 survey lists the hands.", "scan"],
   ["A 500 mg dose was not tested.", "score"],
   ["No source tests a 500 mg dose.", "none"],
+  // The question's year, written as a date.
+  ["Lind's 1887 survey lists the hands.", "scan"],
+  ["The Lind 1887 census lists the hands.", "scan"],
+  ["The 1887 hourly wage rate is not given.", "scan"],
+  ["The 1887 rates are not given.", "scan"],
+  ["The survey lists the hands as of 1887.", "scan"],
 ]
 
 /** Figures with no support, each close to one of the causes above. Both versions refuse them. */
@@ -129,7 +137,10 @@ const UNSUPPORTED: readonly [string, Quote | "none", string][] = [
   ["Each vial held 10^8 cells.", "cells", "8"],
   ["Each vial held 3 × 10^7 cells.", "cells", "3"],
   ["The trial enrolled 10^7 patients.", "patients", "10"],
+  ["Each vial held 10^7 cells.", "counted", "10"],
+  ["The team bred 10^7 mice.", "between", "10"],
   ["The yield was 3.1 × 10^7 copies per gram.", "yield", "3.1"],
+  ["The yield was 2 × 10^7 copies per gram.", "yield", "2"],
   ["The yield was 1.24 × 10^9 copies per gram.", "yield", "9"],
   ["The yield was 1.24 × 10^9 copies per gram.", "marked", "9"],
   ["The plant made 1.2 × 10^6 bolts.", "full", "6"],
@@ -145,6 +156,22 @@ const UNSUPPORTED: readonly [string, Quote | "none", string][] = [
   ["Falcon 4 was trained on the same data.", "glued", "4"],
   ["The survey lists 1887 hands.", "scan", "1887"],
   ["The 1889 survey lists the hands.", "scan", "1889"],
+  // The question's year in the place of a figure.
+  ["The mill paid $1887 for the loom.", "scan", "1887"],
+  ["The mill paid £1887 for the loom.", "scan", "1887"],
+  ["The mill paid the USD 1887 rate.", "scan", "1887"],
+  ["The mill paid the 1887 dollar rate.", "scan", "1887"],
+  ["The loom weighed 1887 kg.", "scan", "1887"],
+  ["The 1887 kg figure is for the loom.", "scan", "1887"],
+  ["Output rose from 35 to 1887.", "scan", "1887"],
+  ["Output rose from 35 to 1887 on that estimate.", "scan", "1887"],
+  ["Output lay at 35-1887 on that estimate.", "scan", "1887"],
+  ["The mill employed 35 hands, compared with 1887 at its rival.", "scan", "1887"],
+  ["Its rival employed more than 1887.", "scan", "1887"],
+  ["The mean score was 1887.", "scan", "1887"],
+  ["The mill took a total of 1887.", "scan", "1887"],
+  ["The 1887 hands were paid weekly.", "scan", "1887"],
+  ["The 1887 surveys were read.", "scan", "1887"],
   ["A 650 mg dose was tested.", "score", "650"],
   ["It took 500 days.", "score", "500"],
   ["Output fell by 40%.", "score", "40%"],
@@ -180,14 +207,8 @@ describe("numbers nobody invented (integrity version 9)", () => {
         expect([...now].filter((item) => !before.has(item))).toEqual([])
         passed.push(...[...before].filter((item) => !now.has(item)).map((item) => `${quote}:${item}`))
       }
-    // 1887 is the year the question names; the rest are the scanned quotes' own figures, 12.5 within its rounding.
-    expect(passed.filter((item) => !item.endsWith(":1887"))).toEqual([
-      "scan:10",
-      "scan:12",
-      "scan:13",
-      "scan:1700",
-      "comma:1700",
-    ])
+    // These are the scanned quotes' own figures, 12.5 within its rounding.
+    expect(passed).toEqual(["scan:10", "scan:12", "scan:13", "scan:1700", "comma:1700"])
   })
 
   test("replays a version 8 verdict as version 8", async () => {

@@ -79,7 +79,7 @@ expression of concern (#59, below), or a sentence citing a claim of tier `unsupp
 supports it, such as a claim its quotes only qualify or challenge; integrity version 3) refuses the draft. From
 integrity version 9 three kinds of number are no longer taken for invented ones: a power of ten whose superscript the
 extracted text lost (10^7, quoted as 107), a number a scan misread (1700, quoted as "I 700"), and digits in a name, a
-symbol or the run's question (a year it names, or a number with the same word beside it; never a percentage). A figure
+symbol or the run's question (a year it names, written as a date, or a number with the same word beside it; never a percentage). A figure
 nothing states is still refused, and version 8 receipts replay as version 8. A sentence
 the sources do not support is written without a claim, and the answer marks it unsupported. Whether a sub-question's
 evidence is enough is a model's call: the critic judges it with `evidence_thin`, and a sub-question it judged thin, or
