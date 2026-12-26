@@ -1748,6 +1748,10 @@ export function view(
   const unproven = new Set(input.missing === undefined ? [] : Missing.unresolved(input.missing))
   const withheld = input.single === undefined ? [] : Single.unresolved(input.single)
   const withholds = new Set(withheld.map((finding) => finding.sentence))
+  const question = Integrity.questionFor(
+    protocolOf(graph, input.run),
+    input.integrity === undefined ? undefined : Integrity.versionOf(graph, input.integrity.artifact),
+  )
   const sentences = input.sentences.map((sentence, index): AnswerRender.Sentence => {
     const item = input.claims[index]
     const { gap } = sentence
@@ -1776,6 +1780,7 @@ export function view(
         ResearchRecord.refOf(item),
         graph.lastSeq,
         Integrity.counts(sentence.text, item),
+        question,
       ).map((figure) => figure.written),
     }
   })

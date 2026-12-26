@@ -6,6 +6,7 @@ import type { Store } from "@opencode/research-store"
 import { Attribution } from "./attribution.js"
 import { Critic } from "./critic.js"
 import { facts } from "./facts.js"
+import { Misread } from "./misread.js"
 import { Searches } from "./searches.js"
 
 /**
@@ -56,11 +57,16 @@ import { Searches } from "./searches.js"
  * `unsure` is still undecided, so it counts as unscreened (PRISMA 2020, item 8: the selection process decides on each
  * record). A passing sentence lists the screening judgments it passed on in the verdict's `screened`, so the verdict
  * names what it read. Version 7 receipts replay as version 7.
+ *
+ * Version 9 stops the invented-number check from reporting numbers that are not invented: a power of ten whose
+ * superscript the extracted text lost (10^7 quoted as 107), a number a scan misread (1700 quoted as "I 700"), and digits
+ * in a name, a symbol or the run's question (`misread.ts`). It only takes findings away: a number version 8 passed still
+ * passes, and one with no support is still refused. Version 8 receipts replay as version 8.
  */
 
 export const TOOL = "research.integrity"
-export const VERSION = "8"
-export const VERSIONS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const
+export const VERSION = "9"
+export const VERSIONS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const
 export type Version = (typeof VERSIONS)[number]
 export const SCHEMA = "research-integrity@1"
 export const TRANSFORMATION = "research.integrity@1"
@@ -197,7 +203,7 @@ export function check(store: Store.Reader, graph: Graph.Graph, input: Input, ver
     ? thinFindings(graph, input, protocol, claims, critic)
     : { ...ruleThinFindings(graph, input, protocol, claims), judged: [] }
   const checks = [
-    decide("invented-number", numberFindings(store, graph, input, claims, method.counted)),
+    decide("invented-number", numberFindings(store, graph, input, claims, method.counted, protocol, version)),
     decide("method", method.findings),
     decide("thin-evidence", thin.findings),
   ]
@@ -454,10 +460,45 @@ export function unbacked(
   claim: Ref.Exact | undefined,
   asOfSeq: number,
   skip: readonly number[] = [],
+  /** The run's question, from version 9 on; without it numbers are read as version 8 read them. */
+  question?: string,
 ) {
   const numbers = claim === undefined ? [] : stated(store, graph, claim, asOfSeq)
   const years = claim === undefined ? [] : yearsOf(graph, claim, asOfSeq)
-  return figures(text, years).filter((figure) => !skip.includes(figure.index) && !backed(figure, numbers))
+  const missing = figures(text, years).filter((figure) => !skip.includes(figure.index) && !backed(figure, numbers))
+  if (question === undefined || missing.length === 0) return missing
+  const given: Misread.Given = {
+    quotes: claim === undefined ? [] : quotesOf(graph, claim, asOfSeq),
+    numbers,
+    question,
+    rules: { backed, figures, counted: COUNTED, label: LABEL },
+  }
+  return missing.filter((figure) => Misread.cause(text, figure, given) === undefined)
+}
+
+/** The words of a claim's quotes. */
+function quotesOf(graph: Graph.Graph, claim: Ref.Exact, asOfSeq: number) {
+  return evidenceOf(graph, claim, asOfSeq).flatMap((link) =>
+    link.body.basis.kind === "quote"
+      ? link.body.basis.cited.map((cited) => graph.get(cited.fragment, "fragment").body.selector.quote)
+      : [],
+  )
+}
+
+/** The question `unbacked` reads numbers against for a verdict of this version: none before version 9. */
+export function questionFor(protocol: ResearchRecord.Revision<"protocol"> | undefined, version: string = VERSION) {
+  return Number(version) >= 9 ? protocol?.body.question : undefined
+}
+
+/** The version of the check that wrote a verdict, from its receipt, so an old answer is marked as it was checked. */
+export function versionOf(graph: Graph.Graph, verdict: string) {
+  const artifact = graph.latest(verdict)?.revision
+  if (artifact === undefined) return VERSION
+  const step = graph
+    .writers(ResearchRecord.refOf(artifact))
+    .flatMap((entry) => (entry.revision.kind === "receipt" ? [entry.revision.body.step] : []))
+    .find((item) => item.kind === "tool" && item.tool === TOOL)
+  return step?.kind === "tool" ? step.version : VERSION
 }
 
 function numberFindings(
@@ -466,11 +507,14 @@ function numberFindings(
   input: Input,
   claims: Claims,
   counted: ReadonlyMap<number, readonly number[]>,
+  protocol: ResearchRecord.Revision<"protocol">,
+  version: Version,
 ): Draft[] {
+  const question = questionFor(protocol, version)
   return input.sentences.flatMap((sentence, index) => {
     const claim = claims[index]
     const ref = claim === undefined ? undefined : ResearchRecord.refOf(claim)
-    const missing = unbacked(store, graph, sentence.text, ref, input.asOfSeq, counted.get(index) ?? [])
+    const missing = unbacked(store, graph, sentence.text, ref, input.asOfSeq, counted.get(index) ?? [], question)
     const links = ref === undefined ? [] : evidenceOf(graph, ref, input.asOfSeq)
     return missing.map((figure) => ({
       // The figure's value, so 67% and 0.67 are one finding; a claim-less sentence keys on its own words.

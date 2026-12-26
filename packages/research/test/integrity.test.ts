@@ -335,7 +335,7 @@ describe("the integrity check before an answer", () => {
   })
 
   test("names only the databases whose answers the run's receipts hold (version 7)", async () => {
-    expect(Integrity.VERSION).toBe("8")
+    expect(Integrity.VERSION).toBe("9")
     const lib = await run()
     // A library_find receipt as the tool writes it: Europe PMC answered, ClinicalTrials.gov did not.
     const searcher = call("session-reader", lib.started.run)
@@ -912,7 +912,7 @@ describe("sources with a notice (#59)", () => {
     )
     const v5 = JSON.parse(new TextDecoder().decode(Integrity.rerun(lib.store)(Integrity.TOOL, "5", bytes)!))
     expect(v5.checks.map((item: { check: string }) => item.check)).toEqual([...Integrity.CHECKS])
-    expect(Integrity.rerun(lib.store)(Integrity.TOOL, "9", bytes)).toBeUndefined()
+    expect(Integrity.rerun(lib.store)(Integrity.TOOL, "10", bytes)).toBeUndefined()
   })
 })
 
