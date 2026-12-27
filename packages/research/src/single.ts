@@ -28,7 +28,13 @@ import type { Unused } from "./unused.js"
  */
 
 export const TOOL = "research.single-source"
-export const VERSION = "1"
+/**
+ * Version 2 finds a claim's figure in a sentence that writes it another way ("1.2 million" for 1,200,000), or rounds it
+ * (`Integrity.gives`). Version 1 compared digits alone; its receipts replay as version 1.
+ */
+export const VERSION = "2"
+export const VERSIONS = ["1", "2"] as const
+export type Version = (typeof VERSIONS)[number]
 export const SCHEMA = "research-single-source@1"
 export const TRANSFORMATION = "research.single-source@1"
 /** The words a refusal opens with, so that refusals can be told from other failed calls. */
@@ -279,8 +285,15 @@ export function about(statement: string, held: string) {
   return asked.length >= 2 && asked.every((term) => found.has(term))
 }
 
+/** Version 1: whether the sentences hold one of a text's figures, digit for digit, or the text has none. */
+function digits(text: string, sentences: readonly string[]) {
+  const figures = Integrity.figures(text)
+  const given = Integrity.numbersIn(sentences.join("\n"))
+  return figures.length === 0 || figures.some((figure) => Integrity.backed(figure, given))
+}
+
 /** The facts of a run that a draft withholds. Pure over the record at the fence. */
-export function check(store: Store.Reader, graph: Graph.Graph, input: Input): Output {
+export function check(store: Store.Reader, graph: Graph.Graph, input: Input, version: Version = VERSION): Output {
   const at = input.asOfSeq
   const known = usable(store, graph, input.run, at, input.critic)
   const drafts = refusals(store, graph, input.run, at)
@@ -326,10 +339,14 @@ export function check(store: Store.Reader, graph: Graph.Graph, input: Input): Ou
           return words === undefined || !about(statement, held) ? [] : [found("called missing", index + 1, words)]
         })
     if (own.length > 0) {
-      const figures = Integrity.figures(fact.text)
-      const given = Integrity.numbersIn(own.map((sentence) => sentence.text).join("\n"))
       const silent =
-        denied.length === 0 && figures.length > 0 && !figures.some((figure) => Integrity.backed(figure, given))
+        denied.length === 0 &&
+        (version === "1"
+          ? !digits(
+              fact.text,
+              own.map((sentence) => sentence.text),
+            )
+          : !own.some((sentence) => Integrity.gives(sentence.text, fact.text)))
       return [...denied, ...(silent ? [found("no figure", own[0]!.number)] : []), ...elsewhere]
     }
     // Two claims that say the same need one sentence: the reason must name the claim that is used in its place.
@@ -509,8 +526,8 @@ function read(store: Store.Reader, artifact: ResearchRecord.Revision<"artifact">
 /** Replays a `research.single-source` receipt: the check run again over the record at the fence its input names. */
 export function rerun(store: Store.Reader) {
   return (tool: string, version: string, input: Uint8Array) => {
-    if (tool !== TOOL || version !== VERSION) return undefined
+    if (tool !== TOOL || !(VERSIONS as readonly string[]).includes(version)) return undefined
     const parsed = JSON.parse(new TextDecoder().decode(input)) as Input
-    return new TextEncoder().encode(Canonical.json(check(store, store.graph(), parsed)))
+    return new TextEncoder().encode(Canonical.json(check(store, store.graph(), parsed, version as Version)))
   }
 }

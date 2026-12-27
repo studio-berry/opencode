@@ -75,8 +75,11 @@ function commas(text: string, rules: Rules): Token[] {
 const SCALES: Readonly<Record<string, number>> = { hundred: 2, thousand: 3, million: 6, billion: 9, trillion: 12 }
 const SCALE = String.raw`(?:hundred|thousand|million|billion|trillion)s?`
 const SCALED = new RegExp(String.raw`^[\s-]{1,2}(${SCALE}(?:\s${SCALE})?)\b`, "i")
-/** Read in an answer alone, beside the plain reading: in a quote "12 m" is as likely metres. */
-const SHORT = /^\s?(k|m|mn|mln|bn|b|tn)\b/i
+/** Read in an answer alone, beside the plain reading. */
+const SHORT = /^\s?(mn|mln|bn)\b/i
+/** Units as well: "5 K" is a temperature, "5 m" a length. They scale an amount of money alone, as in "$5K". */
+const SHORT_MONEY = /^\s?(k|m|mn|mln|bn|b|tn)\b/i
+const MONEYED = /[$£€¥]\s?(?:\d[\d.,]{0,15}\s?(?:k|m|b|[mbt]n)?(?:\s?[-–—]\s?| (?:to|and|or) ))?$/i
 const SHORTS: Readonly<Record<string, number>> = { k: 3, m: 6, mn: 6, mln: 6, bn: 9, b: 9, tn: 12 }
 /** The rest of a range or list whose last number carries the scale: the "to 15 thousand" of "12 to 15 thousand". */
 const SHARED = new RegExp(
@@ -273,7 +276,8 @@ export function backs(
   const value = Number(digits)
   if (decimal !== undefined && rules.backed({ written: digits, value, percent }, given.numbers)) return true
   if (!percent) {
-    const short = SHORT.exec(after)?.[1]
+    const paid = MONEYED.test(text.slice(Math.max(0, figure.index - 40), figure.index))
+    const short = (paid ? SHORT_MONEY : SHORT).exec(after)?.[1]
     const own = SCALED.exec(after)?.[1]
     const scales =
       own !== undefined

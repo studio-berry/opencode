@@ -39,6 +39,22 @@ describe("thousand, million and the like", () => {
       ["It cost 3 hundred thousand francs.", "It cost 300,000 francs.", []],
     ]))
 
+  test("a letter that is a unit too scales money alone", () =>
+    check([
+      ["The star is at 5000 K.", "The star is at 5 K.", ["5"]],
+      ["The star is at 5,000 K.", "The star is at 5K.", ["5"]],
+      ["The star is at 5000 K.", "The star is at 5000 K.", []],
+      ["The canal is 5,000,000 m long.", "The canal is 5 m long.", ["5"]],
+      ["The coil has 5000 Ω.", "The coil has 5 kΩ.", ["5"]],
+      ["It weighed 5,000 kg.", "It weighed 5 k.", ["5"]],
+      ["It cost $5,000.", "It cost $5K.", []],
+      ["It cost $5,000 to $6,000.", "It cost $5K-6K.", []],
+      ["It cost $5,000 and $6,000.", "It cost $5k and 6k.", []],
+      ["It cost £5,000,000.", "It cost £5m.", []],
+      ["It cost 5,000,000 francs.", "It cost 5 mn francs.", []],
+      ["It cost $5,000 at 6,000 K.", "It cost $5K at 6 K.", ["6"]],
+    ]))
+
   test("keeps both readings where the scale may be shared or set apart", () =>
     check([
       ["It employed 12 to 15 thousand hands.", "It employed 12,000 to 15,000 hands.", []],
@@ -129,6 +145,34 @@ describe("numbers written as words", () => {
       ["It employed 12 thousand hands.", "It employed 1,000 hands.", ["1,000"]],
       ["Someone left the stone one.", "In all 1 hand left.", ["1"]],
     ]))
+})
+
+test("a sentence gives a claim's figure however either writes it (the check for a withheld fact)", () => {
+  const rows: readonly [claim: string, sentence: string, gives: boolean][] = [
+    ["It spun 1,200,000 yards.", "It spun 1.2 million yards.", true],
+    ["It spun 1.2 million yards.", "It spun 1,200,000 yards.", true],
+    ["It employed 12 thousand hands.", "It employed 12,000 hands.", true],
+    ["It employed 12 hands.", "It employed twelve hands.", true],
+    ["The yield was 16,8 tonnes.", "The yield was 16.8 tonnes.", true],
+    ["The yield was 16.84 tonnes.", "The yield was about 17 tonnes.", true],
+    ["The yield was 17 tonnes.", "The yield was 16.84 tonnes.", true],
+    ["The share was 0.67.", "The share was 67%.", true],
+    ["Density reached 107 per vial.", "Density reached 10^7 per vial.", true],
+    ["Density reached 10^7 per vial.", "Density reached 10^7 per vial.", true],
+    ["The mill kept its hands.", "The mill kept them.", true],
+    // None of the claim's figures.
+    ["The yield was 16.8 tonnes in 2023.", "The yield was recorded.", false],
+    ["The yield was 16.8 tonnes in 2023.", "The 2023 yield was recorded.", false],
+    ["The yield was 16.8 tonnes in 2023.", "The yield was recorded in 2 thousand places.", false],
+    ["Table 3 puts the yield at 16.8 tonnes.", "The yield was recorded 3 times.", false],
+    ["One mill spun 340 yards.", "It names 1 mill.", false],
+    ["It spun 1,200,000 yards.", "It spun 1.2 billion yards.", false],
+    ["It employed 12 thousand hands.", "It employed hands in 13 towns.", false],
+    ["It employed 12 hands.", "It ran twelve looms.", false],
+    ["The star is at 5000 K.", "The star is at 5 K.", false],
+  ]
+  for (const [claim, sentence, gives] of rows)
+    expect([claim, sentence, Integrity.gives(sentence, claim)]).toEqual([claim, sentence, gives])
 })
 
 test("long runs read in linear time", () => {

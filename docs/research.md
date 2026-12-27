@@ -118,7 +118,7 @@ the critic which claims' own quotes answer the sub-question, for the measure, gr
 When the critic names a claim and no quote contradicts it (`challenges`), a thin verdict no longer blocks the answer.
 The program prints it as a limit after the sentence, "This rests on one source.", or for more than one source that the
 critic judged the evidence thin. A draft is refused (`fact-withheld:`) when it leaves such a claim out, says that it is
-not established, gives none of its figures, or calls it missing elsewhere: twice a run, once past the wrap-up, and then
+not established, gives none of its figures (however either is written: "1.2 million" gives 1,200,000), or calls it missing elsewhere: twice a run, once past the wrap-up, and then
 the answer is let through with what it withholds marked or listed. A quote that only narrows the claim (`qualifies`) is
 no reason to withhold it: the limit then also says that another quote narrows it, and points to the note. A claim the
 critic did not name, one a quote challenges, and one that rests on a retracted source are treated as before, and so is a

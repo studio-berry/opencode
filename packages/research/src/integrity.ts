@@ -497,6 +497,26 @@ export function unbacked(
   return missing.filter((figure) => Misread.cause(text, figure, given) === undefined)
 }
 
+/**
+ * True when a sentence gives one of the figures a claim's words state, however either writes it: "1.2 million" for
+ * 1,200,000, "about 17" for 16.8, "twelve hands" for 12 hands, 10^7 for a 107 that lost its superscript. True as well of
+ * a claim with no figure. A year or a label the two share is no figure of the claim, so it does not count.
+ */
+export function gives(sentence: string, claim: string) {
+  const own = figures(claim)
+  if (own.length === 0) return true
+  const said = Amounts.quoted(sentence, RULES)
+  if (own.some((figure) => Amounts.backs(claim, figure, said, RULES))) return true
+  const others = numbersIn(claim).filter((number) => !own.some((figure) => figure.value === number))
+  const numbers = Amounts.quoted(claim, RULES).numbers.filter((number) => !others.includes(number))
+  const given: Misread.Given = { quotes: [claim], numbers, question: "", rules: RULES }
+  return figures(sentence).some(
+    (figure) =>
+      Amounts.backs(sentence, figure, { numbers, words: [] }, RULES) ||
+      ["power", "scan"].includes(Misread.cause(sentence, figure, given) ?? ""),
+  )
+}
+
 /** The words of a claim's quotes. */
 function quotesOf(graph: Graph.Graph, claim: Ref.Exact, asOfSeq: number) {
   return evidenceOf(graph, claim, asOfSeq).flatMap((link) =>

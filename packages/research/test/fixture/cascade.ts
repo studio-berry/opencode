@@ -297,8 +297,7 @@ export const CASES: readonly Case[] = [
       missing: "The library does not state how many yards the mill spun.",
       deleted: DELETED,
     },
-    refused: { ...WITHHELD, truth: ["fact-withheld"] },
-    known: "The check for a withheld fact compares digits alone, so it does not find 1,200,000 in the sentence.",
+    refused: WITHHELD,
   },
   {
     name: "a fact that another quote contradicts",

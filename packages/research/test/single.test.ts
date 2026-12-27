@@ -202,6 +202,29 @@ describe("one good source", () => {
     )
   })
 
+  test("a figure written another way or rounded is given, and version 1 still replays as it ran", async () => {
+    const { store, run, harvests, claim, judge, compose } = await project()
+    const rate = claim(RATE, `${harvests}:1/p1/s1`)
+    judge([rate])
+    const text = "The orchard yield was about 17 tonnes per hectare in 2023."
+    expect(compose([{ text, claim: rate }]).markdown).toContain(LIMIT)
+    await replays(store, run)
+    const graph = store.graph()
+    const step = graph
+      .inRun(run)
+      .flatMap(({ revision }) => (revision.kind === "receipt" ? [revision.body.step] : []))
+      .findLast((item) => item.kind === "tool" && item.tool === Single.TOOL)
+    if (step?.kind !== "tool") throw new Error("no receipt")
+    expect(step.version).toBe("2")
+    const input = store.readBlob(step.input.digest as Parameters<typeof store.readBlob>[0])
+    const found = (version: string) =>
+      (
+        JSON.parse(new TextDecoder().decode(Single.rerun(store)(Single.TOOL, version, input)!)) as Single.Output
+      ).findings.map((item) => item.how)
+    expect([found("1"), found("2")]).toEqual([["no figure"], []])
+    expect(Single.rerun(store)(Single.TOOL, "3", input)).toBeUndefined()
+  })
+
   test("called missing elsewhere is sent back, but another fact that is missing is not", async () => {
     process.env[Switches.VARIABLE] = "missing-claims"
     const { harvests, claim, judge, compose } = await project()
