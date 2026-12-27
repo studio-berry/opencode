@@ -160,7 +160,7 @@ const endOf = (item: Case, drafts: Effect.Success<ReturnType<typeof play>>): End
   if (final.refused.length > 0) return "no answer"
   if (final.sent === "truth") return "truth"
   if (/\*\*(?:says something is missing|withholds a fact)/.test(final.text)) return "marked"
-  const unused = final.text.split("## Found but not used")[1]
+  const unused = final.text.split(/## (?:Found but not used|Quoted but not stated)/)[1]
   if (final.sent === "deleted" && unused?.includes(item.claim ?? item.truth)) return "listed"
   return "false"
 }
