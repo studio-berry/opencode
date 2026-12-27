@@ -456,3 +456,18 @@ The answer view and export show a Review section with each finding open or accep
 a terminal with `opencode research accept-review <review> [finding] --reason "..."`, which records a
 `review-acceptance` decision bound to the sentence's claim and basis as they stood. The reviewer has its own share of
 the budget (`review`, 10% of each limit, after the answer), and the program stops it at that share.
+
+## Testing the checks together
+
+A check must never refuse a true sentence and then accept a false version of it: a writer that only wants its answer
+accepted would end up less true than it started. Two tests hold every check to that together, with made-up cases from
+`packages/research/test/fixture/cascade.ts`:
+
+- `packages/research/test/cascade.test.ts` pairs a true sentence, which has to pass, with false rewrites, which must
+  not. It runs each with every check on, then with each switch of `OPENCODE_RESEARCH_OFF` off, to show which check
+  refuses what.
+- `packages/core/test/plugin/research-cascade.test.ts` runs whole runs with a scripted writer that sends the truth
+  first. If that is refused, it copies damaged text, calls the fact missing or leaves it out until it is accepted.
+
+What the checks get wrong today is an expected failure, with its reason. A test fails when one changes, so a fix has to
+remove it. When a new case of this kind turns up, add it to the fixture first.

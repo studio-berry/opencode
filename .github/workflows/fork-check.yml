@@ -90,3 +90,10 @@ jobs:
               echo "::endgroup::"
             fi
           done
+          # Whole research runs, through core's session runner, are tested in core: a change to the research packages alone
+          # must run them too.
+          if echo "$packages" | grep -q '^packages/research' && ! echo "$packages" | grep -qx 'packages/core'; then
+            echo "::group::packages/core research tests"
+            (cd packages/core && bun test test/plugin/research)
+            echo "::endgroup::"
+          fi
