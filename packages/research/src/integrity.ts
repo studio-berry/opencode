@@ -6,6 +6,7 @@ import type { Store } from "@opencode/research-store"
 import { Attribution } from "./attribution.js"
 import { Critic } from "./critic.js"
 import { facts } from "./facts.js"
+import { Amounts } from "./amounts.js"
 import { Misread } from "./misread.js"
 import { Searches } from "./searches.js"
 
@@ -60,8 +61,10 @@ import { Searches } from "./searches.js"
  *
  * Version 9 stops the invented-number check from reporting numbers that are not invented: a power of ten whose
  * superscript the extracted text lost (10^7 quoted as 107), a number a scan misread (1700 quoted as "I 700"), and digits
- * in a name, a symbol or the run's question (`misread.ts`). It only takes findings away: a number version 8 passed still
- * passes, and one with no support is still refused. Version 8 receipts replay as version 8.
+ * in a name, a symbol or the run's question (`misread.ts`). It also reads one amount written two ways (`amounts.ts`):
+ * "12 thousand" as 12,000, "16,8" as 16.8, a quoted "twelve" as 12. The 12 of a quoted "12 thousand" and the 16 of a
+ * quoted "16,8" state nothing alone, so these are the numbers version 8 passed and version 9 refuses. Version 8 receipts
+ * replay as version 8.
  */
 
 export const TOOL = "research.integrity"
@@ -424,6 +427,9 @@ export function backed(figure: Pick<Stated, "written" | "value" | "percent">, st
   )
 }
 
+/** The rules `amounts.ts` and `misread.ts` read numbers by, so neither holds a copy. */
+export const RULES = { number: NUMBER, backed, figures, counted: COUNTED, label: LABEL }
+
 /** The numbers a text states, as plain values: what a quote or a computation's result holds. */
 export function numbersIn(text: string) {
   return [...text.matchAll(NUMBER)].map((match) => Number(match[0].replaceAll(",", "")))
@@ -437,6 +443,14 @@ export function stated(store: Store.Reader, graph: Graph.Graph, claim: Ref.Exact
         numbersIn(graph.get(cited.fragment, "fragment").body.selector.quote),
       )
     const result = resultOf(store, graph, link.body.basis.run)
+    return result === undefined ? [] : numbersIn(result)
+  })
+}
+
+/** The numbers in the results of a claim's computations. */
+function computed(store: Store.Reader, graph: Graph.Graph, claim: Ref.Exact, asOfSeq: number) {
+  return evidenceOf(graph, claim, asOfSeq).flatMap((link) => {
+    const result = link.body.basis.kind === "quote" ? undefined : resultOf(store, graph, link.body.basis.run)
     return result === undefined ? [] : numbersIn(result)
   })
 }
@@ -463,16 +477,23 @@ export function unbacked(
   /** The run's question, from version 9 on; without it numbers are read as version 8 read them. */
   question?: string,
 ) {
-  const numbers = claim === undefined ? [] : stated(store, graph, claim, asOfSeq)
   const years = claim === undefined ? [] : yearsOf(graph, claim, asOfSeq)
-  const missing = figures(text, years).filter((figure) => !skip.includes(figure.index) && !backed(figure, numbers))
-  if (question === undefined || missing.length === 0) return missing
-  const given: Misread.Given = {
-    quotes: claim === undefined ? [] : quotesOf(graph, claim, asOfSeq),
-    numbers,
-    question,
-    rules: { backed, figures, counted: COUNTED, label: LABEL },
+  const read = figures(text, years).filter((figure) => !skip.includes(figure.index))
+  if (question === undefined) {
+    const numbers = claim === undefined ? [] : stated(store, graph, claim, asOfSeq)
+    return read.filter((figure) => !backed(figure, numbers))
   }
+  if (read.length === 0) return []
+  const quotes = claim === undefined ? [] : quotesOf(graph, claim, asOfSeq)
+  const amounts = quotes.map((quote) => Amounts.quoted(quote, RULES))
+  const numbers = [
+    ...amounts.flatMap((item) => item.numbers),
+    // A computation's result is a program's own output, which writes a number one way.
+    ...(claim === undefined ? [] : computed(store, graph, claim, asOfSeq)),
+  ]
+  const words = amounts.flatMap((item) => item.words)
+  const missing = read.filter((figure) => !Amounts.backs(text, figure, { numbers, words }, RULES))
+  const given: Misread.Given = { quotes, numbers, question, rules: RULES }
   return missing.filter((figure) => Misread.cause(text, figure, given) === undefined)
 }
 

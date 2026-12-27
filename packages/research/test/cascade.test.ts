@@ -55,7 +55,7 @@ async function refusedBy(item: Case, way?: Way) {
   })
   const { fragment } = Evidence.quote(store, call("reader", run), { address: `${short}:1/p1/s1` })
   const { claim } = Evidence.claim(store, call("reader", run), {
-    text: item.truth,
+    text: item.claim ?? item.truth,
     subquestion: "asked",
     evidence: [{ fragment, role: "supports" }],
   })

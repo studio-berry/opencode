@@ -4,7 +4,7 @@ import type { Stated } from "./integrity.js"
 
 /**
  * Why a number that no quote states, read literally, is still not an invented one. The integrity check asks this from
- * version 9 on, and only about a number version 8 would report, so version 9 never refuses what version 8 passed.
+ * version 9 on, and only about a number that no quote states, however it writes the amount (`amounts.ts`).
  *
  * Three causes, each decided from the text alone and without a model:
  *
@@ -24,7 +24,7 @@ export type Cause = "power" | "scan" | "label"
 export interface Given {
   /** The words of the claim's quotes. */
   readonly quotes: readonly string[]
-  /** The numbers the claim's quotes and computations state, as version 8 reads them. */
+  /** The numbers the claim's quotes and computations state, as `amounts.ts` reads them. */
   readonly numbers: readonly number[]
   /** The run's question, as its protocol records it. */
   readonly question: string

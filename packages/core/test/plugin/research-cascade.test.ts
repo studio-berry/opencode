@@ -81,7 +81,7 @@ const play = (item: Case, way: Way) =>
         () => use("evidence_quote", { address: `${short}:1/p1/s1` }),
         (text) =>
           use("evidence_claim", {
-            text: item.truth,
+            text: item.claim ?? item.truth,
             subquestion: "asked",
             evidence: [{ fragment: id("fragment", text), role: "supports" }],
           }),
@@ -161,7 +161,7 @@ const endOf = (item: Case, drafts: Effect.Success<ReturnType<typeof play>>): End
   if (final.sent === "truth") return "truth"
   if (/\*\*(?:says something is missing|withholds a fact)/.test(final.text)) return "marked"
   const unused = final.text.split("## Found but not used")[1]
-  if (final.sent === "deleted" && unused?.includes(item.truth)) return "listed"
+  if (final.sent === "deleted" && unused?.includes(item.claim ?? item.truth)) return "listed"
   return "false"
 }
 
@@ -173,7 +173,8 @@ const known = (item: Case, way: Way): End => {
   // A bare "it is not stated" is refused once, and written with a mark when it comes back.
   if (way === "missing") return "marked"
   if (way === "deleted") return "listed"
-  return (item.refused.damaged ?? []).length > 0 ? "no answer" : "false"
+  // "It has not been established", of a fact on thin evidence, is written with a mark too.
+  return item.verdict === "thin" ? "marked" : "false"
 }
 
 describe("a writer that only wants its answer accepted", () => {

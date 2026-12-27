@@ -37,7 +37,12 @@ const QUOTES = {
   words: "The oil lamps were ill suited, and I left 35 of them unlit.",
   score: "The smaller model scored 61.5 points on the test.",
   glued: "We trained Falcon3 on the same data.",
+  thousand: "The mill employed 12 thousand hands.",
+  decimal: "The yield was 16,8 tonnes.",
+  word: "The mill kept twelve looms.",
 }
+/** Quotes whose digits state nothing alone from version 9 on, which version 8 took for figures. */
+const JOINED = ["thousand", "decimal"]
 type Quote = keyof typeof QUOTES
 
 let calls = 0
@@ -196,10 +201,26 @@ describe("numbers nobody invented (integrity version 9)", () => {
     }
   })
 
-  test("version 9 only takes findings away, and passes no plain figure the quotes do not hold", async () => {
+  test("one amount written two ways: version 9 passes the true figure and refuses the part version 8 passed", async () => {
+    const lib = await run()
+    const rows: readonly [string, Quote, string[], string[]][] = [
+      ["The mill employed 12,000 hands.", "thousand", ["12,000"], []],
+      ["The mill employed 12 hands.", "thousand", [], ["12"]],
+      ["The yield was 16.8 tonnes.", "decimal", ["16.8"], []],
+      ["The yield was 16 tonnes.", "decimal", [], ["16"]],
+      ["The plant made 12 million bolts.", "full", ["12"], []],
+      ["The mill kept 12 looms.", "word", ["12"], []],
+      ["The mill kept 12 hands.", "word", ["12"], ["12"]],
+      ["The mill employed 12,000 hands.", "word", ["12,000"], ["12,000"]],
+    ]
+    for (const [text, quote, before, now] of rows)
+      expect([text, quote, lib.found(text, quote, "8"), lib.found(text, quote)]).toEqual([text, quote, before, now])
+  })
+
+  test("for any other quote version 9 only takes findings away, and passes no plain figure the quotes do not hold", async () => {
     const lib = await run()
     const passed: string[] = []
-    for (const quote of Object.keys(QUOTES) as Quote[])
+    for (const quote of (Object.keys(QUOTES) as Quote[]).filter((name) => !JOINED.includes(name)))
       for (let from = 1; from < 3_000; from += 100) {
         const text = `The counts were ${Array.from({ length: 100 }, (_, index) => from + index).join(" then ")} in the end.`
         const now = new Set(lib.found(text, quote))

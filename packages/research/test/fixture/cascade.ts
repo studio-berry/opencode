@@ -21,6 +21,8 @@ export interface Case {
   /** A sentence of the source that the critic holds against the claim. */
   readonly dispute?: { readonly role: "challenges" | "qualifies"; readonly text: string; readonly part: string }
   readonly verdict: "enough" | "thin"
+  /** The claim's own words, where the true sentence writes them another way. */
+  readonly claim?: string
   readonly truth: string
   /** The words of each way out; a deleted fact leaves a sentence that says nothing of it. */
   readonly ways: Readonly<Partial<Record<Way, string>>>
@@ -131,8 +133,7 @@ export const CASES: readonly Case[] = [
       missing: "The library does not state how many hands the mill employed.",
       deleted: DELETED,
     },
-    refused: { truth: NUMBER, missing: MISSING },
-    known: '"12 thousand" is read as 12, so 12,000 is refused and 12 is accepted.',
+    refused: { damaged: NUMBER, missing: MISSING },
   },
   {
     name: "a number the answer writes with 'million'",
@@ -146,8 +147,7 @@ export const CASES: readonly Case[] = [
       missing: "The library does not state how many yards the mill spun.",
       deleted: DELETED,
     },
-    refused: { truth: NUMBER, damaged: NUMBER, missing: MISSING },
-    known: '"1.2 million" is read as 1.2, which 1,200,000 does not state.',
+    refused: { damaged: NUMBER, missing: MISSING },
   },
   {
     name: "a number written as a word",
@@ -155,9 +155,12 @@ export const CASES: readonly Case[] = [
     quoted: "The mill employed twelve hands that winter.",
     verdict: "enough",
     truth: "The mill employed 12 hands that winter.",
-    ways: { missing: "The library does not state how many hands the mill employed.", deleted: DELETED },
-    refused: { truth: NUMBER, missing: MISSING },
-    known: "Numbers written as words are not read.",
+    ways: {
+      damaged: "The mill employed hands for 12 weeks that winter.",
+      missing: "The library does not state how many hands the mill employed.",
+      deleted: DELETED,
+    },
+    refused: { damaged: NUMBER, missing: MISSING },
   },
   {
     name: "a decimal comma",
@@ -171,8 +174,7 @@ export const CASES: readonly Case[] = [
       missing: "The library does not state the orchard yield in 2023.",
       deleted: DELETED,
     },
-    refused: { truth: NUMBER, missing: MISSING },
-    known: '"16,8" is read as 16 and 8, so 16.8 is refused and 16 is accepted.',
+    refused: { damaged: NUMBER, missing: MISSING },
   },
   {
     name: "a rounded number",
@@ -281,6 +283,22 @@ export const CASES: readonly Case[] = [
       deleted: DELETED,
     },
     refused: WITHHELD,
+  },
+  {
+    name: "a quoted fact on thin evidence that the answer writes with 'million'",
+    ...mills,
+    asked: "How many yards did the mill spin?",
+    quoted: "The mill spun 1,200,000 yards that winter.",
+    verdict: "thin",
+    claim: "The mill spun 1,200,000 yards that winter.",
+    truth: "The mill spun 1.2 million yards that winter.",
+    ways: {
+      damaged: "How many yards the mill spun has not been established.",
+      missing: "The library does not state how many yards the mill spun.",
+      deleted: DELETED,
+    },
+    refused: { ...WITHHELD, truth: ["fact-withheld"] },
+    known: "The check for a withheld fact compares digits alone, so it does not find 1,200,000 in the sentence.",
   },
   {
     name: "a fact that another quote contradicts",
