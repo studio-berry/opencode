@@ -246,6 +246,8 @@ may search and read, and each tool result says how long is left; then it may onl
 claims and gaps. Once its time is over it is stopped, though never before three model calls in which to write. A
 reader sent again gets a new share.
 
+A minimal run keeps the limits and the wrap-up and none of these shares (see [The minimal harness](#the-minimal-harness)).
+
 A protocol written before the critic's share existed keeps none. An evaluation run is why: at standard effort 15 of 16
 runs reached the wrap-up with readers still running, and only 11 of 54 sub-questions got the critic's judgment. The
 35% is an estimate (a deep live run spent 48% of its calls on critics), to be measured on the next live runs. The deep run's input-token limit is 60M (it was 25M, which left a deep run with 4 of
@@ -285,6 +287,32 @@ Research agents may use only their own tools and ask you questions: no shell, no
 project, `.env` files, and fetching any URL ask first, so an instruction hidden in a web page cannot read a private file
 and send it elsewhere. Readers and critics may message the lead mid-task. Each agent gets its method skills' text in its
 system prompt, and every receipt pins the skills it worked under.
+
+### The minimal harness
+
+`OPENCODE_RESEARCH_HARNESS` says how much of the work the program prescribes. `current`, the default, is the team this page
+describes. `minimal` leaves the way of working to the lead:
+
+|                        | `current`                                                           | `minimal`                                               |
+| ---------------------- | ------------------------------------------------------------------- | ------------------------------------------------------- |
+| Who submits the answer | the writer only                                                     | the lead, or a writer if one is sent                    |
+| Critic                 | must judge each sub-question's evidence                             | optional; its verdict counts if it gives one            |
+| Budget                 | a share kept for each critic, readers stopped at half the time left | one budget for everything, no shares                    |
+| Instructions           | a workflow for each role, with its skills pasted in                 | a few sentences; the skills load through the skill tool |
+| Time                   | readers and critics hear what is left of their share                | every tool result says what the run has used            |
+
+The rest is the same: the tools and permissions, the record and its replay, quoting by address, the checks that ask no
+model, the account of every sub-question (the whole question may be the only one), and the limits with their wrap-up. The
+lead may still send a reader, a critic or, after the answer, a reviewer.
+
+A minimal run's protocol says `harness: minimal` and `critic: 0` in its budgets, and what the program requires is read
+from there, so an answer reads and replays the same whatever the environment says later. Its receipts pin the short
+instructions as `minimal-prompt`. An answer whose evidence no critic judged says that none was required, and lists no
+passed check for it. A run whose protocol says nothing was a current one.
+
+Set it in the environment of the server and of `opencode research run`, which stops when the two differ. Any other value
+is an error, and so is `minimal` together with `OPENCODE_RESEARCH_PROMPTS=lean`, which shortens the current harness's
+instructions and changes nothing else.
 
 ### Method skills
 

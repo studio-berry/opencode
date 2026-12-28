@@ -37,9 +37,11 @@ export function swap(system: { text: string }[], agent: string, skills: readonly
  * The refusal for a lean agent loading a skill its run did not choose, or `undefined` when it may. Only the method
  * skills are checked; any other skill is the agent's rules' business.
  */
-export function refusal(agent: string, id: string, skills: readonly string[]) {
+export function refusal(agent: string, id: string, skills: readonly string[], arm: Arm.Name = Arm.current()) {
   const role = roleOf(agent)
   if (role === undefined || find(id) === undefined) return undefined
+  // A minimal run's lead may do any part of the work, so any method guide is its to read.
+  if (arm === "minimal" && role === "research") return undefined
   if (of(agent, skills).some((skill) => skill.id === id)) return undefined
   return `This run's protocol did not choose the skill ${id} for the ${role}. Its skills are: ${
     of(agent, skills)
@@ -66,7 +68,7 @@ export const install = Effect.fn("ResearchMethod.install")(function* (
     }).pipe(Effect.orElseSucceed(() => DEFAULT))
 
   const rewrite = (event: { readonly sessionID: Session.ID; readonly agent: string; system: { text: string }[] }) =>
-    roleOf(event.agent) === undefined || Arm.current() === "lean"
+    roleOf(event.agent) === undefined || Arm.current() !== "full"
       ? Effect.void
       : Effect.map(skillsOf(event.sessionID), (skills) => swap(event.system, event.agent, skills))
   yield* ctx.session.hook("context", rewrite)

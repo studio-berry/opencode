@@ -5,6 +5,7 @@ import { Search, Standing } from "@opencode/research-library"
 import type { Store } from "@opencode/research-store"
 import { Attribution } from "./attribution.js"
 import { Critic } from "./critic.js"
+import { Harness } from "./harness.js"
 import { facts } from "./facts.js"
 import { Amounts } from "./amounts.js"
 import { Misread } from "./misread.js"
@@ -128,9 +129,14 @@ export interface Verdict {
   readonly checks: readonly Result[]
   /**
    * Findings the answer discloses instead: thin evidence a gap names the searches for (or the budget was spent), and a
-   * correction to a cited source.
+   * correction to a cited source. In a minimal run (`harness.ts`), which requires no critic, also evidence no critic
+   * judged (`not-required`).
    */
-  readonly disclosed: readonly { readonly key: string; readonly detail: string; readonly by: Ref.Exact | "budget" }[]
+  readonly disclosed: readonly {
+    readonly key: string
+    readonly detail: string
+    readonly by: Ref.Exact | "budget" | "not-required"
+  }[]
   /** The critic's judgments that a sub-question's evidence is enough, which the thin-evidence check passed on (version 4). */
   readonly judged?: readonly { readonly key: string; readonly detail: string; readonly judgment: Ref.Exact }[]
   /**
@@ -205,10 +211,16 @@ export function check(store: Store.Reader, graph: Graph.Graph, input: Input, ver
   const thin = judging
     ? thinFindings(graph, input, protocol, claims, critic)
     : { ...ruleThinFindings(graph, input, protocol, claims), judged: [] }
+  // A minimal run whose draft no critic judged anything of says so in `disclosed`: a passed check would claim a judgment.
+  const unjudged =
+    thin.disclosed.some((item) => item.by === "not-required") &&
+    thin.disclosed.every((item) => item.by === "not-required") &&
+    thin.findings.length === 0 &&
+    thin.judged.length === 0
   const checks = [
     decide("invented-number", numberFindings(store, graph, input, claims, method.counted, protocol, version)),
     decide("method", method.findings),
-    decide("thin-evidence", thin.findings),
+    ...(unjudged ? [] : [decide("thin-evidence", thin.findings)]),
   ]
   if (version === "1")
     return {
@@ -322,7 +334,7 @@ export function inputs(verdict: Verdict) {
         ...(finding.accepted === undefined ? [] : [finding.accepted.decision]),
       ]),
     ),
-    ...verdict.disclosed.flatMap((item) => (item.by === "budget" ? [] : [item.by])),
+    ...verdict.disclosed.flatMap((item) => (typeof item.by === "string" ? [] : [item.by])),
     ...(verdict.judged ?? []).map((item) => item.judgment),
     ...(verdict.standing ?? []).flatMap((item) => item.read),
     ...(verdict.screened ?? []).flatMap((item) => item.judgments),
@@ -1092,6 +1104,7 @@ function thinFindings(
   const findings: Draft[] = []
   const disclosed: Verdict["disclosed"][number][] = []
   const judged: NonNullable<Verdict["judged"]>[number][] = []
+  const required = Harness.of(protocol) === "current"
   for (const { target, first } of targets.values()) {
     const group = thinGroup(graph, input.run, target, at, critic)
     if (group === undefined) continue
@@ -1106,6 +1119,14 @@ function thinFindings(
     }
     if (judgment === undefined) {
       const detail = `the critic has not judged whether the evidence on ${group.subject} is enough as it now stands (${group.hint})`
+      if (!required) {
+        disclosed.push({
+          key: group.key,
+          detail: `this run did not require a critic, and none judged whether the evidence on ${group.subject} is enough (${group.hint})`,
+          by: "not-required",
+        })
+        continue
+      }
       if (input.budgetOver) {
         disclosed.push({ key: group.key, detail, by: "budget" })
         continue

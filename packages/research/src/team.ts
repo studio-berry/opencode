@@ -8,12 +8,11 @@ import type { Permission } from "@opencode/schema/permission"
 import type { Session } from "@opencode/schema/session"
 import { Tool } from "@opencode/schema/tool"
 import { Effect } from "effect"
-import { Arm } from "./arm.js"
 import { Answer } from "./answer.js"
 import { Critic } from "./critic.js"
 import { Evidence } from "./evidence.js"
 import type { Review } from "./review.js"
-import { optional } from "./skills.js"
+import { loadable } from "./skills.js"
 import { Missing } from "./missing.js"
 import { Single } from "./single.js"
 import { Switches } from "./switches.js"
@@ -54,8 +53,8 @@ const CLAIM_ID = /claim-[0-9a-f]{16}/g
  * for every agent does not reach the writer. Core runs it from the plugin it registers after config's.
  */
 export function seal(editor: AgentEditor) {
-  editor.get("writer")?.permissions.push(...WRITER_RULES, ...(Arm.current() === "lean" ? optional("writer") : []))
-  editor.get("reviewer")?.permissions.push(...WRITER_RULES, ...(Arm.current() === "lean" ? optional("reviewer") : []))
+  editor.get("writer")?.permissions.push(...WRITER_RULES, ...loadable("writer"))
+  editor.get("reviewer")?.permissions.push(...WRITER_RULES, ...loadable("reviewer"))
 }
 
 const FOCUS = /\b(general|method|statistics|citations)\b/i

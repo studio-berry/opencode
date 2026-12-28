@@ -13,6 +13,7 @@
     "./answer": "./src/answer.ts",
     "./answer-render": "./src/answer-render.ts",
     "./evidence": "./src/evidence.ts",
+    "./harness": "./src/harness.ts",
     "./integrity": "./src/integrity.ts",
     "./ratings": "./src/ratings.ts",
     "./record": "./src/record.ts",

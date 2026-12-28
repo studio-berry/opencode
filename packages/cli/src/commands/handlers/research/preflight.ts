@@ -47,16 +47,41 @@ const NEEDS = [
   },
 ] as const
 
+/** What a minimal run needs: its lead may do all of the work itself, so its helpers are not among them. */
+const MINIMAL_NEEDS: readonly Blocked[] = [
+  {
+    agent: "research",
+    action: "webfetch",
+    resource: FETCH,
+    config: "webfetch",
+    why: "the lead cannot search OpenAlex or fetch a paper",
+  },
+]
+
 /** The needs the agents' own rules deny, the last matching rule deciding as on the server (core `Permission.evaluate`). */
-export function blocked(agents: readonly Agent[]): Blocked[] {
-  return NEEDS.flatMap((need) => {
+export function blocked(agents: readonly Agent[], harness: "current" | "minimal" = "current"): Blocked[] {
+  const needs: readonly Blocked[] = harness === "minimal" ? MINIMAL_NEEDS : NEEDS
+  return needs.filter((need) => {
     const agent = agents.find((item) => item.id === need.agent)
-    if (agent === undefined) return []
-    const rule = agent.permissions.findLast(
-      (item) => match(need.action, item.action) && match(need.resource, item.resource),
-    )
-    return rule?.effect === "deny" ? [need] : []
+    return agent !== undefined && effect(agent, need.action, need.resource) === "deny"
   })
+}
+
+const effect = (agent: Agent, action: string, resource: string) =>
+  agent.permissions.findLast((item) => match(action, item.action) && match(resource, item.resource))?.effect
+
+/**
+ * The harness the server runs, by the rule that tells them apart: only a minimal run's lead may load the writer's skill.
+ * Undefined when the server has no research agent.
+ */
+export function served(agents: readonly Agent[]) {
+  const lead = agents.find((item) => item.id === "research")
+  if (lead === undefined) return undefined
+  return lead.permissions.some(
+    (item) => item.action === "skill" && item.resource === "write-from-claims" && item.effect === "allow",
+  )
+    ? ("minimal" as const)
+    : ("current" as const)
 }
 
 export function message(items: readonly Blocked[]) {

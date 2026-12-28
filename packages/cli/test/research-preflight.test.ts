@@ -49,3 +49,28 @@ describe("research run preflight", () => {
     ).toHaveLength(1)
   })
 })
+
+describe("research run preflight for the minimal harness", () => {
+  const minimal = (config: { action: string; resource: string; effect: string }[]) => [
+    {
+      id: "research",
+      permissions: [...base, { action: "skill", resource: "write-from-claims", effect: "allow" }, ...config],
+    },
+  ]
+
+  test("knows which harness the server runs", () => {
+    expect(Preflight.served(agents([]))).toBe("current")
+    expect(Preflight.served(agents([{ action: "skill", resource: "*", effect: "allow" }]))).toBe("current")
+    expect(Preflight.served(minimal([]))).toBe("minimal")
+    expect(Preflight.served([])).toBeUndefined()
+  })
+
+  test("needs the lead's own searches, and no helper", () => {
+    expect(Preflight.blocked(minimal([{ action: "subagent", resource: "*", effect: "deny" }]), "minimal")).toEqual([])
+    expect(
+      Preflight.blocked(minimal([{ action: "webfetch", resource: "*", effect: "deny" }]), "minimal").map(
+        (item) => `${item.agent}:${item.action}`,
+      ),
+    ).toEqual(["research:webfetch"])
+  })
+})

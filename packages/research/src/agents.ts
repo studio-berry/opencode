@@ -6,7 +6,7 @@ import { Model } from "@opencode/schema/model"
 import { Provider } from "@opencode/schema/provider"
 import type { Permission } from "@opencode/schema/permission"
 import { Arm } from "./arm.js"
-import { method, optional } from "./skills.js"
+import { loadable, method } from "./skills.js"
 import { Switches } from "./switches.js"
 import { WRITER_RULES } from "./team.js"
 import { PROTOCOL } from "./tools.js"
@@ -133,6 +133,11 @@ export const LEAD = `When the user asks a research question, you are the lead re
 
 `
 
+/** The same in a minimal run, whose lead has no team it must send. */
+const MINIMAL_LEAD = `When the user asks a research question, do this.
+
+`
+
 /**
  * Only a lead starts a run. `research_protocol` is its own permission, so the reader, critic and writer, which start from
  * `deny *` and allow only `research`, never see it; the tool also refuses any session that joined its parent's run.
@@ -144,31 +149,34 @@ const TEAM = (["reader", "critic", "writer", "reviewer"] as const).map(
   (resource) => ({ action: "subagent", resource, effect: "allow" }) as const,
 )
 
+/** The helpers a minimal run's lead may send. It submits the answer itself, so there is no writer to send. */
+const HELPERS = TEAM.filter((rule) => rule.resource !== "writer")
+
 /** Readers and critics may message the lead mid-task, such as when a sub-question is ambiguous. */
 const MESSAGE_PARENT = { action: "message_parent", resource: "*", effect: "allow" } as const
 
-/** An agent's instructions in the given arm: the full workflow and its skills, or the lean runtime description. */
+/** An agent's instructions in the given arm: the full workflow and its skills, or the arm's short ones. */
 export function instructions(
   agent: "research" | "reader" | "critic" | "writer" | "reviewer",
   arm: Arm.Name = Arm.current(),
 ) {
-  if (arm === "lean") return Arm.LEAN[agent]
+  const short = Arm.prompts(arm)?.[agent]
+  if (short !== undefined) return short
   const full = { research: RESEARCH(), reader: READER(), critic: CRITIC(), writer: WRITER(), reviewer: REVIEWER }[agent]
   return full + method(agent)
 }
 
 export function install(editor: AgentEditor, directory: string, arm: Arm.Name = Arm.current()) {
   const allowed = rules(directory)
-  const lean = arm === "lean"
   const orchestrator = editor.get("orchestrator")
   if (orchestrator !== undefined) {
-    orchestrator.system = `${orchestrator.system === undefined ? "" : `${orchestrator.system}\n\n`}${LEAD}${instructions("research", arm)}`
+    orchestrator.system = `${orchestrator.system === undefined ? "" : `${orchestrator.system}\n\n`}${arm === "minimal" ? MINIMAL_LEAD : LEAD}${instructions("research", arm)}`
     orchestrator.permissions.push(
       { action: "library", resource: "*", effect: "allow" },
       { action: "evidence", resource: "*", effect: "allow" },
       { action: "research", resource: "*", effect: "allow" },
       START_RUN,
-      ...(lean ? optional("research") : []),
+      ...loadable("research", arm),
     )
   }
   editor.update(Agent.ID.make("research"), (agent) => {
@@ -179,7 +187,7 @@ export function install(editor: AgentEditor, directory: string, arm: Arm.Name = 
     agent.model = MODELS.lead
     agent.system = instructions("research", arm)
     // The team only: a blanket allow also let the lead send the user's own agents, which may run on another provider.
-    agent.permissions.push(...allowed, START_RUN, ...TEAM, ...(lean ? optional("research") : []))
+    agent.permissions.push(...allowed, START_RUN, ...(arm === "minimal" ? HELPERS : TEAM), ...loadable("research", arm))
   })
   editor.update(Agent.ID.make("reader"), (agent) => {
     agent.name = Agent.Name.make("Reader")
@@ -192,7 +200,7 @@ export function install(editor: AgentEditor, directory: string, arm: Arm.Name = 
       ...allowed,
       { action: "subagent", resource: "*", effect: "deny" },
       MESSAGE_PARENT,
-      ...(lean ? optional("reader") : []),
+      ...loadable("reader", arm),
     )
   })
   editor.update(Agent.ID.make("critic"), (agent) => {
@@ -206,7 +214,7 @@ export function install(editor: AgentEditor, directory: string, arm: Arm.Name = 
       ...allowed,
       { action: "subagent", resource: "*", effect: "deny" },
       MESSAGE_PARENT,
-      ...(lean ? optional("critic") : []),
+      ...loadable("critic", arm),
     )
   })
   editor.update(Agent.ID.make("writer"), (agent) => {
@@ -215,7 +223,7 @@ export function install(editor: AgentEditor, directory: string, arm: Arm.Name = 
     agent.mode = "subagent"
     agent.model = MODELS.subagent
     agent.system = instructions("writer", arm)
-    agent.permissions.push(...WRITER_RULES, ...(lean ? optional("writer") : []))
+    agent.permissions.push(...WRITER_RULES, ...loadable("writer", arm))
   })
   editor.update(Agent.ID.make("reviewer"), (agent) => {
     agent.name = Agent.Name.make("Reviewer")
@@ -225,6 +233,6 @@ export function install(editor: AgentEditor, directory: string, arm: Arm.Name = 
     agent.model = MODELS.small
     agent.system = instructions("reviewer", arm)
     // The writer's rules: the research tools only, sealed after config like the writer's (Team.seal).
-    agent.permissions.push(...WRITER_RULES, ...(lean ? optional("reviewer") : []))
+    agent.permissions.push(...WRITER_RULES, ...loadable("reviewer", arm))
   })
 }

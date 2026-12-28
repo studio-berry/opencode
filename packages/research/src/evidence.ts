@@ -21,6 +21,7 @@ import { AnswerRender } from "./answer-render.js"
 import { Contrary } from "./contrary.js"
 import { Critic } from "./critic.js"
 import { cutIn, facts } from "./facts.js"
+import { Harness } from "./harness.js"
 import { Integrity } from "./integrity.js"
 import { Missing } from "./missing.js"
 import { Ratings } from "./ratings.js"
@@ -600,6 +601,8 @@ export function gap(store: Store.Store, call: Call, input: GapInput, last = fals
  * `critic` is the share of each sub-question's slice of the budget kept for its critic (evaluation: at standard effort 15 of 16
  * runs reached the wrap-up with readers, and only 11 of 54 sub-questions got the critic's judgment). See `spent`.
  *
+ * A minimal run (`harness.ts`) keeps the limits and the wrap-up, no critic's share, and says so: `critic` 0 and `harness`.
+ *
  * `review` is the share of each limit the independent review of the composed answer may spend (default 0.1). The
  * review comes after the answer, when the run's limits no longer bind, so the share is the review's own: it is not taken
  * from research, whose shares above were measured on live runs, and a reviewed run may spend up to that much past its
@@ -684,7 +687,7 @@ export function protocol(
     criteria: input.criteria,
     plan: input.plan,
     effort: input.effort,
-    budgets: budgets(input.effort),
+    budgets: { ...budgets(input.effort), ...Harness.budgets() },
   })
   const result = { protocol: written.objectId, run }
   // The lead session's usage before this run, so a session that chatted or ran before counts only this run's tokens.
@@ -860,7 +863,10 @@ export function status(graph: Graph.Graph, run: string, now = new Date(), usage?
   )
   const subquestionOf = (item: ResearchRecord.Revision<"claim">) =>
     item.body.addresses === "none" ? undefined : item.body.addresses.subquestion
+  // A minimal run requires no critic, so it owes none its pass or its judgment. A verdict one did give still counts.
+  const required = Harness.of(protocol) === "current"
   const unchecked = answers
+    .filter(() => required)
     .filter((item) => evidenced.has(item.objectId) && criticOf(graph, item) === "none")
     .map((item) => ({
       ...(subquestionOf(item) === undefined ? {} : { subquestion: subquestionOf(item) }),
@@ -875,6 +881,7 @@ export function status(graph: Graph.Graph, run: string, now = new Date(), usage?
   const stated = new Set(Single.facts(graph, run).map((fact) => fact.subquestion))
   const unjudged = Integrity.thinGroups(graph, run).flatMap((group) => {
     const subquestion = group.subquestion === undefined ? {} : { subquestion: group.subquestion }
+    if (group.judgment === undefined && !required) return []
     if (group.judgment === undefined)
       return [
         {
@@ -933,6 +940,9 @@ export type Budget = ReturnType<typeof spent>
 export function budget(graph: Graph.Graph, run: string, now = new Date(), usage?: RunUsage) {
   return spent(graph, run, protocolOf(graph, run), now, usage)
 }
+
+/** The setting `run` was started with, from its protocol. */
+export const harnessOf = (graph: Graph.Graph, run: string) => Harness.of(protocolOf(graph, run))
 
 /** When the run's minutes began: at the protocol, or at a model call made while scoping it. None without a protocol. */
 export function startedAt(graph: Graph.Graph, run: string) {
@@ -1023,6 +1033,7 @@ function spent(
       ? {}
       : { inputTokens: { ...tokens, ...(stops.inputTokens === undefined ? {} : { readersStop: stops.inputTokens }) } }),
     ...(critic === undefined ? {} : { critic }),
+    ...(Harness.of(protocol) === "minimal" ? { harness: "minimal" as const } : {}),
     // Past the readers' stop point: no reader may be sent or search, and the rest before the wrap-up is the critics'.
     readersOver: !over && past(() => 0),
     // An eighth of a critic's share past it: a reader still running is stopped, after a little room to write its

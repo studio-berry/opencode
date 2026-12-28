@@ -28,6 +28,7 @@ import path from "node:path"
 import { Answer } from "./answer.js"
 import { AnswerRender } from "./answer-render.js"
 import { Evidence } from "./evidence.js"
+import { Harness } from "./harness.js"
 import { Repeats } from "./repeats.js"
 import { Single } from "./single.js"
 import { Switches } from "./switches.js"
@@ -38,7 +39,7 @@ import { Integrity } from "./integrity.js"
 import { Review } from "./review.js"
 import { Screening } from "./screening.js"
 import { Searches } from "./searches.js"
-import { choose, chosen, DEFAULT, registry, sources } from "./skills.js"
+import { choose, chosen, DEFAULT, registry, roleOf, sources } from "./skills.js"
 
 /**
  * A count the model passes. Models often send it as a string ("10"); in an evaluation run that refused about 900 calls in 16 standard
@@ -317,6 +318,9 @@ export const install = Effect.fn("ResearchTools.install")(function* (
       Effect.option,
     )
 
+  // What the tools say of themselves follows the setting this process runs; what a run requires follows its protocol.
+  const minimal = Harness.current() === "minimal"
+
   // Each session's usage when its user's prompt arrived, so a run started from it counts the lead's scoping calls but
   // not what the session spent before. Kept for a few sessions, in this process only; without it, the lead's usage is
   // taken when the protocol is written.
@@ -455,7 +459,9 @@ export const install = Effect.fn("ResearchTools.install")(function* (
             return Effect.fail(
               new Tool.Error({
                 message:
-                  "This run has reached its budget: no more searching, reading, readers or critics. Check research_status, then send the writer, which composes the answer from what the run holds.",
+                  spent.harness === "minimal"
+                    ? `This run has reached its budget: no more searching, reading or helpers. ${SUBMIT}`
+                    : "This run has reached its budget: no more searching, reading, readers or critics. Check research_status, then send the writer, which composes the answer from what the run holds.",
               }),
             )
           const critic = event.agent === "critic" || sendsAgent(event, "critic")
@@ -488,8 +494,17 @@ export const install = Effect.fn("ResearchTools.install")(function* (
           )
         : Effect.void
 
-  /** What a critic or reader is told of its share after a tool, or undefined when it has none. */
+  /**
+   * What a critic or reader is told of its share after a tool, or undefined when it has none. In a minimal run every
+   * agent is told the run's clock instead: there are no shares.
+   */
   const shareLine = (sessionID: Session.ID, agent: string) => {
+    if (minimal)
+      return roleOf(agent) === undefined
+        ? Effect.succeed(undefined)
+        : Effect.map(spentBy(sessionID), (spent) =>
+            spent?.harness === "minimal" ? clockLine(spent, roleOf(agent) === "research") : undefined,
+          )
     if (agent === "critic")
       return Effect.map(criticLeft(sessionID), (left) => (left === undefined ? undefined : leftLine(left)))
     const time = agent === "reader" ? readers.get(sessionID) : undefined
@@ -638,6 +653,8 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
   /** Counts a reader's model call against its time, which its first one sets from the time left before the wrap-up. */
   const time = (sessionID: Session.ID, spent: Evidence.Budget, run: string) => {
+    // A minimal run stops no reader early.
+    if (spent.harness === "minimal") return
     const now = Date.now()
     const had = readers.get(sessionID)
     if (had !== undefined) {
@@ -1613,9 +1630,11 @@ export const install = Effect.fn("ResearchTools.install")(function* (
     editor.add({
       name: "thin",
       description: `Judge whether a sub-question's evidence is enough for an academic answer, once you have passed over its claims. You judge all of the run's claims on the sub-question and the evidence that counts for them, as they stand now; new evidence asks for a new judgment. ${
-        Switches.on("single-source")
-          ? "You also say which claims answer the sub-question, a judgment apart: one that does, and that nothing contradicts, is stated in the answer even on thin evidence, with that limit. The answer is refused while it rests on any other claim of a sub-question judged thin, or one not judged."
-          : "The answer is refused while a sub-question's evidence is judged thin or not judged."
+        minimal
+          ? "Only the critic may call it, and no answer needs it. You also say which claims answer the sub-question, a judgment apart. An answer that rests on evidence judged thin is refused, unless a claim you say answers the sub-question states it, with that limit, or a gap names the search for more."
+          : Switches.on("single-source")
+            ? "You also say which claims answer the sub-question, a judgment apart: one that does, and that nothing contradicts, is stated in the answer even on thin evidence, with that limit. The answer is refused while it rests on any other claim of a sub-question judged thin, or one not judged."
+            : "The answer is refused while a sub-question's evidence is judged thin or not judged."
       }`,
       options: { namespace: "evidence", permission: "evidence" },
       input: Schema.Struct({
@@ -1811,8 +1830,9 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
     editor.add({
       name: "status",
-      description:
-        "What this run still owes, and which databases its searches reached (each provider's searches and works, for the method sentence): sub-questions with neither a claim nor a gap, claims the critic has not passed over, and claims with no evidence. In an unattended run, also what was denied because nobody was present to approve it. Also sub-questions whose evidence the critic has not judged enough or thin, the screening counts under the protocol (sources added, included, excluded, unsure and unscreened), and the integrity check's verdict on the last draft composed (invented numbers, misdescribed method, thin evidence), and what the run has spent against its budget: minutes, model calls and input tokens (fresh, cache read and cache write apart). Once the budget is spent, what is left is listed as unfinished, and the answer discloses it.",
+      description: minimal
+        ? "What this run still owes: sub-questions with neither a claim nor a gap, and claims with no evidence. Also which databases its searches reached (for the method sentence), what was denied because nobody was present to approve it, the screening counts, cited sources that were retracted or never looked up, the integrity check's verdict on the last draft, and what the run has spent against its budget. Once the budget is spent, what is left is listed as unfinished, and the answer discloses it."
+        : "What this run still owes, and which databases its searches reached (each provider's searches and works, for the method sentence): sub-questions with neither a claim nor a gap, claims the critic has not passed over, and claims with no evidence. In an unattended run, also what was denied because nobody was present to approve it. Also sub-questions whose evidence the critic has not judged enough or thin, the screening counts under the protocol (sources added, included, excluded, unsure and unscreened), and the integrity check's verdict on the last draft composed (invented numbers, misdescribed method, thin evidence), and what the run has spent against its budget: minutes, model calls and input tokens (fresh, cache read and cache write apart). Once the budget is spent, what is left is listed as unfinished, and the answer discloses it.",
       options: { namespace: "research", permission: "research" },
       input: Schema.Struct({}),
       output: StatusOutput,
@@ -1841,6 +1861,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
                     `asked ${result.account.asked.length}: ${result.account.answered.length} answered, ${result.account.disclosed.length} disclosed, ${result.account.missing.length} neither`,
                     Searches.line(result.searched),
                     result.screening === undefined ? "" : Screening.line(result.screening),
+                    result.budget.harness === "minimal" ? "critic not required" : "",
                     ...result.open.map((item) => `- ${item.detail}. To close: ${item.close}.`),
                     result.open.length === 0 ? "nothing is open" : "",
                     ...stale,
@@ -1944,7 +1965,7 @@ export const install = Effect.fn("ResearchTools.install")(function* (
 
     editor.add({
       name: "answer",
-      description: `Compose the answer: each sentence with the claim id it rests on. The program numbers the citations. ${Switches.on("unused-findings") ? "A claim of the run that no sentence uses goes in leave_out with the reason; a draft that does neither is refused once. " : ""}${Switches.on("missing-claims") ? "To say that something was not found, give a sentence the id of the gap in gap, and no claim: the program writes its words. A sentence that says the sources lack something and names no gap is refused. " : ""}${Switches.on("single-source") ? "A claim the critic found to answer its sub-question is stated even when the evidence is thin, and the program adds that limit after the sentence; a draft that withholds it is refused. " : ""}In a run, only the writer may call it.`,
+      description: `Compose the answer: each sentence with the claim id it rests on. The program numbers the citations. ${Switches.on("unused-findings") ? "A claim of the run that no sentence uses goes in leave_out with the reason; a draft that does neither is refused once. " : ""}${Switches.on("missing-claims") ? "To say that something was not found, give a sentence the id of the gap in gap, and no claim: the program writes its words. A sentence that says the sources lack something and names no gap is refused. " : ""}${Switches.on("single-source") ? "A claim the critic found to answer its sub-question is stated even when the evidence is thin, and the program adds that limit after the sentence; a draft that withholds it is refused. " : ""}${minimal ? "Once it is accepted, the run is finished." : "In a run, only the writer may call it."}`,
       options: { namespace: "research", permission: "research" },
       input: Schema.Struct({
         sentences: Schema.Array(
@@ -1965,8 +1986,11 @@ export const install = Effect.fn("ResearchTools.install")(function* (
         runOf(tool.sessionID).pipe(
           // In a run only the writer composes, so the answer is written by the one agent that never saw a reader's
           // prose. The lead, readers and critic hold the same `research` permission for claims and status.
+          // A minimal run's lead may submit the answer itself.
           Effect.tap((owner) =>
-            owner !== "none" && tool.agent !== "writer"
+            owner !== "none" &&
+            tool.agent !== "writer" &&
+            !(roleOf(tool.agent) === "research" && Evidence.harnessOf(store().graph(), owner) === "minimal")
               ? Effect.fail(
                   new Tool.Error({
                     message:
@@ -2368,6 +2392,8 @@ const StatusOutput = Schema.Struct({
         tokens: Schema.optional(Schema.Number),
       }),
     ),
+    /** Set in a minimal run, which requires no critic and keeps no share for one. */
+    harness: Schema.optional(Schema.Literal("minimal")),
     readersOver: Schema.optional(Schema.Boolean),
     readersStopped: Schema.optional(Schema.Boolean),
     over: Schema.Boolean,
@@ -2527,6 +2553,17 @@ const leftLine = (left: number) =>
         ? `You have ${left} model calls left, and they accept only evidence_thin. Judge now every sub-question you were given that has no judgment yet, one evidence_thin call each, all in one reply. If every one is judged, finish with your report.`
         : `You have ${left} model calls left. The last ${CRITIC_VERDICTS} accept only evidence_thin.`
 
+/** What a minimal run's lead hears once searching is over. */
+const SUBMIT =
+  "Submit the answer with research_answer now, from what the run holds. What is left is disclosed as unfinished."
+
+/** What a minimal run's agents hear after each tool: the run's clock. */
+const clockLine = (spent: Evidence.Budget, lead: boolean) => {
+  const clock = `Clock: ${of(spent.minutes)} minutes used.`
+  if (spent.over) return `${clock} Searching and reading are over. ${lead ? SUBMIT : "Report back now."}`
+  return `${clock}${spent.minutes.wrapUp === undefined ? "" : ` Searching and reading end at minute ${spent.minutes.wrapUp}.`}`
+}
+
 /** What a reader hears once it may no longer search or read. */
 const READ_OUT =
   "Your time for searching and reading is over. Now write a quoted claim, or a gap, for every sub-question you were given that has neither, as many as you can in one reply. Then finish with your report."
@@ -2614,6 +2651,8 @@ function budgetLine(budget: Evidence.Budget) {
   if (!budget.over && reserve.length > 0) return `${line}. The wrap-up starts at ${reserve.join(", ")}.${critics}`
   if (budget.exhausted === true)
     return `${line}. The budget is spent: no model call of this run may be made, and every session in it is stopped.`
+  if (budget.over && budget.harness === "minimal")
+    return `${line}. The run has reached its wrap-up point: searching, reading and helpers are refused. ${SUBMIT} At the limit of model calls or input tokens every session of the run is stopped.`
   return budget.over
     ? `${line}. The run has reached its wrap-up point: searching, reading, readers and critics are refused, and running readers and critics are stopped. Send the writer now to compose the answer from what the run holds; what is left is disclosed as unfinished. At the limit itself every session of the run is stopped, the writer's too.`
     : line

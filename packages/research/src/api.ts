@@ -27,8 +27,8 @@ const PROMPT = [
 
 /** The message that starts an unattended run on `question`, as `opencode research run` and the API send it. */
 export function prompt(question: string) {
-  // The lean arm sends the question alone: how to work is the lead's to decide.
-  return ["Research this question:", "", question, "", ...(Arm.current() === "lean" ? Arm.LEAN_RUN : PROMPT)].join("\n")
+  // The short arms send the question alone: how to work is the lead's to decide.
+  return ["Research this question:", "", question, "", ...(Arm.run() ?? PROMPT)].join("\n")
 }
 
 /** What `research_status` reports for a run, or none where there is no record (`Tools.install`'s `status`). */
