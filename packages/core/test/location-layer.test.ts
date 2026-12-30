@@ -507,6 +507,7 @@ describe("LocationServiceMap", () => {
             "edit",
             "glob",
             "grep",
+            "handoff",
             // Fork-only: loop mode's tools (the loop plugin is not flag-gated).
             "loop_contract",
             "loop_judge",
@@ -539,6 +540,7 @@ describe("LocationServiceMap", () => {
             "edit",
             "glob",
             "grep",
+            "handoff",
             // Fork-only: loop mode's tools (the loop plugin is not flag-gated).
             "loop_contract",
             "loop_judge",

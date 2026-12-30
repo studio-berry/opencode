@@ -9,18 +9,14 @@ pub const FLAGS: &[&str] = &[
     "console_watches",
     "model_promotions",
     "model_speeds",
+    "tool_updates",
     "full_codemode",
-    "subagent_join",
     "codemode_repl",
-    "codemode_shell_timeout",
     "codemode_agents",
     "machines",
     "home_memory",
     "project_overlay",
-    "opencode_api",
-    "compaction_jobs",
     "sqlite_fts",
-    "litellm_gateways",
     "portkey",
     "bifrost",
     "browser_stream_tunnel",
@@ -28,8 +24,8 @@ pub const FLAGS: &[&str] = &[
     "research",
     "live_delivery",
     "mcp_apps",
-    "no_project",
     "sidebar_multi_select",
+    "side_threads",
 ];
 
 /// Flags only their own name turns on: `all`, `all_flags` and the build default leave them off.
@@ -40,5 +36,4 @@ pub const OPT_IN_ONLY: &[&str] = &[
 
 /// Flags that stay off outside local and dev builds, whatever turns them on.
 pub const LOCAL_ONLY: &[&str] = &[
-    "opencode_api",
 ];

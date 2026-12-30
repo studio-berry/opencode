@@ -73,13 +73,16 @@ pub fn setup(host: &mut dyn PluginBootHost, waker: Waker) {
     host.run(BootAction::ReadOwnVersion);
     // The built-ins this launch's first screen shows start now, the rest after its first frame
     // (`first_screen`). A headless run drops `on_ready` unless realtime, so it plans first-screen
-    // built-ins only for static native captures (plus loaded-transcript code blocks) where frame 0
-    // is self-contained; eager, scripted, indexed, profiled, realtime, writable, and overlay-open
-    // headless runs keep starting every built-in up front.
+    // built-ins only for non-realtime native captures and playback runs (plus loaded-transcript
+    // and queued-playback code blocks) and settles owed dormant records before frame 0; eager,
+    // scripted, indexed, profiled, realtime, writable, and overlay-open headless runs keep
+    // starting every built-in up front.
     let builtins = host.load_found(FoundQuery::Builtins);
     host.run(BootAction::EnsureDormantRead);
     let first = (!host.query(HostQuery::Headless) || can_plan_headless(host))
         .then(|| host.plan_first_screen(&builtins));
+    #[cfg(not(target_arch = "wasm32"))]
+    let planned = first.is_some();
     let (now, later): (Vec<_>, Vec<_>) = builtins
         .into_iter()
         .partition(|f| first.as_ref().is_none_or(|p| p.full.contains(&f.manifest.id.as_str())));
@@ -110,26 +113,44 @@ pub fn setup(host: &mut dyn PluginBootHost, waker: Waker) {
         host.run(BootAction::BootAppHalves(plan.app_only));
     }
     // A desktop side panel open on New tab lists the sleeping built-ins' entries from their
-    // records (`first_screen`): those go to sleep before this frame, not after it.
-    if !host.query(HostQuery::Narrow)
+    // records (`first_screen`): those go to sleep before this frame, not after it. Non-realtime
+    // headless runs drop `on_ready` (so `first_frame` never calls `doze_owed`), so settle owed
+    // records here too once initial stores can answer (otherwise `start_later` below settles them).
+    #[cfg(not(target_arch = "wasm32"))]
+    let deferred_browser_tab = !host.query(HostQuery::PluginsEager)
+        && host.boot(ReadMode::Untracked).later().iter().any(|f| f.manifest.id == "browser")
+        && host
+            .text(TextQuery::ActiveSessionId)
+            .map(str::to_owned)
+            .is_some_and(|sid| {
+                host.string_list(StringListQuery::VisibleTabPlugins(&sid))
+                    .iter()
+                    .any(|id| id == "browser")
+            });
+    // Overlap deferred `"browser"` precompilation (runtime image init + entry/mount modules) with
+    // `doze_owed`, Frame 0 layout, and GPU present when first-screen planning deferred a visible
+    // browser tab; skipped when no browser tab is visible or before records are known.
+    #[cfg(not(target_arch = "wasm32"))]
+    if planned
+        && known
+        && deferred_browser_tab
         && !host.query(HostQuery::SettingsOpen)
-        && host.query(HostQuery::ActiveSessionShowsLaunchers)
+        && !host.query(HostQuery::IsDisabled { id: "browser", mode: ReadMode::Untracked })
     {
-        // Keep deferred `"browser"` in `boot.later()` when a visible tab (e.g. open bottom pane
-        // or alongside a New-tab overlay) is present so pre-frame-0 dormancy polling cannot wake
-        // it synchronously; `finish_start_later` calls `settle_later(host, None)` after frame 0.
+        host.run(BootAction::PrecompileDormant("browser"));
+    }
+    if (!host.query(HostQuery::Narrow)
+        && !host.query(HostQuery::SettingsOpen)
+        && host.query(HostQuery::ActiveSessionShowsLaunchers))
+        || (host.query(HostQuery::Headless) && !host.query(HostQuery::Realtime) && start_now)
+    {
+        // Keep deferred `"browser"` in `boot.later()` when a visible tab (e.g. open bottom pane,
+        // alongside a New-tab overlay, or on a multi-frame headless launch) is present so
+        // pre-frame-0 dormancy polling cannot wake it synchronously; `finish_start_later` calls
+        // `settle_later(host, None)` after frame 0, and non-realtime headless multi-frame runs
+        // wake it on frame 1 via `browser_fallback_panel_render` -> `ensure_plugin_running`.
         #[cfg(not(target_arch = "wasm32"))]
-        let skip = (!host.query(HostQuery::PluginsEager)
-            && host.boot(ReadMode::Untracked).later().iter().any(|f| f.manifest.id == "browser")
-            && host
-                .text(TextQuery::ActiveSessionId)
-                .map(str::to_owned)
-                .is_some_and(|sid| {
-                    host.string_list(StringListQuery::VisibleTabPlugins(&sid))
-                        .iter()
-                        .any(|id| id == "browser")
-                }))
-        .then_some("browser");
+        let skip = deferred_browser_tab.then_some("browser");
         #[cfg(target_arch = "wasm32")]
         let skip: Option<&str> = None;
         doze_owed_inner(host, skip);

@@ -18,12 +18,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use opencode_feature_composer_input::dropzone::{Dropzone, Effect, Event, fade, step};
+use opencode_feature_composer_input::dropzone::{Dropzone, Event, apply_effect, fade, step};
 use opencode_i18n::t;
 use opencode_kernel::AppEnv;
 use rune::split::{SplitSlot, slot};
 use rune::tracked::Paused;
-use rune::{Anim, El, FileDialogOptions, FileHandle, Tracked, Tx, WakeKey, Waker, el};
+use rune::{Anim, El, FileDialogOptions, FileHandle, Tracked, Tx, WakeKey, Waker, WebFile, el};
 use session_view::palette::Pal;
 
 use super::COMPOSER_INPUT_SPLIT;
@@ -44,6 +44,7 @@ const SURFACE_NAME: &str = "attachments";
 pub(super) struct AttachModule {
     attach_path: fn(&mut App, &Path),
     attach_handles: fn(&mut App, Vec<FileHandle>),
+    attach_web_files: fn(&mut App, Vec<WebFile>),
     handle_picked_file_handles: fn(&mut App, PickedHandlesResult, &mut Tx),
     upload_clipboard: fn(&mut App, String, &str, Vec<u8>),
     stage_incompatible_audio: fn(&mut App) -> bool,
@@ -62,6 +63,7 @@ fn build_module() -> AttachModule {
     AttachModule {
         attach_path: |s, path| attachments::attach_path(s, path),
         attach_handles: |s, handles| attachments::attach_handles(s, handles),
+        attach_web_files: |s, files| attachments::attach_web_files(s, files),
         handle_picked_file_handles: |s, result, tx| attachments::handle_picked_file_handles(s, result, tx),
         upload_clipboard: |s, name, mime, bytes| attachments::upload_clipboard(s, name, mime, bytes),
         stage_incompatible_audio: |s| attachments::stage_incompatible_audio(s),
@@ -87,6 +89,7 @@ mod loader {
 enum PendingAttach {
     AttachPath { path: PathBuf, origin: Box<ComposerOrigin> },
     AttachHandles { handles: Vec<FileHandle>, origin: Box<ComposerOrigin> },
+    AttachWebFiles { files: Vec<WebFile>, origin: Box<ComposerOrigin> },
     PickedHandles { handles: Vec<FileHandle>, origin: Box<ComposerOrigin> },
     UploadClipboard { name: String, mime: String, bytes: Vec<u8>, origin: Box<ComposerOrigin> },
     StageIncompatibleAudio { origin: Box<ComposerOrigin> },
@@ -98,6 +101,7 @@ impl PendingAttach {
         match self {
             Self::AttachPath { origin, .. }
             | Self::AttachHandles { origin, .. }
+            | Self::AttachWebFiles { origin, .. }
             | Self::PickedHandles { origin, .. }
             | Self::UploadClipboard { origin, .. }
             | Self::StageIncompatibleAudio { origin }
@@ -115,7 +119,7 @@ impl PendingAttach {
             Self::StageIncompatibleAudio { .. } => !shell_mode(s, false) && has_incompatible_inline_audio(s),
             Self::CancelUpload { id, .. } => Tracked::untracked(s.composer_ext.attach.queue_tracked())
                 .uploads.list().iter().any(|u| u.id == *id),
-            Self::AttachPath { .. } | Self::AttachHandles { .. } | Self::PickedHandles { .. } => {
+            Self::AttachPath { .. } | Self::AttachHandles { .. } | Self::AttachWebFiles { .. } | Self::PickedHandles { .. } => {
                 crate::dropzone::accepts_attachments(s)
             }
         }
@@ -532,6 +536,7 @@ fn replay_attach(s: &mut App, m: AttachModule, item: PendingAttach, tx: &mut Tx)
     match item {
         PendingAttach::AttachPath { path, .. } => (m.attach_path)(s, &path),
         PendingAttach::AttachHandles { handles, .. } => (m.attach_handles)(s, handles),
+        PendingAttach::AttachWebFiles { files, .. } => (m.attach_web_files)(s, files),
         PendingAttach::PickedHandles { handles, .. } => (m.handle_picked_file_handles)(s, Ok(Some(handles)), tx),
         PendingAttach::UploadClipboard { name, mime, bytes, .. } => (m.upload_clipboard)(s, name, &mime, bytes),
         PendingAttach::StageIncompatibleAudio { .. } => { let _staged = (m.stage_incompatible_audio)(s); }
@@ -614,6 +619,13 @@ pub(super) fn attach_handles(s: &mut App, handles: Vec<FileHandle>) {
     if handles.is_empty() || !crate::dropzone::accepts_attachments(s) { return; }
     let origin = Box::new(ComposerOrigin::capture(s));
     enqueue_attach(s, PendingAttach::AttachHandles { handles, origin }, None);
+}
+
+pub(super) fn attach_web_files(s: &mut App, files: Vec<WebFile>) {
+    if let Some(m) = ready_module(s) { (m.attach_web_files)(s, files); return; }
+    if files.is_empty() || !crate::dropzone::accepts_attachments(s) { return; }
+    let origin = Box::new(ComposerOrigin::capture(s));
+    enqueue_attach(s, PendingAttach::AttachWebFiles { files, origin }, None);
 }
 
 pub(super) fn handle_picked_file_handles(s: &mut App, result: PickedHandlesResult, tx: &mut Tx) {
@@ -712,22 +724,12 @@ pub(super) fn toast_card(s: &App, p: &Pal, content_shows: bool) -> El {
     el().key("upload-toast-empty").inert()
 }
 
-fn apply_drop_effect(effect: Option<Effect>, tx: &mut Tx) -> bool {
-    match effect {
-        Some(Effect::Fade) => tx.animated(),
-        Some(Effect::FadeUntil(due)) => { tx.animated(); tx.wake_at(due); }
-        Some(Effect::Instant) => tx.instant(),
-        None => return false,
-    }
-    true
-}
-
 pub(super) fn dropzone_hover(s: &mut App, over: bool, tx: &mut Tx) {
     if let Some(m) = ready_module(s) { (m.dropzone_hover)(s, over, tx); return; }
     let cur = Tracked::untracked(s.composer_ext.attach.queue_tracked()).drop;
     if over || cur != Dropzone::Idle {
         let event = if over { Event::Enter } else { Event::Leave { now: tx.clock(), input: s.attachment_input() } };
-        let _applied = apply_drop_effect(step(&mut s.composer_ext.attach.drop, event), tx);
+        let _applied = apply_effect(matches!(cur, Dropzone::Leaving { .. }), step(&mut s.composer_ext.attach.drop, event), tx);
     }
     if over { request_load(s, false, Some(tx)); } else { cancel_unsettled(s, tx); }
 }
@@ -737,7 +739,7 @@ pub(super) fn dropzone_drop(s: &mut App, paths: &[PathBuf], tx: &mut Tx) {
     let cur = Tracked::untracked(s.composer_ext.attach.queue_tracked()).drop;
     if paths.is_empty() && cur == Dropzone::Idle { return; }
     if cur != Dropzone::Idle {
-        let _applied = apply_drop_effect(step(&mut s.composer_ext.attach.drop, Event::Dropped), tx);
+        let _applied = apply_effect(matches!(cur, Dropzone::Leaving { .. }), step(&mut s.composer_ext.attach.drop, Event::Dropped), tx);
     }
     if !paths.is_empty() {
         tx.follow_edge();
@@ -754,7 +756,7 @@ pub(super) fn dropzone_poll(s: &mut App, tx: &mut Tx) -> bool {
         Dropzone::Landed => Event::Settled { now, input: s.attachment_input() },
         _ => Event::Tick { now },
     };
-    let applied = apply_drop_effect(step(&mut s.composer_ext.attach.drop, event), tx);
+    let applied = apply_effect(matches!(zone, Dropzone::Leaving { .. }), step(&mut s.composer_ext.attach.drop, event), tx);
     if applied && !Tracked::untracked(s.composer_ext.attach.queue_tracked()).drop.shown() {
         cancel_unsettled(s, tx);
     }
