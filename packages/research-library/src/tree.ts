@@ -143,27 +143,9 @@ export function build(blocks: readonly Block[], ocr?: readonly number[]): Extrac
       heading,
     })
 
-    let cursor = 0
-    let sentenceIndex = 0
-    for (const sentence of splitSentences(block.text)) {
-      const index = block.text.indexOf(sentence, cursor)
-      if (index < 0) continue
-      cursor = index + sentence.length
-      sentenceIndex += 1
-      const sentenceStart = start + encoder.encode(block.text.slice(0, index)).length
-      const sentenceEnd = sentenceStart + encoder.encode(sentence).length
-      nodes.push({
-        kind: "sentence",
-        text: sentence,
-        start: sentenceStart,
-        end: sentenceEnd,
-        section,
-        paragraph,
-        sentence: sentenceIndex,
-        heading,
-      })
-      sentences += 1
-    }
+    const cut = sentencesOf({ text: block.text, start, section, paragraph, heading })
+    nodes.push(...cut)
+    sentences += cut.length
   }
 
   return {
@@ -178,6 +160,72 @@ export function build(blocks: readonly Block[], ocr?: readonly number[]): Extrac
       ...(ocr === undefined || ocr.length === 0 ? {} : { ocr: [...ocr] }),
     },
   }
+}
+
+/** A block's sentences, each with its own bytes in the text. */
+function sentencesOf(block: Pick<Node, "text" | "start" | "section" | "paragraph" | "heading">): Node[] {
+  const found: Node[] = []
+  let cursor = 0
+  const split = splitSentences(block.text)
+  // A heading's number is part of it: `2. Data`, not the sentences `2.` and `Data`.
+  if (block.paragraph === 0 && split.length > 1 && /^(?:\d{1,2}|[IVXL]+|[A-Z])\.$/.test(split[0]!))
+    split.splice(
+      0,
+      2,
+      block.text.slice(block.text.indexOf(split[0]!), block.text.indexOf(split[1]!) + split[1]!.length),
+    )
+  for (const sentence of split) {
+    const index = block.text.indexOf(sentence, cursor)
+    if (index < 0) continue
+    cursor = index + sentence.length
+    const start = block.start + encoder.encode(block.text.slice(0, index)).length
+    found.push({
+      kind: "sentence",
+      text: sentence,
+      start,
+      end: start + encoder.encode(sentence).length,
+      section: block.section,
+      paragraph: block.paragraph,
+      sentence: found.length + 1,
+      heading: block.heading,
+    })
+  }
+  return found
+}
+
+/**
+ * A stored tree as the library reads it: a heading's own words are sentences too, of paragraph 0 of its section, so they
+ * can be searched, read and quoted. A PDF whose body is set larger than most of its text has whole paragraphs stored as
+ * headings, and a line of prose that starts with a number can be taken for one; length does not tell them from titles.
+ * The stored text and tree stay as they are, a heading is still a heading, every span names the same bytes, and no other
+ * passage's address changes.
+ */
+export function readable(tree: Structure): Structure {
+  const nodes = tree.nodes.flatMap((node) => (node.kind === "heading" ? [node, ...sentencesOf(node)] : [node]))
+  return { ...tree, nodes, sentences: nodes.filter((node) => node.kind === "sentence").length }
+}
+
+/**
+ * The sentences from a passage's own on, in its paragraph and past its end where the extraction cut a sentence there: a
+ * paragraph and a heading, or two headings, the first ending inside a sentence that the second goes on with.
+ */
+export function onward(tree: Structure, section: number, paragraph: number): Node[] {
+  const sentences = nodesOf(tree, "sentence")
+  const first = sentences.findIndex((node) => node.section === section && node.paragraph === paragraph)
+  if (first === -1) return []
+  let end = first + 1
+  while (end < sentences.length) {
+    const last = sentences[end - 1]!
+    const next = sentences[end]!
+    const same = next.section === last.section && next.paragraph === last.paragraph
+    const cut =
+      (last.paragraph === 0 || next.paragraph === 0) &&
+      /[\p{Ll},;(–—-]$/u.test(last.text) &&
+      /^[\p{Ll}\d$€£(]/u.test(next.text)
+    if (!same && !cut) break
+    end += 1
+  }
+  return sentences.slice(first, end)
 }
 
 /** The page a span of the text starts on, or undefined for a text without pages. */

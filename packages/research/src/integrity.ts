@@ -1380,7 +1380,7 @@ export function standing(store: Store.Reader, graph: Graph.Graph, run: string) {
 }
 
 /** The fragments a piece of evidence reads: its quotes', or the ones its computation's artifact names. */
-function fragmentsOf(graph: Graph.Graph, link: ResearchRecord.Revision<"evidence">) {
+export function fragmentsOf(graph: Graph.Graph, link: ResearchRecord.Revision<"evidence">) {
   if (link.body.basis.kind === "quote")
     return link.body.basis.cited.map((cited) => ({
       fragment: graph.get(cited.fragment, "fragment"),

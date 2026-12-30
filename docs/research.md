@@ -96,7 +96,14 @@ a comma ("Similarly, Western (2011)") are not read as co-authors, and a given na
 unchecked, and only the program's and the researcher's metadata count, never an agent's. The finding names the
 sources by author, year and title. The writer fixes it, or the researcher accepts the finding with a reason at a terminal
 (`opencode research accept`); an agent cannot. Each verdict is recorded as an artifact that replay reruns, and the
-answer lists the checks it passed. Only
+answer lists the checks it passed. Beside the integrity check, and with its own version (`research.contrary`), a
+sentence that says the library or its sources do not support something, or hold nothing on it, is refused when the
+claim it cites has a `challenges` quote attached. The refusal opens with `contrary-evidence:`, quotes the challenging
+source, and asks the writer to say the evidence is mixed and what that source found. No model reads the sentence: a
+list of wordings does (`denial.ts`), so a paraphrase it does not know gets through, and "does not clearly support" is
+read as a hedge. Each claim is refused for this once in a run, once in all after the wrap-up point, and not at all when
+under a quarter of the reserve is left in model calls or input tokens. After that the answer is written, the sentence is
+marked in it, and the check's artifact, one of the answer's inputs, lists it as `unresolved`. Only
 the lead starts a run: `research_protocol` has its own permission, which the reader, critic and writer are not given,
 and it refuses a session that works in its parent's run.
 
@@ -122,7 +129,8 @@ Each source also has an authority card and a rating, with no model. The card is 
 about the work's venue, peer review, preprint status, reception, standing, authors and field, each field with the stored
 answer and date it came from, or `unknown` with the reason. Rubric v1, the draft on #59 as adopted, grades it A to D
 (or unknown) with written reasons; what the metadata cannot settle is unknown, and an unknown never fails a gate.
-`library_card` shows a source's card and grade (and looks it up again with `refresh`), `research_claims` gives each
+`library_sources` lists the sources the project holds (short address, authors, year, title, and whether there is text to
+read) from the record alone; `research_protocol` returns the first 30 of them to the lead. `library_card` shows a source's card and grade (and looks it up again with `refresh`), `research_claims` gives each
 cited source's grade, and `opencode research show <source>` prints both. Readers and the critic are told to weigh sources
 by their cards, never by memory, and the critic weighs a detractor by its grade. When the writer composes, the cited
 sources' ratings are recorded under the pinned rubric, and the answer marks a claim whose sources are all grade C or D
@@ -135,7 +143,8 @@ order with its input and what came back, and its result. `opencode research repl
 interpreter with every tool call answered from that log, so no live call is made, and compares the result's digest. A
 program that used `fetch` or another extension, searched the catalog, or read the clock or randomness is unverifiable.
 
-The program enforces the rules: a claim citing a fragment this session never cut is refused, and nobody types a
+The program enforces the rules: a claim citing a fragment this session never cut is refused, so is a claim that nothing
+it cites supports, and nobody types a
 citation or byte range.
 
 ### Effort and budgets
@@ -169,9 +178,23 @@ enough or thin, or at a gap recorded while no claim answered it (a reader's gap 
 it could not reach, leaves the sub-question owed), and never comes back, so the stop point only moves later and
 readers get its room back.
 Each critic session may spend one share: at three quarters of it the program refuses its searches and reads, so it
-can still record and judge, and at the whole share it stops the critic. The run keeps exactly one share per
-sub-question owed, so no critic eats into another's (the lead's own calls still come out of it). The lead is told to send the critic for a sub-question as soon as its reader
-returns. A protocol written before the share existed keeps none. An evaluation run is why: at standard effort 15 of 16
+can still record and judge, and at the whole share it stops the critic. Every tool result tells the critic how many
+model calls it has left, and its last two calls accept only `evidence_thin`, so it judges before it is stopped. A
+judgment made then may follow little searching: `research_status` still lists each claim the critic did not pass. A
+critic sent for several sub-questions has one share for all of them. The run keeps exactly one share per
+sub-question owed, so no critic eats into another's (the lead's own calls still come out of it).
+
+The lead is told to survey first: straight after the protocol one reader takes every sub-question and writes a quoted
+claim or a gap on each, then one critic judges those with claims, and further readers go deeper, one sub-question each,
+while the budget allows. A run whose readers work one at a time, as on a local model that answers one request at a
+time, otherwise spends its minutes on the first sub-question. The cost is thinner evidence where the budget ends early.
+
+A reader may use half the time left before the wrap-up when its first model call starts. For three quarters of that it
+may search and read, and each tool result says how long is left; then it may only quote what it has read and write
+claims and gaps. Once its time is over it is stopped, though never before three model calls in which to write. A
+reader sent again gets a new share.
+
+A protocol written before the critic's share existed keeps none. An evaluation run is why: at standard effort 15 of 16
 runs reached the wrap-up with readers still running, and only 11 of 54 sub-questions got the critic's judgment. The
 35% is an estimate (a deep live run spent 48% of its calls on critics), to be measured on the next live runs. The deep run's input-token limit is 60M (it was 25M, which left a deep run with 4 of
 its 8 sub-questions because cache reads count in full). The standard run's limits are 260 model calls and 13M input tokens (they were 200 and 10M,
@@ -201,7 +224,7 @@ what the tool returns.
 | Agent                       | Role                                                 | Tier   |
 | --------------------------- | ---------------------------------------------------- | ------ |
 | `orchestrator` / `research` | Lead: scope, dispatch, check status, send the writer | lead   |
-| `reader`                    | Answers one sub-question from sources                | narrow |
+| `reader`                    | Surveys the sub-questions, or answers one in depth   | narrow |
 | `critic`                    | Breaks claims and finds detractors                   | small  |
 | `writer`                    | Composes the answer from claims only                 | deep   |
 | `reviewer`                  | Reviews the finished answer, sentence by sentence    | small  |
@@ -323,8 +346,11 @@ party; it counts toward the run's cap on adds.
 The Europe PMC and ClinicalTrials.gov readers follow those services' documented response shapes; they have not yet been
 checked against a live answer.
 
-A passage's address names a sentence, such as `ab12:1/p1/s2`. Every passage comes back with its address, and a quote is
-cut by it. See [packages/research-library/README.md](../packages/research-library/README.md) for how works are added.
+A passage's address names a sentence, such as `ab12:1/p1/s2`. A heading's own words are `p0` of its section. Every passage comes back with its address, and a quote is
+cut by it. A quoted table row also comes with its table's title, column headings and whole row, copied by the program from
+the stored source, never typed by a model. They are kept beside the quote, in the receipt of the call that cut it, so the
+quote itself and what checks it are unchanged. Where the title or headings are not clearly that table's, they are said not
+to be found. The reader, the critic, the writer and the answer all show them. See [packages/research-library/README.md](../packages/research-library/README.md) for how works are added.
 
 ## The record
 

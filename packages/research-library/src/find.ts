@@ -45,15 +45,23 @@ export function outline(reader: Store.Reader, source: string | Ref.Exact): Outli
     representation: ResearchRecord.refOf(located.representation),
     sections: [...sections].map(([section, nodes]) => ({
       section,
-      heading: nodes.find((node) => node.kind === "heading")?.text ?? `Section ${section}`,
+      heading: headed(entry, nodes) ?? `Section ${section}`,
       path: nodes.at(-1)?.heading ?? [],
       paragraphs: new Set(
         nodes.filter((node) => node.kind !== "heading" && node.kind !== "sentence").map((node) => node.paragraph),
       ).size,
-      sentences: nodes.filter((node) => node.kind === "sentence").length,
+      sentences: nodes.filter((node) => node.kind === "sentence" && node.paragraph > 0).length,
     })),
     note: copyNote(located),
   }
+}
+
+/** A section's heading. One longer than titles run is a paragraph as often as not: how it opens, and where to read it. */
+function headed(entry: Workspace.Entry, nodes: readonly Tree.Node[]) {
+  const heading = nodes.find((node) => node.kind === "heading")
+  const words = heading?.text.trim().split(/\s+/) ?? []
+  if (heading === undefined || words.length <= 25) return heading?.text
+  return `${words.slice(0, 25).join(" ")} … (${nodes.filter((node) => node.kind === "sentence" && node.paragraph === 0).length} sentences at ${Workspace.addressOf(entry, heading)})`
 }
 
 export interface Read {
@@ -68,9 +76,9 @@ export interface Read {
 
 /**
  * Reads from an address onwards within its section, or a whole section. Every sentence carries its address. A work
- * named without a section is read from its first section that holds sentences, and a whole section that holds none,
- * such as a heading-only line a PDF's extraction made a section of, reads on from the next section that does: an
- * empty answer there reads as an unreadable work (#56 live check: arXiv's license line and side stamp).
+ * named without a section is read from its start. A section that holds a heading alone, such as a line of a PDF that its
+ * extraction made a section of, reads on into the next, so a work never looks unreadable (#56 live check: arXiv's license
+ * line and side stamp) and prose stored as headings reads through.
  */
 export function read(
   reader: Store.Reader,
@@ -79,32 +87,24 @@ export function read(
   const graph = reader.graph()
   const position = Workspace.parseAddress(input.address)
   const located = textOf(reader, graph, entryOf(graph, position.short))
-  const withText = [
-    ...new Set(located.tree.nodes.filter((node) => node.kind === "sentence").map((node) => node.section)),
-  ].toSorted((a, b) => a - b)
+  const all = located.tree.nodes.filter((node) => node.kind === "sentence")
+  const withText = [...new Set(all.map((node) => node.section))].toSorted((a, b) => a - b)
   const asked = position.section ?? input.section
-  const section =
-    asked === undefined
-      ? (withText[0] ?? located.tree.nodes[0]?.section ?? 1)
-      : position.paragraph === undefined && !withText.includes(asked)
-        ? (withText.find((item) => item > asked) ?? asked)
-        : asked
-  const exists = located.tree.nodes.some((node) => node.section === asked)
-  const onward = section === asked ? "" : `, so this reads on from section ${section}`
+  const section = asked ?? withText[0] ?? located.tree.nodes[0]?.section ?? 1
+  // An address that names a paragraph under a heading is read where it points, even when nothing is there.
+  const last =
+    (position.paragraph ?? 0) > 0
+      ? section
+      : (all.find((node) => node.section >= section && node.paragraph > 0)?.section ?? withText.at(-1) ?? section)
+  const sentences = all.filter((node) => node.section >= section && node.section <= last)
   const moved =
-    asked === undefined
+    asked === undefined || located.tree.nodes.some((node) => node.section === asked)
       ? ""
-      : !exists
-        ? `the work has no section ${asked}${onward}`
-        : onward !== ""
-          ? `section ${asked} holds a heading only${onward}`
-          : !withText.includes(asked) && position.paragraph === undefined
-            ? `section ${asked} holds a heading only, and no later section has text`
-            : ""
-  const sentences = located.tree.nodes.filter((node) => node.kind === "sentence" && node.section === section)
+      : `the work has no section ${asked}${sentences.length === 0 ? "" : `, so this reads on from section ${sentences[0]!.section}`}`
   const found = sentences.findIndex(
     (node) =>
-      node.paragraph > (position.paragraph ?? 0) ||
+      node.section > section ||
+      node.paragraph > (position.paragraph ?? -1) ||
       (node.paragraph === position.paragraph && (node.sentence ?? 0) >= (position.sentence ?? 0)),
   )
   const from = found === -1 ? sentences.length : found
@@ -113,9 +113,9 @@ export function read(
   // Where to read on once this section is done: a read that stops at a section's end is not truncated.
   const ended = () => {
     if (from + selected.length < sentences.length) return ""
-    const next = withText.find((item) => item > section)
-    if (next !== undefined) return `section ${section} ends here; the next with text is section ${next}`
-    return withText.includes(section) || selected.length > 0 ? "this is the end of the work's text" : ""
+    const next = withText.find((item) => item > last)
+    if (next !== undefined) return `section ${last} ends here; the next with text is section ${next}`
+    return moved === "" ? "this is the end of the work's text" : ""
   }
   return {
     source: ResearchRecord.refOf(located.entry.source),
@@ -218,8 +218,8 @@ export interface Search {
 }
 
 /**
- * Lexical ranking over paragraphs (TF-IDF without an index), which replays by running again. Every hit is an exact
- * paragraph with an address.
+ * Lexical ranking over paragraphs and headings (TF-IDF without an index), which replays by running again. Every hit is
+ * an exact paragraph or heading with an address.
  */
 export function search(
   reader: Store.Reader,
@@ -253,7 +253,11 @@ export function search(
       },
     ]
   })
-  const ranked = scored.toSorted((a, b) => b.score - a.score || a.address.localeCompare(b.address))
+  // Of a title and a text that match alike, the text comes first: it says something about the words.
+  const title = (item: (typeof scored)[number]) => Number(item.paragraph.node.kind === "heading")
+  const ranked = scored.toSorted(
+    (a, b) => b.score - a.score || title(a) - title(b) || a.address.localeCompare(b.address),
+  )
   const limit = Math.min(input.limit ?? 10, 100)
   // Only the hits returned are written out: a title is read from the record, which costs too much for every match.
   const hits = ranked.slice(0, limit).map(({ paragraph, score, address }) => {
@@ -318,7 +322,7 @@ function indexOf(tree: Tree.Structure): Index {
   const index: Index = {
     sentences: tree.nodes.filter((node) => node.kind === "sentence"),
     paragraphs: tree.nodes
-      .filter((node) => node.kind === "paragraph" || node.kind === "list-item" || node.kind === "quote")
+      .filter((node) => ["heading", "paragraph", "list-item", "quote"].includes(node.kind))
       .map((node) => ({ node, lowered: node.text.toLowerCase() })),
   }
   indexes.set(tree, index)
