@@ -251,6 +251,7 @@ pub fn search_field(p: &Pal, key: &str, edit: &TextEdit, placeholder: &str) -> E
         .min_w(0.0)
         .animate_edit_layout()
         .color(p.text)
+        .label(placeholder.to_owned())
         .placeholder(placeholder.to_owned(), p.faint)
         .caret(p.text, p.selection).selection_style(p.field_selection)
 }
@@ -399,7 +400,7 @@ pub(crate) fn option_hover_tx<S: 'static>(
 }
 
 fn begin_option_row(p: &Pal, look: Look, o: &mut Opt) -> El {
-    row()
+    let r = row()
         .key(std::mem::take(&mut o.key))
         .role(o.role)
         // Rows come and go with a filter in the keystroke, as Desktop's list does.
@@ -412,7 +413,13 @@ fn begin_option_row(p: &Pal, look: Look, o: &mut Opt) -> El {
         .gap(look.gap)
         .center_y()
         .radius(look.row_radius)
-        .fill(lit(p, o.active && !o.slides && !o.disabled))
+        .fill(lit(p, o.active && !o.slides && !o.disabled));
+    // The check icon alone leaves the pick unannounced. Plain `menuitem` action rows must not
+    // carry a checked state (ARIA forbids `aria-checked` there).
+    if o.role == "menuitem" {
+        return r;
+    }
+    r.checked(o.checked)
 }
 
 fn finish_option_row(p: &Pal, look: Look, r: El, o: Opt) -> El {
@@ -555,6 +562,8 @@ pub struct ComposerPopupSpec {
     /// Optional leading section header and divider after the first `count` rows (used for the
     /// `Attached` section in the `@` mentions popover, `opencode#68157`).
     pub section: Option<(String, usize)>,
+    /// Sticky group headings indexed by their first selectable row.
+    pub headers: Vec<(usize, &'static str)>,
     pub style: ComposerPopupStyle,
 }
 
@@ -616,6 +625,9 @@ fn composer_popup_row_shell(
     let description = collapse_cow(r.description);
     let mut words = row().key("words").grow(1.0).shrink().min_w(0.0).gap(8.0).center_y().children(r.lead);
     words = words.child(text(label).key("label").font(COMPOSER_WORDS).color(p.text));
+    // The row's `label` is its accessible name; the description must also be on the option
+    // itself, or a screen reader moving through the list reads only the command.
+    let a11y_description = (!description.is_empty()).then(|| description.clone());
     if !description.is_empty() {
         words = words.child(text(description).key("description").font(COMPOSER_WORDS).color(p.muted).truncate());
     }
@@ -634,12 +646,16 @@ fn composer_popup_row_shell(
         ComposerPopupStyle::ListSurface => lit(p, is_active),
         ComposerPopupStyle::ComposerRaised => if is_active { p.hover } else { Color::TRANSPARENT },
     };
-    row()
+    let mut el = row()
         .key(r.key.into_owned()).role("option").label(r.label.into_owned()).focus_selected(is_active).preserve_focus_on_press(true)
         // Rows reorder as search results arrive; they land in place rather than sliding.
         .instant_changes()
         .w_full().h(row_h).px(8.0).gap(8.0).center_y().radius(LIST.row_radius).fill(fill).clip_soft(0.0)
-        .child(words).children(trail)
+        .child(words).children(trail);
+    if let Some(description) = a11y_description {
+        el = el.description(description);
+    }
+    el
 }
 
 #[inline(never)]
@@ -670,7 +686,10 @@ fn composer_popup_inner(
     let search_h = if searching { SEARCH_H } else { 0.0 };
     let section = spec.section.filter(|(_, split)| *split > 0 && *split < count);
     let section_h = if section.is_some() { COMPOSER_SECTION_HEADER_H + COMPOSER_SECTION_SEP_H } else { 0.0 };
-    let total_h = search_h + section_h + count as f32 * row_h + 2.0 * COMPOSER_PAD;
+    let sticky = !spec.headers.is_empty();
+    let headers_h = spec.headers.len() as f32 * COMPOSER_SECTION_HEADER_H;
+    let mut headers = spec.headers.into_iter().peekable();
+    let total_h = search_h + headers_h + section_h + count as f32 * row_h + 2.0 * COMPOSER_PAD;
     let mut h = total_h.min(composer_max_height(spec.boundary.unwrap_or(2.0 * COMPOSER_MAX_H), searching, false));
     if count > 0 {
         let top_inset = crate::style::safe_area()[0];
@@ -707,6 +726,16 @@ fn composer_popup_inner(
         }
     };
     for idx in 0..count {
+        if let Some((_, title)) = headers.next_if(|(first, _)| *first == idx) {
+            flush_gap(&mut items, &mut skipped);
+            items.push(
+                row().key(format!("group-{idx}")).w_full().h(COMPOSER_SECTION_HEADER_H).px(8.0).gap(8.0).center_y()
+                    .transition(Transition::none()).fill(crate::style::composer_fill(p)).sticky_top(0.0)
+                    .child(text(title).font(TextStyle::new(11.0, 500.0).lh(16.0)).color(p.muted))
+                    .child(el().grow(1.0).h(1.0).fill(p.border_muted)),
+            );
+            y += COMPOSER_SECTION_HEADER_H;
+        }
         if split == Some(idx) {
             flush_gap(&mut items, &mut skipped);
             items.push(el().key("section-sep").w_full().py(4.0).px(8.0).child(el().w_full().h(1.0).fill(p.border_muted)));
@@ -738,7 +767,8 @@ fn composer_popup_inner(
         with_prefixed_key(spec.key, "-scroll", |k| empty.key(k))
     } else {
         // Rows scroll under the padding with no fade and no bar (`no-scrollbar`), cut where the height ends.
-        let mut viewport = col().w_full().h(h).scroll_margin(COMPOSER_PAD);
+        let margin = if sticky { COMPOSER_SECTION_HEADER_H } else { COMPOSER_PAD };
+        let mut viewport = col().w_full().h(h).scroll_margin(margin);
         if window.is_some() {
             // Opt out of GPU pose-only scroll so `window_layout_with` wakes on band crossings.
             viewport = viewport.on_scroll_offset(|_| {});

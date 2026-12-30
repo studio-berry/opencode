@@ -54,6 +54,7 @@ import { KV } from "../kv.js"
 import { Location } from "../location.js"
 import { Machines } from "../machine/machines.js"
 import { ModelsDev } from "../models-dev.js"
+import { ModelResolver } from "../model-resolver.js"
 import { Mcp } from "../mcp/index.js"
 import { Npm } from "@opencode/util/npm"
 import { Permission } from "../permission.js"
@@ -90,6 +91,7 @@ import { McpEventTools } from "../tool/plugin/mcp-events.js"
 import { McpResourceTools } from "../tool/plugin/mcp-resource.js"
 import { OpenCodeTools } from "../tool/plugin/opencode.js"
 import { QuestionTool } from "../tool/plugin/question.js"
+import { HandoffTool } from "../tool/plugin/handoff.js"
 import { ReadTool } from "../tool/plugin/read.js"
 import { ArtifactTools } from "../tool/plugin/artifact.js"
 import { AutomationTools } from "../tool/plugin/automation.js"
@@ -102,6 +104,7 @@ import { SkillTool } from "../tool/plugin/skill.js"
 import { SubagentTool } from "../tool/plugin/subagent.js"
 import { CodeModeAgentsPlugin } from "../tool/plugin/codemode-agents.js"
 import { CodeModeAgents } from "../codemode/agents.js"
+import { CodeModeApi } from "../codemode/api.js"
 import { CodeModeRepl } from "../codemode/repl.js"
 import { TodoTool } from "../tool/plugin/todo.js"
 import { Tool } from "../tool.js"
@@ -128,6 +131,7 @@ import { ProviderRefresh } from "./provider/refresh.js"
 import { GatewayDiscoveryPlugin } from "./provider/discovery.js"
 import { DynamicProviderPlugin } from "./provider/dynamic.js"
 import { OpencodePlugin } from "./provider/opencode.js"
+import { ClaudeWebSearch } from "./provider/claude-agent/claude/websearch.js"
 import { WebSearchPlugins } from "./websearch/index.js"
 import { SkillPlugin } from "./skill.js"
 import { McpSkillPlugin } from "./mcp-skill.js"
@@ -148,10 +152,13 @@ const nodes = [
   AppProcess.node,
   BrowserTunnelGateway.node,
   BlobStore.node,
+  ClaudeWebSearch.node,
   CodeModeAgents.node,
+  CodeModeApi.node,
   CodeModeRepl.node,
   Provider.node,
   Model.node,
+  ModelResolver.node,
   Command.node,
   Config.node,
   Credential.node,
@@ -310,6 +317,7 @@ const pre = [
   McpEventTools.Plugin,
   McpResourceTools.Plugin,
   QuestionTool.Plugin,
+  HandoffTool.Plugin,
   ReadTool.Plugin,
   ArtifactTools.Plugin,
   AutomationTools.Plugin,
@@ -332,6 +340,11 @@ const pre = [
   // Fork-only: the outside advisor, for providers the Anthropic advisor tool does not reach.
   ConsultPlugin.Plugin,
   WarmingPlugin.Plugin,
+  // After built-in skill plugins and before external plugins, so plugin `skill.transform` callbacks see disk and MCP
+  // skills while `ConfigPolicyPlugin` in `post` still enforces `skill.use` rules last.
+  ConfigSkillPlugin.CompatibilityPlugin,
+  ConfigSkillPlugin.Plugin,
+  McpSkillPlugin.Plugin,
 ] as const satisfies readonly InternalPlugin[]
 
 const post = [
@@ -348,9 +361,6 @@ const post = [
   ConfigSessionSearchPlugin.Plugin,
   ConfigObservers.snapshot,
   ConfigObservers.toolOutput,
-  ConfigSkillPlugin.CompatibilityPlugin,
-  ConfigSkillPlugin.Plugin,
-  McpSkillPlugin.Plugin,
   ConfigIdentityPlugin.Plugin,
   ConfigProviderPlugin.Plugin,
   // After config's plugin, so the providers it discovers for already carry their configured settings and headers.
