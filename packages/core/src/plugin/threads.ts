@@ -182,6 +182,7 @@ export const Plugin = {
               })
               return {
                 output: { sessionID: target.id, delivered: true },
+                metadata: { sessionID: target.id, ...(target.title === undefined ? {} : { name: target.title }) },
                 content: `Delivered to ${target.title ?? target.id}. Keep working on what does not depend on its reply.`,
               }
             }),

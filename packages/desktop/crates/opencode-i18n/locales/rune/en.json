@@ -1007,6 +1007,7 @@
   "rune.overview.finished": "Finished, not opened yet",
   "rune.thread.work": "Work",
   "rune.composer.loop": "Loop",
+  "rune.thread.messaged": "Messaged",
   "rune.thread.from": "From",
   "rune.thread.view": "View thread",
   "rune.thread.viewChat": "View chat"

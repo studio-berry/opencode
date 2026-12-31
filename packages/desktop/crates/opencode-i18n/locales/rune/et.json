@@ -409,6 +409,7 @@
   "rune.overview.finished": "Lõpetatud, veel avamata",
   "rune.thread.work": "Töö",
   "rune.composer.loop": "Tsükkel",
+  "rune.thread.messaged": "Sõnum saajale",
   "rune.thread.from": "Saatja",
   "rune.thread.view": "Vaata lõime",
   "rune.thread.viewChat": "Vaata vestlust"

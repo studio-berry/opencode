@@ -104,7 +104,11 @@ describe("ThreadsPlugin", () => {
         sessionID: plan.id,
         message: "I renamed `total` to `sum`.",
       })
-      expect(result).toMatchObject({ status: "completed", output: { sessionID: plan.id, delivered: true } })
+      expect(result).toMatchObject({
+        status: "completed",
+        output: { sessionID: plan.id, delivered: true },
+        metadata: { sessionID: plan.id, name: "Plan the new cart" },
+      })
       const items = yield* inbox(plan.id)
       expect(items).toHaveLength(1)
       expect(items[0]).toMatchObject({

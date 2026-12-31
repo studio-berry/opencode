@@ -59,7 +59,8 @@ threads renews that, so two threads cannot keep each other busy forever.
 
 In the desktop app, a message from another session shows as "From" and the sender's title, then the message, then a link
 that opens the sender. This covers messages between threads, `message_parent` messages in the chat, and what the
-orchestrator writes to a thread it already started. The TUI shows only who a message is from.
+orchestrator writes to a thread it already started. In the session that sent it, the call shows as "Messaged" and the
+recipient's title, which opens it. The TUI shows only who a message is from.
 
 ## Replacing the orchestrator
 

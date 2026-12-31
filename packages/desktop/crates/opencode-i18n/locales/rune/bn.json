@@ -409,6 +409,7 @@
   "rune.overview.finished": "শেষ হয়েছে, এখনও খোলা হয়নি",
   "rune.thread.work": "কাজ",
   "rune.composer.loop": "লুপ",
+  "rune.thread.messaged": "বার্তার প্রাপক",
   "rune.thread.from": "প্রেরক",
   "rune.thread.view": "থ্রেড দেখুন",
   "rune.thread.viewChat": "চ্যাট দেখুন"

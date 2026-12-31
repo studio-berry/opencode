@@ -348,8 +348,12 @@ export const Plugin = define({
                 delivery: "steer",
               })
               .pipe(Effect.mapError(() => new Tool.Error({ message: `Could not reach the parent ${parentID}` })))
+            // The app names the recipient on the call's row.
+            const parent = yield* ctx.session.get({ sessionID: parentID }).pipe(Effect.option)
+            const title = Option.getOrUndefined(parent)?.title
             return {
               output: { parentSessionID: parentID, delivered: true },
+              metadata: { sessionID: parentID, ...(title === undefined ? {} : { name: title }) },
               content: "Delivered to your parent. Keep working on what does not depend on its reply.",
             }
           }),

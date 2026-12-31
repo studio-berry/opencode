@@ -409,6 +409,7 @@
   "rune.overview.finished": "Завршено, још није отворено",
   "rune.thread.work": "Рад",
   "rune.composer.loop": "Петља",
+  "rune.thread.messaged": "Порука за",
   "rune.thread.from": "Од",
   "rune.thread.view": "Прикажи нит",
   "rune.thread.viewChat": "Прикажи ћаскање"

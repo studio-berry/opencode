@@ -409,6 +409,7 @@
   "rune.overview.finished": "Tamamlandı, henüz açılmadı",
   "rune.thread.work": "İş",
   "rune.composer.loop": "Döngü",
+  "rune.thread.messaged": "Mesaj alıcısı",
   "rune.thread.from": "Gönderen",
   "rune.thread.view": "İleti dizisini görüntüle",
   "rune.thread.viewChat": "Sohbeti görüntüle"
