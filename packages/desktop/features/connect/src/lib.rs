@@ -16,6 +16,7 @@ mod list_intern;
 pub mod machine;
 pub mod picker_reads;
 pub mod run;
+pub mod setup;
 pub mod steps;
 mod ui;
 pub mod unpaid;
@@ -108,7 +109,7 @@ pub enum CopyStatus {
 }
 
 /// Active modal owned by [`Connect`]: mutually exclusive across Connect, ChatGPT welcome,
-/// ChatGPT usage limit, and unpaid free-model picker.
+/// ChatGPT usage limit, unpaid free-model picker, and first-run setup.
 #[derive(Default)]
 pub enum Modal {
     #[default]
@@ -117,6 +118,7 @@ pub enum Modal {
     Welcome,
     UsageLimit { workspace: bool, copy: CopyStatus },
     Unpaid { active: Option<usize> },
+    Setup(Box<setup::Setup>),
 }
 
 pub enum ModalEvent {
@@ -138,6 +140,10 @@ pub enum ModalEvent {
     OpenUnpaid,
     /// Close the unpaid free-model picker modal.
     CloseUnpaid,
+    /// Open the first-run setup, replacing any active modal.
+    OpenSetup(Box<setup::Setup>),
+    /// Close the first-run setup.
+    CloseSetup,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,6 +163,7 @@ impl Modal {
             Self::Welcome => Some(WELCOME_OVERLAY_ID),
             Self::UsageLimit { .. } => Some(USAGE_LIMIT_OVERLAY_ID),
             Self::Unpaid { .. } => Some(UNPAID_OVERLAY_ID),
+            Self::Setup(_) => Some(setup::OVERLAY_ID),
         }
     }
 
@@ -210,6 +217,16 @@ impl Modal {
             (m @ Self::Unpaid { .. }, ModalEvent::CloseUnpaid) => {
                 *m = Self::Closed;
                 Effects::two(ModalEffect::CloseOverlay(UNPAID_OVERLAY_ID), ModalEffect::FocusComposer)
+            }
+            (m, ModalEvent::OpenSetup(setup)) => {
+                *m = Self::Setup(setup);
+                let mut effects = prev.map_or_else(Effects::none, |id| Effects::one(ModalEffect::CloseOverlay(id)));
+                effects.push(ModalEffect::OpenOverlay(setup::OVERLAY_ID));
+                effects
+            }
+            (m @ Self::Setup(_), ModalEvent::CloseSetup) => {
+                *m = Self::Closed;
+                Effects::two(ModalEffect::CloseOverlay(setup::OVERLAY_ID), ModalEffect::FocusComposer)
             }
             _ => Effects::none(),
         }
@@ -370,8 +387,8 @@ pub trait ConnectHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback + 
     fn current_model_key(&self) -> Option<String> {
         None
     }
-    /// Selects a free model from the unpaid free-model picker.
-    fn select_free_model(&mut self, _provider: &str, _id: &str, _tx: &mut Tx) {}
+    /// Selects a model for the composer, from the unpaid free-model picker or the first-run setup.
+    fn select_composer_model(&mut self, _provider: &str, _id: &str, _tx: &mut Tx) {}
 
     /// Models currently known to the composer's pickers.
     fn models(&self) -> &[Model];

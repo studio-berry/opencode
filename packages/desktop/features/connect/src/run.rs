@@ -20,6 +20,7 @@ use crate::catalog::{self, CatalogRead, SyncAfter};
 use crate::dialog::{CLAUDE, CLAUDE_CHECK_TIMEOUT_S, CONSOLE, Effect, Event, Snapshot};
 use crate::machine::{Catalog, Effect as SignIn, Event as Answer, Outcome, Signin};
 use crate::picker_reads::{self, PickerList, PickerRead};
+use crate::setup::{self, check::{CheckReply, CheckRequest, check}};
 use crate::ConnectHost;
 
 /// A background server request, timer, or next-poll deferred reply scheduled by the host.
@@ -132,6 +133,8 @@ pub enum ConnectRequest {
     CredentialRemove {
         account: String,
     },
+    /// Save a key and check it with one small request, for the first-run setup.
+    CheckKey(Box<CheckRequest>),
 }
 
 /// Boxed payload for [`ConnectReply::DialogResult`].
@@ -191,6 +194,7 @@ pub enum ConnectReply {
         attempt: u32,
         tries: u32,
     },
+    KeyChecked(Box<CheckReply>),
     None,
 }
 
@@ -295,6 +299,7 @@ pub async fn execute_request(srv: &Server, request: ConnectRequest) -> ConnectRe
             drop(srv.credential_remove(&account).await);
             ConnectReply::None
         }
+        ConnectRequest::CheckKey(req) => ConnectReply::KeyChecked(Box::new(check(srv, *req).await)),
     }
 }
 
@@ -385,6 +390,7 @@ pub fn apply_reply_on(host: &mut dyn ConnectHost, reply_server: &ServerKey, repl
                 refresh_connection(host, reply_server, dir, provider, session, attempt, Some(tries));
             }
         }
+        ConnectReply::KeyChecked(reply) => setup::checked(host, reply_server, *reply, tx),
         ConnectReply::None => {}
     }
 }

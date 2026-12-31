@@ -240,4 +240,43 @@ rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
         ]);
         super::unpaid::preview(s);
     }),
+    ("setup-choose", |s| preview_setup(s, None, super::setup::Step::Choose)),
+    ("setup-choose-local", |s| preview_setup(s, Some("lmstudio"), super::setup::Step::Choose)),
+    ("setup-provider", |s| preview_setup(s, None, super::setup::Step::Provider)),
+    ("setup-key", |s| preview_setup_key(s, "", super::setup::KeyPhase::Editing)),
+    ("setup-key-checking", |s| preview_setup_key(s, "example-key", super::setup::KeyPhase::Checking)),
+    ("setup-key-refused", |s| preview_setup_key(s, "example-key", super::setup::KeyPhase::Failed(super::setup::check::KeyError::Refused))),
+    ("setup-model", |s| {
+        let starter = |id: &str, name: &str, input: f64, output: f64| super::setup::check::Starter {
+            provider: "opencode-go".into(), id: id.into(), name: name.into(), price: Some((input, output)),
+        };
+        preview_setup(s, None, super::setup::Step::Model {
+            provider: setup_provider(),
+            group: "OpenCode Go".into(),
+            models: vec![
+                starter("muse-ember-1.1", "Muse Ember 1.1", 0.07, 0.35),
+                starter("deepseek-v4.1-flash", "DeepSeek V4.1 Flash 1214", 0.15, 0.6),
+                starter("hy4-flash", "Hy4.1 flash", 0.07, 0.281),
+                starter("mimo-v2.6-flash", "MiMo-V2.6-Flash", 0.14, 0.28),
+            ],
+            selected: 0,
+            credential: None,
+        });
+    }),
 ]);
+
+fn setup_provider() -> super::setup::Provider { super::setup::Provider { id: "opencode".into(), name: "OpenCode".into() } }
+
+/// The first-run setup on `step`, with one model from the local app `local` when there is one.
+fn preview_setup(s: &mut App, local: Option<&str>, step: super::setup::Step) {
+    crate::scenes::open_scene(s);
+    s.composer_ext.pickers.catalog.set_models(local.map(|id| scene_model(id, "LM Studio", "muse-glimmer-1.5", "Muse Glimmer 1.5", false, false)).into_iter().collect());
+    super::setup::open(s, &mut rune::Tx::default());
+    if let Some(setup) = s.kernel.slots.get_mut(&super::CONNECT).setup_mut() {
+        setup.step = step;
+    }
+}
+
+fn preview_setup_key(s: &mut App, entry: &str, phase: super::setup::KeyPhase) {
+    preview_setup(s, None, super::setup::Step::Key { provider: setup_provider(), entry: Box::new(rune::TextEdit::new(entry)), phase });
+}
