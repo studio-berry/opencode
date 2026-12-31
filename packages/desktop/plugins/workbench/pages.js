@@ -125,7 +125,7 @@ function list(T) {
         {
             id: "publishing",
             load: () => require("./publishing.js"),
-            icon: "globe",
+            icon: "github",
             title: T("page.publishing"),
             description: T("page.publishing.about"),
             editors: ["publishingName"],

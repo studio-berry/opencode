@@ -10,6 +10,7 @@ const FITS = Object.freeze({ graphics: "computer.fits.graphics", memory: "comput
 
 function create(env) {
     const { I18n, Servers, calls, projects, parts, rev } = env;
+    const relocation = require("./relocation.js").create(env);
     const T = (key, args) => I18n.T(key, args);
     const computer = rpc.resource((where) => calls.read("computer", {}, where), () => rev.Fire());
     const storage = rpc.resource((where) => calls.read("storage", {}, where), () => rev.Fire());
