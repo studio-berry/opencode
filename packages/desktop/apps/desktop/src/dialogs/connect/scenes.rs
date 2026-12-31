@@ -259,9 +259,16 @@ rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
                 starter("hy4-flash", "Hy4.1 flash"),
                 starter("mimo-v2.6-flash", "MiMo-V2.6-Flash"),
             ],
+            other: None,
             selected: 0,
             credential: None,
         });
+        s.composer_ext.pickers.catalog.set_models(vec![
+            scene_model("opencode-go", "OpenCode Go", "muse-ember-1.1", "Muse Ember 1.1", false, false),
+            scene_model("opencode-go", "OpenCode Go", "kimi-k3.2-flash", "Kimi K3.2 Flash", false, false),
+            scene_model("opencode-go", "OpenCode Go", "subq-savant-1.5", "SubQ Savant 1.5", false, false),
+            scene_model("opencode", "OpenCode", "claude-opus-5-5", "Claude Opus 5.5", false, false),
+        ]);
     }),
 ]);
 

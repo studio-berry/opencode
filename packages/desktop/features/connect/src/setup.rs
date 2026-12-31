@@ -4,8 +4,10 @@
 //! small request before the last step, and a key that fails the check is not kept. Providers that
 //! sign in another way, and the full provider list, hand over to the Connect dialog.
 
+mod bars;
 pub mod check;
-mod usage;
+mod other;
+mod published;
 mod view;
 
 use rune::machine::Effects;
@@ -61,7 +63,15 @@ pub enum Step {
     Provider,
     Key { provider: Provider, entry: Box<TextEdit>, phase: KeyPhase },
     /// The key works. `credential` is the one this setup saved, when the server listed a new one.
-    Model { provider: Provider, group: String, models: Vec<Starter>, selected: usize, credential: Option<String> },
+    /// `selected` counts through `models`, then `other`: a model picked from the rest of the catalog.
+    Model {
+        provider: Provider,
+        group: String,
+        models: Vec<Starter>,
+        other: Option<Starter>,
+        selected: usize,
+        credential: Option<String>,
+    },
 }
 
 pub struct Setup {
@@ -79,6 +89,7 @@ pub enum Event {
     Submitted,
     Checked(CheckReply),
     Selected(usize),
+    PickedOther(Starter),
     Started,
 }
 
@@ -132,6 +143,7 @@ impl Setup {
                             provider: provider.clone(),
                             group: ready.group,
                             models: ready.models,
+                            other: None,
                             selected: 0,
                             credential: ready.credential,
                         };
@@ -153,12 +165,19 @@ impl Setup {
                 }
                 effects
             }
-            (Step::Model { models, selected, .. }, Event::Selected(index)) if index < models.len() => {
+            (Step::Model { models, other, selected, .. }, Event::Selected(index))
+                if index < models.len() + usize::from(other.is_some()) =>
+            {
                 *selected = index;
                 Effects::none()
             }
-            (Step::Model { models, selected, .. }, Event::Started) => {
-                models.get(*selected).cloned().map_or_else(Effects::none, |m| Effects::one(Effect::Start(m)))
+            (Step::Model { models, other, selected, .. }, Event::PickedOther(model)) => {
+                *selected = models.len();
+                *other = Some(model);
+                Effects::none()
+            }
+            (Step::Model { models, other, selected, .. }, Event::Started) => {
+                chosen(models, other.as_ref(), *selected).cloned().map_or_else(Effects::none, |m| Effects::one(Effect::Start(m)))
             }
             _ => Effects::none(),
         }
@@ -168,6 +187,11 @@ impl Setup {
         self.step = Step::Key { provider, entry: Box::new(crate::focused("")), phase: KeyPhase::Editing };
         Effects::one(Effect::Focus("setup-key"))
     }
+}
+
+/// The model the last step starts with.
+fn chosen<'a>(models: &'a [Starter], other: Option<&'a Starter>, selected: usize) -> Option<&'a Starter> {
+    models.get(selected).or(other)
 }
 
 impl CheckReply {
@@ -303,9 +327,10 @@ fn use_local(host: &mut dyn ConnectHost, tx: &mut Tx) {
 pub fn key(host: &mut dyn ConnectHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(setup) = host.connect().setup() else { return false };
     let (count, selected) = match &setup.step {
-        Step::Model { models, selected, .. } => (models.len(), *selected),
+        Step::Model { models, other, selected, .. } => (models.len() + usize::from(other.is_some()), *selected),
         _ => (0, 0),
     };
+    let listed = count - usize::from(matches!(&setup.step, Step::Model { other: Some(_), .. }));
     if ev.key == Key::Escape {
         close(host, tx);
         return true;
@@ -315,7 +340,7 @@ pub fn key(host: &mut dyn ConnectHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
     {
         let next = if step > 0 { (selected + 1) % count } else { (selected + count - 1) % count };
         event(host, Event::Selected(next), tx);
-        tx.focus(format!("setup-model-{next}"), true);
+        tx.focus(if next < listed { format!("setup-model-{next}") } else { other::ROW.to_owned() }, true);
         return true;
     }
     false

@@ -4,12 +4,14 @@ use opencode_i18n::t;
 use opencode_ui::dialog::DialogSize;
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::{Pal, kit};
+use opencode_ui::popup::PopupHost;
 use rune::{Cx, El, TextStyle, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 
-use super::check::{KeyError, Starter};
-use super::usage;
-use super::{Event, KeyPhase, LOCAL, Provider, Step, close, event, keyed, local_model, pick, use_local};
+use super::check::{KeyError, Starter, recommended};
+use super::bars::{self, Scale};
+use super::other;
+use super::{Event, KeyPhase, LOCAL, Provider, Step, chosen, close, event, keyed, local_model, pick, use_local};
 use crate::ui::{self, BODY, BODY_MED, Fit, LABEL};
 use crate::{ConnectHost, unpaid};
 
@@ -17,13 +19,13 @@ const TITLE: TextStyle = TextStyle::new(18.0, 530.0).lh(24.0).tracking(-0.2);
 const HEADING: TextStyle = TextStyle::new(14.0, 530.0).lh(20.0).tracking(-0.08);
 
 /// The setup's modal layer (`DialogSize::Large`, content fit).
-pub fn layer<H: ConnectHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> {
+pub fn layer<H: ConnectHost + PopupHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> {
     let Some(setup) = s.connect().setup() else { return Vec::new() };
     let screen = match &setup.step {
         Step::Choose => choose(s, p),
         Step::Provider => provider(s, p),
         Step::Key { provider, phase, .. } => key(s, p, provider, phase),
-        Step::Model { group, models, selected, .. } => model::<H>(p, group, models, *selected),
+        Step::Model { group, models, other, selected, .. } => model(s, p, group, models, other.as_ref(), *selected),
     };
     let card = opencode_ui::widgets::dialog_card(p, opencode_ui::widgets::DialogKind::Form)
         .key("setup")
@@ -253,8 +255,15 @@ fn key<H: ConnectHost + 'static>(s: &H, p: &Pal, provider: &Provider, phase: &Ke
     }
 }
 
-fn model<H: ConnectHost + 'static>(p: &Pal, group: &str, models: &[Starter], selected: usize) -> Screen {
-    let scale = usage::scale(models);
+fn model<H: ConnectHost + PopupHost + 'static>(
+    s: &H,
+    p: &Pal,
+    group: &str,
+    models: &[Starter],
+    other: Option<&Starter>,
+    selected: usize,
+) -> Screen {
+    let scale = Scale::of(models);
     let rows = models.iter().enumerate().map(|(index, m)| {
         model_row(p, index, m, index == selected, scale).on_press(move |s: &mut H, tx: &mut Tx| event(s, Event::Selected(index), tx))
     });
@@ -264,37 +273,29 @@ fn model<H: ConnectHost + 'static>(p: &Pal, group: &str, models: &[Starter], sel
         .key("setup-start");
     Screen {
         step: Some(3),
-        title: t!("rune.connect.setup.model.title", model = models.get(selected).map_or("", |m| m.name.as_str())),
-        description: match scale {
-            Some(_) => t!("rune.connect.setup.model.usage").to_owned(),
-            None => t!("rune.connect.setup.model.description").to_owned(),
-        },
+        title: t!("rune.connect.setup.model.title", model = chosen(models, other, selected).map_or("", |m| m.name.as_str())),
+        description: scale.description().to_owned(),
         body: col()
             .w_full()
             .gap(4.0)
-            .child(
-                row()
-                    .w_full()
-                    .px(12.0)
-                    .center_y()
-                    .child(text(group.to_owned()).key("setup-models-label").font(BODY).color(p.muted))
-                    .child(spacer())
-                    .children(scale.map(|_| usage::legend(p))),
-            )
-            .child(col().key("setup-models").role("radiogroup").labelled_by("setup-models-label").focus_group().w_full().gap(2.0).children(rows)),
+            .child(bars::heading(p, text(group.to_owned()).key("setup-models-label").font(BODY).color(p.muted), scale))
+            .child(col().key("setup-models").role("radiogroup").labelled_by("setup-models-label").focus_group().w_full().gap(2.0).children(rows))
+            .children(other::view(s, p, other, selected >= models.len(), scale)),
         back: Some(back::<H>(p)),
         actions: vec![start],
     }
 }
 
-fn model_row(p: &Pal, index: usize, m: &Starter, on: bool, scale: Option<f32>) -> El {
+pub(super) fn radio_mark(p: &Pal, on: bool) -> El {
     let mark = el().size(14.0, 14.0).radius(7.0).center().border(1.0, if on { p.text } else { p.q.border_strong });
-    let mark = if on { mark.child(el().size(6.0, 6.0).radius(3.0).fill(p.text)) } else { mark };
-    let words = scale.and_then(|scale| usage::words(m, scale)).unwrap_or_else(|| m.name.clone());
+    if on { mark.child(el().size(6.0, 6.0).radius(3.0).fill(p.text)) } else { mark }
+}
+
+fn model_row(p: &Pal, index: usize, m: &Starter, on: bool, scale: Scale) -> El {
     row()
         .key(format!("setup-model-{index}"))
         .role("radio")
-        .label(words)
+        .label(scale.words(m))
         .checked(on)
         .focus_selected(on)
         .focus_inset(p)
@@ -306,9 +307,9 @@ fn model_row(p: &Pal, index: usize, m: &Starter, on: bool, scale: Option<f32>) -
         .radius(6.0)
         .fill(if on { p.layer2 } else { rune::Color::TRANSPARENT })
         .hover(if on { p.layer2 } else { p.hover })
-        .child(mark)
+        .child(radio_mark(p, on))
         .child(text(m.name.clone()).font(BODY_MED).color(p.text).shrink().min_w(0.0).truncate())
-        .children((index == 0).then(|| ui::badge(p, t!("rune.connect.setup.model.preselected"))))
+        .children(recommended(index, m).then(|| ui::badge(p, t!("rune.connect.setup.model.recommended"))))
         .child(spacer())
-        .children(scale.and_then(|scale| usage::bar(p, m, scale)))
+        .children(scale.bars(p, m))
 }
