@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Söhbət statusunu elan edin və ekran oxuyucusu dəstəyini aktivləşdirin, ya da avtomatik aşkarlayın",
   "rune.overview.review": "Baxışa hazırdır",
   "rune.overview.artifacts": "Son nəticələr",
-  "rune.overview.finished": "Bitdi, hələ açılmayıb"
+  "rune.overview.finished": "Bitdi, hələ açılmayıb",
+  "rune.thread.work": "İş",
+  "rune.composer.loop": "Dövr"
 }

@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Läs upp chattstatus och aktivera stöd för skärmläsare, eller identifiera automatiskt",
   "rune.overview.review": "Klar för granskning",
   "rune.overview.artifacts": "Senaste artefakter",
-  "rune.overview.finished": "Klar, inte öppnad än"
+  "rune.overview.finished": "Klar, inte öppnad än",
+  "rune.thread.work": "Arbete",
+  "rune.composer.loop": "Loop"
 }

@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "ချတ်အခြေအနေကို ကြေညာပြီး မျက်နှာပြင်ဖတ်စက် ပံ့ပိုးမှုကို ဖွင့်ပါ သို့မဟုတ် အလိုအလျောက် ရှာဖွေပါ",
   "rune.overview.review": "ပြန်လည်စစ်ဆေးရန် အသင့်",
   "rune.overview.artifacts": "လတ်တလော ရလဒ်များ",
-  "rune.overview.finished": "ပြီးပါပြီ၊ မဖွင့်ရသေးပါ"
+  "rune.overview.finished": "ပြီးပါပြီ၊ မဖွင့်ရသေးပါ",
+  "rune.thread.work": "အလုပ်",
+  "rune.composer.loop": "ကွင်းဆက်"
 }

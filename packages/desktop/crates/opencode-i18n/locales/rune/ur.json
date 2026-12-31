@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "چیٹ کی حیثیت کا اعلان کریں اور اسکرین ریڈر سپورٹ فعال کریں، یا خودکار طور پر شناخت کریں",
   "rune.overview.review": "جائزے کے لیے تیار",
   "rune.overview.artifacts": "حالیہ نتائج",
-  "rune.overview.finished": "مکمل، ابھی کھولا نہیں گیا"
+  "rune.overview.finished": "مکمل، ابھی کھولا نہیں گیا",
+  "rune.thread.work": "کام",
+  "rune.composer.loop": "لوپ"
 }

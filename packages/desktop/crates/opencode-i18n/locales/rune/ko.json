@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "채팅 상태를 알리고 스크린 리더 지원을 사용하거나 자동으로 감지합니다",
   "rune.overview.review": "검토 준비됨",
   "rune.overview.artifacts": "최근 아티팩트",
-  "rune.overview.finished": "완료됨, 아직 열지 않음"
+  "rune.overview.finished": "완료됨, 아직 열지 않음",
+  "rune.thread.work": "작업",
+  "rune.composer.loop": "루프"
 }

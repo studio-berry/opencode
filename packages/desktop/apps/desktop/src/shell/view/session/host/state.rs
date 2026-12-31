@@ -308,7 +308,7 @@ pub(super) fn can_switch_model(app: &App) -> bool {
     let Route::Session { id, .. } = rune::Tracked::untracked(&app.route) else {
         return true;
     };
-    app.session_untracked(id).is_none_or(|i| i.parent.is_none())
+    !app.session_untracked(id).is_some_and(opencode_kit::model::SessionInfo::is_helper)
 }
 
 #[inline]
@@ -500,7 +500,7 @@ pub(super) fn composer_rim_card(app: &App) -> bool {
         return false;
     };
     let _paused = rune::tracked::Paused::new();
-    if app.session_untracked(id).is_some_and(|i| i.parent.is_some())
+    if app.session_untracked(id).is_some_and(opencode_kit::model::SessionInfo::is_helper)
         || crate::location_missing::replaces_composer(app)
         || session_view::dock::bare(app)
     {

@@ -16,6 +16,7 @@ use super::groups::{self, Entry, Group};
 use super::{Event, HOME_SHOWS, HomeShows, Overview};
 use crate::App;
 use crate::session_menu::{SessionMenuHost as _, Spot, Target};
+use crate::shell::navigation::model::NavSession;
 use crate::shell::navigation::row::AgeBucket;
 use crate::view::status_icon;
 
@@ -30,6 +31,8 @@ const CARD_H: f32 = 104.0;
 const CARD_GAP: f32 = 12.0;
 const THUMB_W: f32 = 104.0;
 const THUMB_H: f32 = 60.0;
+/// Threads listed under a chat; its page has the rest.
+const THREADS_SHOWN: usize = 5;
 /// Where a row's text starts: its inset, the icon and the gap.
 const ROW_INDENT: f32 = OUTSET + 14.0 + 10.0;
 
@@ -61,7 +64,7 @@ fn page(s: &App, p: &Pal, o: &Overview, panel_w: f32) -> El {
     let artifacts = artifacts::of(s, &o.server, &o.project);
 
     let query = o.search.text.trim().to_lowercase();
-    let found: Vec<&Entry> = all.iter().filter(|e| query.is_empty() || e.session.title.to_lowercase().contains(&query)).collect();
+    let found: Vec<&Entry> = all.iter().filter(|e| query.is_empty() || std::iter::once(&e.session).chain(&e.threads).any(|n| n.title.to_lowercase().contains(&query))).collect();
 
     let width = (if panel_w > 0.0 { panel_w } else { MAX_W }).min(MAX_W) - 2.0 * PAD;
     let mut body = col()
@@ -328,6 +331,33 @@ fn session_row(s: &App, p: &Pal, o: &Overview, e: &Entry, artifacts: &[Artifact]
         }))
     });
     with_prefixed_key("overview-row-", &n.key, |key| {
-        col().key(key).role("listitem").w_full().child(crate::session_menu::on_home(face, target)).children(thumbs)
+        col().key(key).role("listitem").w_full().child(crate::session_menu::on_home(face, target))
+            .children(e.threads.iter().take(THREADS_SHOWN).map(|t| thread_row(s, p, t)))
+            .children(thumbs)
     })
+}
+
+/// A thread under its chat: its state, its title and its type.
+fn thread_row(s: &App, p: &Pal, n: &NavSession) -> El {
+    let group = Group::of(n);
+    let kind = opencode_ui::agent::label(n.thread.unwrap_or_default());
+    let (server, id) = (n.server.clone(), n.id.clone());
+    with_prefixed_key("overview-thread-", &n.key, |key| row().key(key))
+        .role("button")
+        .label(format!("{}, {kind}, {}", n.title, group.title()))
+        .w_full()
+        .h(28.0)
+        .pl(ROW_INDENT)
+        .pr(OUTSET)
+        .gap(10.0)
+        .center_y()
+        .radius(8.0)
+        .focus_inset(p)
+        .hover(p.hover)
+        .press(p.pressed)
+        .on_press(move |s: &mut App, tx: &mut Tx| s.open_session(&server, &id, tx))
+        .child(el().size(14.0, 16.0).center().child(status_icon::view(p, group.icon())))
+        .child(text(&*n.title).font(UI).color(p.text).truncate().shrink().min_w(0.0).dir(rune::Direction::Auto))
+        .child(text(kind).font(UI_SMALL).color(p.muted).grow(1.0))
+        .child(text(AgeBucket::of(s.now_minute_ms(), n.activity).format()).font(UI_SMALL).color(p.faint))
 }

@@ -250,7 +250,7 @@ impl session_view::dock::DockHost for App {
             return Some(title.to_owned());
         }
         let agent = info.agent.trim();
-        (!agent.is_empty()).then(|| opencode_kit::model::capitalize(agent))
+        (!agent.is_empty()).then(|| opencode_ui::agent::label(agent))
     }
     fn dock_auto_accept(&self, session: &str) -> bool {
         self.auto_accepts(session)
@@ -288,7 +288,7 @@ impl session_view::dock::DockHost for App {
             .busy(id)
     }
     fn dock_refocus(&self) -> bool {
-        self.subagent_page().is_none()
+        !self.subagent_page().is_some_and(opencode_kit::model::SessionInfo::is_helper)
     }
     fn dock_dictation_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
         // A pending sequence owns its next stroke even if that stroke is plain text.

@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "ประกาศสถานะแชทและเปิดใช้การรองรับโปรแกรมอ่านหน้าจอ หรือตรวจจับอัตโนมัติ",
   "rune.overview.review": "พร้อมให้ตรวจทาน",
   "rune.overview.artifacts": "ผลงานล่าสุด",
-  "rune.overview.finished": "เสร็จแล้ว ยังไม่ได้เปิด"
+  "rune.overview.finished": "เสร็จแล้ว ยังไม่ได้เปิด",
+  "rune.thread.work": "งาน",
+  "rune.composer.loop": "ลูป"
 }

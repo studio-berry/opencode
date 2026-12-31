@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Thông báo trạng thái trò chuyện và bật hỗ trợ trình đọc màn hình, hoặc tự động phát hiện",
   "rune.overview.review": "Sẵn sàng để xem lại",
   "rune.overview.artifacts": "Sản phẩm gần đây",
-  "rune.overview.finished": "Đã xong, chưa mở"
+  "rune.overview.finished": "Đã xong, chưa mở",
+  "rune.thread.work": "Công việc",
+  "rune.composer.loop": "Vòng lặp"
 }

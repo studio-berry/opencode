@@ -281,5 +281,7 @@
   "rune.settings.appearance.row.screenReader.description": "ޗެޓްގެ ހާލަތު އިއުލާނުކޮށް ސްކްރީން ރީޑަރ ސަޕޯޓް ހުޅުވާލާ، ނުވަތަ އޮޓޮމެޓިކުން ދެނެގަނޭ",
   "rune.overview.review": "މުރާޖާއަށް ތައްޔާރު",
   "rune.overview.artifacts": "އެންމެ ފަހުގެ ނަތީޖާތައް",
-  "rune.overview.finished": "ނިމިއްޖެ، އަދި ހުޅުވާފައެއް ނެތް"
+  "rune.overview.finished": "ނިމިއްޖެ، އަދި ހުޅުވާފައެއް ނެތް",
+  "rune.thread.work": "މަސައްކަތް",
+  "rune.composer.loop": "ލޫޕް"
 }

@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Sohbet durumunu duyurun ve ekran okuyucu desteğini etkinleştirin veya otomatik algılayın",
   "rune.overview.review": "İncelemeye hazır",
   "rune.overview.artifacts": "Son çıktılar",
-  "rune.overview.finished": "Tamamlandı, henüz açılmadı"
+  "rune.overview.finished": "Tamamlandı, henüz açılmadı",
+  "rune.thread.work": "İş",
+  "rune.composer.loop": "Döngü"
 }

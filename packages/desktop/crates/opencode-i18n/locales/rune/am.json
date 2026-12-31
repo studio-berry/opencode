@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "የውይይት ሁኔታን ያሳውቁ እና የስክሪን አንባቢ ድጋፍን ያንቁ፣ ወይም በራስ-ሰር ይለዩ",
   "rune.overview.review": "ለግምገማ ዝግጁ",
   "rune.overview.artifacts": "የቅርብ ጊዜ ውጤቶች",
-  "rune.overview.finished": "ተጠናቅቋል፣ ገና አልተከፈተም"
+  "rune.overview.finished": "ተጠናቅቋል፣ ገና አልተከፈተም",
+  "rune.thread.work": "ሥራ",
+  "rune.composer.loop": "ሉፕ"
 }

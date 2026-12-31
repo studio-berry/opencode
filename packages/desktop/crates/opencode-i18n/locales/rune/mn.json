@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Чатын төлөвийг зарлаж, дэлгэц уншигчийн дэмжлэгийг идэвхжүүлэх эсвэл автоматаар таних",
   "rune.overview.review": "Хянахад бэлэн",
   "rune.overview.artifacts": "Сүүлийн үр дүн",
-  "rune.overview.finished": "Дууссан, хараахан нээгээгүй"
+  "rune.overview.finished": "Дууссан, хараахан нээгээгүй",
+  "rune.thread.work": "Ажил",
+  "rune.composer.loop": "Давталт"
 }

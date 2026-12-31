@@ -11,7 +11,7 @@ use std::borrow::Cow;
 
 use opencode_kit::model::{
     Assistant, GoActionKind, GoFundingSource, GoProduct, GoReason, GoWindow, Message, Notice, NoticeKind,
-    Retry, StepError, capitalize, decode_go_refusal, effort_label, has_raw_go_action,
+    Retry, StepError, decode_go_refusal, effort_label, has_raw_go_action,
     is_default_effort, parse_iso_ms,
 };
 use opencode_ui::virtual_key::with_prefixed_key;
@@ -708,7 +708,7 @@ fn switched_divider_inner(
         NoticeKind::Model { model, previous } => Some((model.as_ref(), previous.as_deref())),
         _ => None,
     });
-    let lead = agent.map(|a| opencode_i18n::t!("ui.timeline.notice.agentSwitched", agent = capitalize(a)));
+    let lead = agent.map(|a| opencode_i18n::t!("ui.timeline.notice.agentSwitched", agent = opencode_ui::agent::label(a)));
     let dot = |key: &'static str| rune::el().key(key).size(2.25, 2.25).radius(2.0).fill(p.faint);
     let Some((model, own_previous)) = model else {
         let words = text(lead.unwrap_or_default()).key("label").font(UI).color(p.faint);

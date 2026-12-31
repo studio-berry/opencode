@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "چیٹ دی حالت دا اعلان کرو تے سکرین ریڈر سپورٹ چالو کرو، یا اپنے آپ پتا لاؤ",
   "rune.overview.review": "ਸਮੀਖਿਆ ਲਈ ਤਿਆਰ",
   "rune.overview.artifacts": "ਹਾਲੀਆ ਨਤੀਜੇ",
-  "rune.overview.finished": "ਪੂਰਾ ਹੋਇਆ, ਅਜੇ ਖੋਲ੍ਹਿਆ ਨਹੀਂ"
+  "rune.overview.finished": "ਪੂਰਾ ਹੋਇਆ, ਅਜੇ ਖੋਲ੍ਹਿਆ ਨਹੀਂ",
+  "rune.thread.work": "ਕੰਮ",
+  "rune.composer.loop": "ਲੂਪ"
 }

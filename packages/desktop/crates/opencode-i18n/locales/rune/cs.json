@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Oznamovat stav chatu a zapnout podporu čtečky obrazovky, nebo rozpoznávat automaticky",
   "rune.overview.review": "Připraveno ke kontrole",
   "rune.overview.artifacts": "Nedávné výstupy",
-  "rune.overview.finished": "Dokončeno, zatím neotevřeno"
+  "rune.overview.finished": "Dokončeno, zatím neotevřeno",
+  "rune.thread.work": "Práce",
+  "rune.composer.loop": "Smyčka"
 }

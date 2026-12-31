@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Njofto gjendjen e bisedës dhe aktivizo mbështetjen për lexuesin e ekranit, ose zbulo automatikisht",
   "rune.overview.review": "Gati për shqyrtim",
   "rune.overview.artifacts": "Rezultatet e fundit",
-  "rune.overview.finished": "Përfundoi, ende i pahapur"
+  "rune.overview.finished": "Përfundoi, ende i pahapur",
+  "rune.thread.work": "Punë",
+  "rune.composer.loop": "Loop"
 }

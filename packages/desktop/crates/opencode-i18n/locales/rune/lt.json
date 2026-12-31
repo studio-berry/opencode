@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Pranešti apie pokalbio būseną ir įjungti ekrano skaitytuvo palaikymą arba aptikti automatiškai",
   "rune.overview.review": "Paruošta peržiūrai",
   "rune.overview.artifacts": "Naujausi rezultatai",
-  "rune.overview.finished": "Baigta, dar neatidaryta"
+  "rune.overview.finished": "Baigta, dar neatidaryta",
+  "rune.thread.work": "Darbas",
+  "rune.composer.loop": "Ciklas"
 }

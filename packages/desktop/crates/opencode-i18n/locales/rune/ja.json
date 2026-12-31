@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "チャットの状態を読み上げてスクリーンリーダー対応を有効にするか、自動検出します",
   "rune.overview.review": "レビュー待ち",
   "rune.overview.artifacts": "最近の成果物",
-  "rune.overview.finished": "完了、まだ開いていません"
+  "rune.overview.finished": "完了、まだ開いていません",
+  "rune.thread.work": "作業",
+  "rune.composer.loop": "ループ"
 }

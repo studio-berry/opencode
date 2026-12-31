@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Chat-Status ansagen und Screenreader-Unterstützung aktivieren oder automatisch erkennen",
   "rune.overview.review": "Bereit zur Prüfung",
   "rune.overview.artifacts": "Neueste Artefakte",
-  "rune.overview.finished": "Fertig, noch nicht geöffnet"
+  "rune.overview.finished": "Fertig, noch nicht geöffnet",
+  "rune.thread.work": "Arbeit",
+  "rune.composer.loop": "Schleife"
 }

@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "اعلام وضعیت گفتگو و فعال‌سازی پشتیبانی از صفحه‌خوان، یا تشخیص خودکار",
   "rune.overview.review": "آمادهٔ بازبینی",
   "rune.overview.artifacts": "خروجی‌های اخیر",
-  "rune.overview.finished": "تمام شد، هنوز باز نشده است"
+  "rune.overview.finished": "تمام شد، هنوز باز نشده است",
+  "rune.thread.work": "کار",
+  "rune.composer.loop": "حلقه"
 }

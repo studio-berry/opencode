@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Söhbet ýagdaýyny habar beriň we ekran okyjysynyň goldawyny işjeňleşdiriň ýa-da awtomatiki anyklaň",
   "rune.overview.review": "Gözden geçirmäge taýýar",
   "rune.overview.artifacts": "Soňky netijeler",
-  "rune.overview.finished": "Tamamlandy, entek açylmady"
+  "rune.overview.finished": "Tamamlandy, entek açylmady",
+  "rune.thread.work": "Iş",
+  "rune.composer.loop": "Aýlaw"
 }

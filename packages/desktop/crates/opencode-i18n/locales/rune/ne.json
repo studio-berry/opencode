@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "च्याट स्थिति घोषणा गर्नुहोस् र स्क्रिन रिडर समर्थन सक्षम पार्नुहोस्, वा स्वतः पत्ता लगाउनुहोस्",
   "rune.overview.review": "समीक्षाका लागि तयार",
   "rune.overview.artifacts": "हालका नतिजाहरू",
-  "rune.overview.finished": "सकियो, अझै खोलिएको छैन"
+  "rune.overview.finished": "सकियो, अझै खोलिएको छैन",
+  "rune.thread.work": "काम",
+  "rune.composer.loop": "लुप"
 }

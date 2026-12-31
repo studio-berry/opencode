@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "চ্যাটের অবস্থা ঘোষণা করুন এবং স্ক্রিন রিডার সমর্থন চালু করুন, অথবা স্বয়ংক্রিয়ভাবে শনাক্ত করুন",
   "rune.overview.review": "পর্যালোচনার জন্য প্রস্তুত",
   "rune.overview.artifacts": "সাম্প্রতিক ফলাফল",
-  "rune.overview.finished": "শেষ হয়েছে, এখনও খোলা হয়নি"
+  "rune.overview.finished": "শেষ হয়েছে, এখনও খোলা হয়নি",
+  "rune.thread.work": "কাজ",
+  "rune.composer.loop": "লুপ"
 }

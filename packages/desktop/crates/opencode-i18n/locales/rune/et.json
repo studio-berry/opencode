@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Teata vestluse olekust ja luba ekraanilugeja tugi või tuvasta automaatselt",
   "rune.overview.review": "Ülevaatuseks valmis",
   "rune.overview.artifacts": "Hiljutised tulemid",
-  "rune.overview.finished": "Lõpetatud, veel avamata"
+  "rune.overview.finished": "Lõpetatud, veel avamata",
+  "rune.thread.work": "Töö",
+  "rune.composer.loop": "Tsükkel"
 }

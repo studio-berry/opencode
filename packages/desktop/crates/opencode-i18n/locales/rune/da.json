@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Annoncer chatstatus og aktiver understøttelse af skærmlæser, eller registrer automatisk",
   "rune.overview.review": "Klar til gennemgang",
   "rune.overview.artifacts": "Seneste artefakter",
-  "rune.overview.finished": "Færdig, endnu ikke åbnet"
+  "rune.overview.finished": "Færdig, endnu ikke åbnet",
+  "rune.thread.work": "Arbejde",
+  "rune.composer.loop": "Loop"
 }

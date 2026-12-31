@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Эълон кардани ҳолати чат ва фаъолсозии дастгирии хонандаи экран, ё муайянкунии худкор",
   "rune.overview.review": "Барои баррасӣ омода",
   "rune.overview.artifacts": "Натиҷаҳои охирин",
-  "rune.overview.finished": "Анҷом ёфт, ҳанӯз кушода нашудааст"
+  "rune.overview.finished": "Анҷом ёфт, ҳанӯз кушода нашудааст",
+  "rune.thread.work": "Кор",
+  "rune.composer.loop": "Давр"
 }

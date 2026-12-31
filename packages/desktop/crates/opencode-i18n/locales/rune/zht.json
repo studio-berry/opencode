@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "播報聊天狀態並啟用螢幕閱讀器支援，或自動偵測",
   "rune.overview.review": "待檢視",
   "rune.overview.artifacts": "最近的成果",
-  "rune.overview.finished": "已完成，尚未開啟"
+  "rune.overview.finished": "已完成，尚未開啟",
+  "rune.thread.work": "執行",
+  "rune.composer.loop": "迴圈"
 }

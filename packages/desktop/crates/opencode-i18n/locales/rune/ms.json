@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Umumkan status sembang dan dayakan sokongan pembaca skrin, atau kesan secara automatik",
   "rune.overview.review": "Sedia untuk semakan",
   "rune.overview.artifacts": "Artifak terkini",
-  "rune.overview.finished": "Selesai, belum dibuka"
+  "rune.overview.finished": "Selesai, belum dibuka",
+  "rune.thread.work": "Kerja",
+  "rune.composer.loop": "Loop"
 }

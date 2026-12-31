@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "ჩატის სტატუსის გამოცხადება და ეკრანის წამკითხველის მხარდაჭერის ჩართვა, ან ავტომატური ამოცნობა",
   "rune.overview.review": "მზადაა განსახილველად",
   "rune.overview.artifacts": "ბოლო შედეგები",
-  "rune.overview.finished": "დასრულდა, ჯერ არ გახსნილა"
+  "rune.overview.finished": "დასრულდა, ჯერ არ გახსნილა",
+  "rune.thread.work": "სამუშაო",
+  "rune.composer.loop": "ციკლი"
 }

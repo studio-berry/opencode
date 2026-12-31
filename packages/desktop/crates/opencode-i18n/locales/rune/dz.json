@@ -246,5 +246,7 @@
   "rune.settings.appearance.row.screenReader.description": "ཁ་ལབ་གནས་སྟངས་གསལ་བསྒྲགས་འབད་དེ་ གསལ་གཞི་ལྷག་བྱེད་རྒྱབ་སྐྱོར་ལྕོགས་ཅན་བཟོ། ཡང་ན་ རང་བཞིན་གྱིས་ངོས་འཛིན་འབད།",
   "rune.overview.review": "བསྐྱར་ཞིབ་ཀྱི་དོན་ལུ་གྲ་སྒྲིག",
   "rune.overview.artifacts": "འཕྲལ་གྱི་གྲུབ་འབྲས།",
-  "rune.overview.finished": "མཇུག་བསྡུ་ཡོདཔ་ད་ ད་ལྟོ་ཁ་མ་ཕྱེ་བར་ཡོད"
+  "rune.overview.finished": "མཇུག་བསྡུ་ཡོདཔ་ད་ ད་ལྟོ་ཁ་མ་ཕྱེ་བར་ཡོད",
+  "rune.thread.work": "ལཱ་",
+  "rune.composer.loop": "ལུཔ་"
 }

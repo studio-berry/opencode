@@ -406,5 +406,7 @@
   "rune.settings.appearance.row.screenReader.description": "Anuncia l’estat del xat i activa la compatibilitat amb lectors de pantalla, o detecta-ho automàticament",
   "rune.overview.review": "A punt per revisar",
   "rune.overview.artifacts": "Artefactes recents",
-  "rune.overview.finished": "Acabat, encara no obert"
+  "rune.overview.finished": "Acabat, encara no obert",
+  "rune.thread.work": "Treball",
+  "rune.composer.loop": "Bucle"
 }
