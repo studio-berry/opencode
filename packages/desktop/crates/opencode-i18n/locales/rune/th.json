@@ -403,5 +403,8 @@
   "rune.sections.addTo": "เพิ่มไปยังส่วน",
   "rune.sidebar.unsentDraft": "ฉบับร่างที่ยังไม่ได้ส่ง",
   "rune.settings.appearance.row.screenReader.title": "โปรแกรมอ่านหน้าจอ",
-  "rune.settings.appearance.row.screenReader.description": "ประกาศสถานะแชทและเปิดใช้การรองรับโปรแกรมอ่านหน้าจอ หรือตรวจจับอัตโนมัติ"
+  "rune.settings.appearance.row.screenReader.description": "ประกาศสถานะแชทและเปิดใช้การรองรับโปรแกรมอ่านหน้าจอ หรือตรวจจับอัตโนมัติ",
+  "rune.overview.review": "พร้อมให้ตรวจทาน",
+  "rune.overview.artifacts": "ผลงานล่าสุด",
+  "rune.overview.finished": "เสร็จแล้ว ยังไม่ได้เปิด"
 }

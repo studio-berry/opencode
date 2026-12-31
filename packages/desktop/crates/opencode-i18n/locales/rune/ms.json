@@ -403,5 +403,8 @@
   "rune.sections.addTo": "Tambah ke bahagian",
   "rune.sidebar.unsentDraft": "Draf belum dihantar",
   "rune.settings.appearance.row.screenReader.title": "Pembaca skrin",
-  "rune.settings.appearance.row.screenReader.description": "Umumkan status sembang dan dayakan sokongan pembaca skrin, atau kesan secara automatik"
+  "rune.settings.appearance.row.screenReader.description": "Umumkan status sembang dan dayakan sokongan pembaca skrin, atau kesan secara automatik",
+  "rune.overview.review": "Sedia untuk semakan",
+  "rune.overview.artifacts": "Artifak terkini",
+  "rune.overview.finished": "Selesai, belum dibuka"
 }

@@ -403,5 +403,8 @@
   "rune.sections.addTo": "ወደ ክፍል ጨምር",
   "rune.sidebar.unsentDraft": "ያልተላከ ረቂቅ",
   "rune.settings.appearance.row.screenReader.title": "ስክሪን አንባቢ",
-  "rune.settings.appearance.row.screenReader.description": "የውይይት ሁኔታን ያሳውቁ እና የስክሪን አንባቢ ድጋፍን ያንቁ፣ ወይም በራስ-ሰር ይለዩ"
+  "rune.settings.appearance.row.screenReader.description": "የውይይት ሁኔታን ያሳውቁ እና የስክሪን አንባቢ ድጋፍን ያንቁ፣ ወይም በራስ-ሰር ይለዩ",
+  "rune.overview.review": "ለግምገማ ዝግጁ",
+  "rune.overview.artifacts": "የቅርብ ጊዜ ውጤቶች",
+  "rune.overview.finished": "ተጠናቅቋል፣ ገና አልተከፈተም"
 }

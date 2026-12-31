@@ -403,5 +403,8 @@
   "rune.sections.addTo": "Добавить в раздел",
   "rune.sidebar.unsentDraft": "Неотправленный черновик",
   "rune.settings.appearance.row.screenReader.title": "Программа чтения с экрана",
-  "rune.settings.appearance.row.screenReader.description": "Объявлять статус чата и включать поддержку программ чтения с экрана или определять автоматически"
+  "rune.settings.appearance.row.screenReader.description": "Объявлять статус чата и включать поддержку программ чтения с экрана или определять автоматически",
+  "rune.overview.review": "Готово к проверке",
+  "rune.overview.artifacts": "Недавние артефакты",
+  "rune.overview.finished": "Завершено, ещё не открыто"
 }

@@ -225,6 +225,8 @@ pub struct ViewInput {
     /// Group by Project's groups in the order they were dragged to (`tabs::sections`
     /// `group_order`, shared with Manual's Group by Project).
     pub group_order: Rc<[String]>,
+    /// Pinned projects' section ids (`project:<server>\0<id>`), in the pins' order.
+    pub pinned_projects: Rc<[String]>,
 }
 
 #[inline]
@@ -247,6 +249,7 @@ impl ViewInput {
             && rc_eq(&self.subagents, &other.subagents)
             && (Rc::ptr_eq(&self.user_sections, &other.user_sections) || self.user_sections == other.user_sections)
             && (Rc::ptr_eq(&self.group_order, &other.group_order) || self.group_order == other.group_order)
+            && (Rc::ptr_eq(&self.pinned_projects, &other.pinned_projects) || self.pinned_projects == other.pinned_projects)
             && (self.sessions.ptr_eq(&other.sessions)
                 || self.sessions.iter().zip(other.sessions.iter()).all(|(a, b)| Rc::ptr_eq(a, b)))
     }
@@ -256,6 +259,8 @@ impl ViewInput {
 pub enum SectionKind {
     Drafts,
     Pinned,
+    /// A pinned project with its sessions, under the pinned sessions.
+    PinnedProject,
     /// A person's own section, right under the pins.
     User,
     Group,

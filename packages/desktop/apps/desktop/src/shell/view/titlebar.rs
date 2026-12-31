@@ -149,7 +149,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
     // `-me-0.5`: the first tab's avatar 10 from Search, past the row's gap and the tab's own inset (#63108).
     let settings_open = s.settings_open();
     let route = rune::Tracked::untracked(&s.route);
-    let home_open = *route == Route::Home && *s.gestures.home_open && !settings_open;
+    let home_open = *route == Route::Home && *s.gestures.home_open && !settings_open && !crate::shell::overview::shown(s);
     let auto_open = *route == Route::Automations && !settings_open;
     let nav_ver = (
         (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),

@@ -403,5 +403,8 @@
   "rune.sections.addTo": "अनुभाग में जोड़ें",
   "rune.sidebar.unsentDraft": "बिना भेजा गया ड्राफ़्ट",
   "rune.settings.appearance.row.screenReader.title": "स्क्रीन रीडर",
-  "rune.settings.appearance.row.screenReader.description": "चैट स्थिति की घोषणा करें और स्क्रीन रीडर समर्थन चालू करें, या स्वचालित रूप से पहचानें"
+  "rune.settings.appearance.row.screenReader.description": "चैट स्थिति की घोषणा करें और स्क्रीन रीडर समर्थन चालू करें, या स्वचालित रूप से पहचानें",
+  "rune.overview.review": "समीक्षा के लिए तैयार",
+  "rune.overview.artifacts": "हाल के आर्टिफ़ैक्ट",
+  "rune.overview.finished": "पूरा हुआ, अभी खोला नहीं गया"
 }
