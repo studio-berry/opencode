@@ -335,6 +335,7 @@ impl App {
             ))
             && self.note_agent(ty, data, sid);
         changed |= crate::subagents::marks::event(self, ty, data, sid, &done.deleted);
+        changed |= crate::session::checklist::on_event(self, ty, data);
         changed |= done.status | self.status_landed(ty, data) | self.note_review_event(ty, data);
         if ty == "session.moved" && let Some(directory) = data["location"]["directory"].as_str() {
             // Re-selecting a restored folder leaves both directory and project unchanged; run

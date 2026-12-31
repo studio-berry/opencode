@@ -116,6 +116,7 @@ import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
 import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
+import { ChecklistPlugin } from "./checklist.js"
 import { CommandPlugin } from "./command.js"
 import { IdentityPlugin } from "./identity.js"
 import { OrchestratorPlugin } from "./orchestrator.js"
@@ -332,6 +333,8 @@ const pre = [
   SubagentTool.Plugin,
   CodeModeAgentsPlugin.Plugin,
   TodoTool.Plugin,
+  // Fork-only: the task checklist clients show. After TodoTool, whose tool it replaces.
+  ChecklistPlugin.Plugin,
   WebSearchTool.Plugin,
   WriteTool.Plugin,
   Research,

@@ -1,0 +1,11 @@
+<system-reminder>
+This is an automatic request, not a message from the user. Do not call tools. Check the task checklist against what this conversation shows was really done.
+
+${checklist}
+
+Reply with JSON only:
+{"done":[<numbers of open steps that are finished>],"current":<number of the step being worked on, or null>,"replaced":false}
+
+- A step is finished only when a tool result or your reply above shows its outcome. Planned, started, failed or partly done work is not finished.
+- Set "replaced" to true only if the user has since asked for different work that this checklist does not cover.
+</system-reminder>

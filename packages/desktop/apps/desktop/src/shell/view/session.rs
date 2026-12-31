@@ -377,6 +377,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         .map(|bar| if opening_inert { bar.inert() } else { bar });
     let hide_composer = crate::shell::focus_mode::is_active_for_shell(s, p)
         || crate::panels::leaving_panel_w(s).is_some();
+    let checklist = (!hide_composer).then(|| crate::session::checklist::view(s, p, id)).flatten();
     let dock = if hide_composer {
         let gap_h = rune::memo::layout_with("composer-dock", |r| r[3].max(0.0))
             .filter(|h| h.is_finite())
@@ -410,6 +411,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         })
         .children(narrow_find)
         .child(timeline_stack)
+        .children(checklist)
         .child(dock);
     if *s.diag.debug {
         col()
@@ -589,6 +591,7 @@ fn todo_pill_stamp(s: &App, id: &str) -> Option<(u64, bool)> {
     let _paused = rune::tracked::Paused::new();
     if !rune::Tracked::untracked(&s.running).contains(id)
         || !rune::Tracked::untracked(&s.transcripts).contains_key(id)
+        || crate::session::checklist::shows(s, id)
     {
         return None;
     }

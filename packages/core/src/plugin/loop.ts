@@ -5,7 +5,7 @@ import path from "node:path"
 import type { CommandInvocation } from "@opencode/plugin/effect/command"
 import { AIError } from "@opencode/ai/effect"
 import { define } from "@opencode/plugin/effect/plugin"
-import type { SessionIdleBackground } from "@opencode/plugin/effect/session"
+import type { SessionContext, SessionIdleBackground } from "@opencode/plugin/effect/session"
 import { Agent } from "@opencode/schema/agent"
 import { Goal } from "@opencode/schema/goal"
 import { Session } from "@opencode/schema/session"
@@ -940,7 +940,7 @@ export const Plugin = define({
       })
     })
 
-    yield* ctx.session.hook("context", (event) =>
+    const shape = (event: SessionContext) =>
       Effect.sync(() => {
         if (event.agent === ID) {
           const base = SessionSystemPrompt.make(Object.keys(event.tools))
@@ -956,8 +956,10 @@ export const Plugin = define({
           event.agent === ID ? TOOLS : event.agent === CRITIC ? [...CRITIC_TOOLS, "loop_status"] : [],
         )
         for (const name of [...TOOLS, ...CRITIC_TOOLS]) if (!allowed.has(name)) delete event.tools[name]
-      }),
-    )
+      })
+    yield* ctx.session.hook("context", shape)
+    // The same request, so judge calls and other `generate` calls read the chat's prompt cache.
+    yield* ctx.session.hook("generate", shape)
 
     // Budgets in Claude's own terms: every Anthropic request in a running loop carries a task budget (the tokens the
     // dollars left buy) and an effort for its role. The harness's own limits still apply.

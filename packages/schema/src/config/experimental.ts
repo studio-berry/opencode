@@ -15,7 +15,8 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
     description: "Deprecated: ignored because Code Mode always runs on the VM.",
   }),
   session_tools: Schema.Boolean.pipe(optional).annotate({
-    description: "Deprecated: opencode.session.create and opencode.session.prompt are now always available in local sessions.",
+    description:
+      "Deprecated: opencode.session.create and opencode.session.prompt are now always available in local sessions.",
   }),
   all_flags: Schema.Boolean.pipe(optional).annotate({
     description:
@@ -67,6 +68,11 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
     }),
   subagent_depth: NonNegativeInt.pipe(optional).annotate({
     description: "Maximum subagent nesting depth. Defaults to 2.",
+  }),
+  // Fork-only (studio-berry/opencode): read by core's checklist plugin.
+  checklist: Schema.Boolean.pipe(optional).annotate({
+    description:
+      "Keep a task checklist of each chat's work for clients to show, written by the agent or drafted for it once a task takes several steps. Costs a short extra model call every few steps. Defaults to true; unattended sessions never get one.",
   }),
   // Fork-only (studio-berry/opencode): read by core's orchestrator plugin.
   model_tiers: Schema.Array(Schema.String).pipe(optional).annotate({

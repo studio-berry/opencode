@@ -446,6 +446,7 @@ impl App {
         }
         split::close_mcp_for_server(self, key, permanent, tx);
         crate::session::media::forget_server(self, key, permanent);
+        crate::session::checklist::reconnected(self);
         crate::automations::source::forget_server(self, key, permanent);
         self.forget_server_queues(key);
         self.forget_server_jobs(key);

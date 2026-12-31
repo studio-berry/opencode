@@ -1,5 +1,6 @@
 export * as OrchestratorPlugin from "./orchestrator.js"
 
+import type { SessionContext } from "@opencode/plugin/effect/session"
 import { define, type Context } from "@opencode/plugin/effect/plugin"
 import { Agent } from "@opencode/schema/agent"
 import { Model } from "@opencode/schema/model"
@@ -296,7 +297,7 @@ export const Plugin = define({
       editor.default(ID)
     })
 
-    yield* ctx.session.hook("context", (event) =>
+    const shape = (event: SessionContext) =>
       Effect.gen(function* () {
         if (event.agent === ID) {
           // Core's first system part is its base prompt, or the agent's `system` when one is set (the research lead's
@@ -313,8 +314,10 @@ export const Plugin = define({
         const session = yield* ctx.session.get({ sessionID: event.sessionID }).pipe(Effect.option)
         // Only a subagent's session has a parent to message.
         if (session._tag === "Some" && session.value.parentID === undefined) delete event.tools[MESSAGE_PARENT]
-      }),
-    )
+      })
+    yield* ctx.session.hook("context", shape)
+    // The same request, so `generate` calls read the chat's prompt cache.
+    yield* ctx.session.hook("generate", shape)
 
     yield* ctx.tool.transform((editor) =>
       editor.add({

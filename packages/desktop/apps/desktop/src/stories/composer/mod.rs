@@ -1,6 +1,7 @@
 pub(crate) mod activity_rows;
 pub(crate) mod auto_accept;
 pub(crate) mod capsule;
+pub(crate) mod checklist;
 pub(crate) mod commands;
 pub(crate) mod composer_grow;
 pub(crate) mod dock_fade;
