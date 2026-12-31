@@ -10,6 +10,7 @@ import { Config } from "../../config.js"
 import { Job } from "../../job.js"
 import { Model } from "../../model.js"
 import { Permission } from "../../permission.js"
+import { LoopModel } from "../../plugin/loop/model.js"
 import { OrchestratorPlugin } from "../../plugin/orchestrator.js"
 import { Session } from "../../session.js"
 import { SessionSchema } from "../../session/schema.js"
@@ -106,7 +107,8 @@ export const Plugin = {
                 })
               const agent = yield* agents.resolve(input.agent)
               if (agent === undefined) return yield* new ToolFailure({ message: `Unknown agent: ${input.agent}` })
-              if (agent.mode === "primary")
+              // Fork-only: the orchestrator also starts threads on the primary agents it lists.
+              if (!OrchestratorPlugin.startable(agent, context.agent))
                 return yield* new ToolFailure({ message: `Agent ${input.agent} cannot run as a subagent` })
               yield* permission
                 .assert({
@@ -198,20 +200,35 @@ export const Plugin = {
                 ((yield* sessions.active).has(existing.id) || (yield* jobs.get(existing.id))?.status === "running")
               yield* context.progress({ sessionID: child.id, status: "running" })
 
-              yield* sessions
-                .prompt({
-                  sessionID: child.id,
-                  text:
-                    existing === undefined
-                      ? ["You are a subagent spawned by another session.", input.prompt].join("\n")
-                      : input.prompt,
-                  ...(running ? {} : { resume: false }),
-                })
-                .pipe(
-                  Effect.mapError(
-                    (error) => new ToolFailure({ message: `Failed to prompt subagent: ${child.id}`, error }),
-                  ),
-                )
+              // Fork-only: a loop is more than its agent, so a thread that becomes one starts through `/loop`.
+              const loop = agent.id === "loop" && existing?.agent !== agent.id
+              if (loop)
+                yield* sessions
+                  .command({ sessionID: child.id, command: "loop", text: LoopModel.goalText(input.prompt) })
+                  .pipe(
+                    Effect.tapError(() =>
+                      existing === undefined ? sessions.remove(child.id).pipe(Effect.ignore) : Effect.void,
+                    ),
+                    Effect.mapError(
+                      (error) => new ToolFailure({ message: `Failed to start the loop: ${error.message}`, error }),
+                    ),
+                  )
+
+              if (!loop)
+                yield* sessions
+                  .prompt({
+                    sessionID: child.id,
+                    text:
+                      existing === undefined
+                        ? ["You are a subagent spawned by another session.", input.prompt].join("\n")
+                        : input.prompt,
+                    ...(running ? {} : { resume: false }),
+                  })
+                  .pipe(
+                    Effect.mapError(
+                      (error) => new ToolFailure({ message: `Failed to prompt subagent: ${child.id}`, error }),
+                    ),
+                  )
 
               const recovery = {
                 kind: "subagent" as const,
@@ -253,7 +270,7 @@ export const Plugin = {
         const available = (yield* agents.list())
           .filter(
             (agent) =>
-              agent.mode !== "primary" &&
+              OrchestratorPlugin.startable(agent, event.agent) &&
               !agent.hidden &&
               Permission.evaluate(name, agent.id, selected.permissions).effect !== "deny",
           )

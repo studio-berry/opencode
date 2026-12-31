@@ -16,6 +16,7 @@ import { ChildProcess } from "effect/process"
 import { SessionSystemPrompt } from "../session/system-prompt.js"
 import { ShellSelect } from "../shell/select.js"
 import { LoopModel } from "./loop/model.js"
+import { LoopThread } from "./loop/thread.js"
 import JUDGE from "./loop/judge.txt"
 
 /**
@@ -154,6 +155,7 @@ export const Plugin = define({
   effect: Effect.fn(function* (ctx) {
     const processes = yield* AppProcess.Service
     const shells = yield* ShellSelect.Service
+    const threads = yield* LoopThread.make
     const lock = Semaphore.makeUnsafe(1)
 
     const read = (sessionID: string) =>
@@ -1045,11 +1047,27 @@ export const Plugin = define({
     // As goal.ts did: a user stop or a failed execution pauses the session's loop, and a deleted session drops it.
     // A shutdown keeps it running; the next process sees the boot change and pauses it.
     yield* ctx.event
-      .subscribe({ types: ["session.execution.interrupted", "session.execution.failed", "session.deleted"] })
+      .subscribe({
+        types: [
+          "session.execution.interrupted",
+          "session.execution.failed",
+          "session.deleted",
+          "session.agent.selected",
+        ],
+      })
       .pipe(
         Stream.runForEach((event) => {
           const sessionID = event.data.sessionID as string
           if (event.type === "session.deleted") return ctx.storage.remove(PREFIX + sessionID)
+          // The user made the loop's thread another type: only the loop agent has the loop's tools, so it waits.
+          if (event.type === "session.agent.selected")
+            return read(sessionID).pipe(
+              Effect.flatMap((loop) =>
+                event.data.agent === ID || loop?.kind === "objective"
+                  ? Effect.void
+                  : pauseActive(sessionID, "The session switched to another agent"),
+              ),
+            )
           if (event.type === "session.execution.interrupted" && event.data.reason !== "user") return Effect.void
           return pauseActive(
             sessionID,
@@ -1370,6 +1388,21 @@ export const Plugin = define({
           : yield* git(["rev-parse", "--show-toplevel"], ctx.location.directory).pipe(
               Effect.mapError(() => new Error("Loop mode needs a git repository. /loop watch and /goal do not.")),
             )
+        // The chat the orchestrator leads keeps its agent: an experiment loop started there runs in a thread under it.
+        if (!quick && (yield* threads.leads(input.sessionID))) {
+          const saved = yield* nextLimits(sessionID)
+          yield* threads.start(input.sessionID, goal, (thread) =>
+            saved === undefined ? Effect.void : ctx.storage.set(NEXT + thread, saved as never),
+          )
+          yield* ctx.storage.remove(NEXT + sessionID)
+          return yield* ctx.session.synthetic({
+            sessionID: input.sessionID,
+            text: `The user started a loop in a thread under this chat: ${goal}`,
+            description: `Started a loop thread: ${goal.slice(0, 120)}`,
+            metadata: { source: "loop" },
+            resume: false,
+          } as never)
+        }
         const pendingLimits = yield* nextLimits(sessionID)
         if (pendingLimits !== undefined) yield* ctx.storage.remove(NEXT + sessionID)
         const created: LoopModel.State = {

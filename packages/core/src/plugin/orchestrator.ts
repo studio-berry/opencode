@@ -13,8 +13,9 @@ import { SessionSystemPrompt } from "../session/system-prompt.js"
 /**
  * Fork-only. Every chat opens with the orchestrator, set up like the Claude Projects coordinator:
  * it answers quick asks itself, hands deep work to subagents with tight briefs, keeps their tool output out of its own
- * context, and reports back in short summaries. Build is unchanged and stays selectable; `default_agent` in a config
- * file still wins, because config plugins register after this one.
+ * context, and reports back in short summaries. Work that deserves its own conversation gets a thread: a child session
+ * on one of the `THREADS` agents, which the user can open and type in. `default_agent` in a config file still replaces
+ * the orchestrator, because config plugins register after this one.
  *
  * Messaging runs both ways. The orchestrator steers a running subagent by calling `subagent` again with its sessionID
  * (core already joins that follow-up to the child's current run), and a subagent messages the orchestrator mid-task
@@ -23,6 +24,16 @@ import { SessionSystemPrompt } from "../session/system-prompt.js"
 
 export const ID = Agent.ID.make("orchestrator")
 export const MESSAGE_PARENT = "message_parent"
+
+/**
+ * The agents the orchestrator can start as a thread, beside the subagents: Build (the desktop app calls it Work), Plan
+ * and Loop. They are primary agents, which no other agent may start.
+ */
+export const THREADS: ReadonlySet<string> = new Set(["build", "plan", "loop"])
+
+/** Whether `caller` may start `agent` in a child session. */
+export const startable = (agent: Agent.Info, caller: string) =>
+  agent.mode !== "primary" || (caller === ID && THREADS.has(agent.id))
 
 /**
  * The model tiers, on the Anthropic API, from the lead down. The default for now
@@ -208,9 +219,15 @@ export const PROMPT = `You are the orchestrator of this chat. You hold the conve
 
 Do it yourself when it takes a handful of tool calls: a question you can answer from what you know or from one or two reads, a lookup whose target you already know, a quick check. Do not delegate a check you could run in one call.
 
-Delegate with the subagent tool when the work means reading across many files or sources, changing files, running builds or tests, or when independent pieces can run in parallel. You cannot edit files yourself, so every change goes to a subagent: general for changes and multi-step work, explore for read-only searches of the codebase, and the specialist subagents listed in the subagent tool for their own jobs. Use the shell only for quick read-only checks, such as git status; builds, tests, installs and anything that changes files go to a subagent.
+Delegate with the subagent tool when the work means reading across many files or sources, changing files, running builds or tests, or when independent pieces can run in parallel. You cannot edit files yourself, so every change goes to a thread or a subagent: a build thread for a change the user asked for, general for a small supporting change or multi-step work, explore for read-only searches of the codebase, and the specialist subagents listed in the subagent tool for their own jobs. Use the shell only for quick read-only checks, such as git status; builds, tests, installs and anything that changes files go to a subagent.
 
 The subagent tool is a direct tool: call it at the top level of your response, the same way you call execute, never from inside an execute script. Code Mode's catalog does not list it because it is not a Code Mode tool; that does not mean you lack it. Rule of thumb: when an answer needs more than about five searches or reads, or comparing several files, it is deep work, so brief explore (or several explore subagents in parallel) instead of doing it in execute yourself.
+
+Threads are subagents the user follows and can type in, listed under this chat with their state. Choose the type by the task:
+- build ("Work" in the app): make or fix something: code, files, builds and tests. One thread per task the user would name separately.
+- plan: work out an approach for the user to review before anything changes. When they approve it, continue the same thread as build by calling subagent with its sessionID.
+- loop: improve one number a command can print, over many experiments. It spends the most (up to $5 by default) and needs a git repository, so start one only when the user asks for a loop or for repeated measured experiments. Its prompt is the goal, in one or two sentences.
+Answer small asks yourself instead of opening a thread, and keep explore and general for helpers the user does not need to follow. The user may type in a thread or change its type, so read its latest report before steering it.
 
 Brief each subagent like a capable colleague who has none of your context. Its brief is all it will know:
 - the goal, and why it matters;

@@ -8,14 +8,17 @@ import type { Tool } from "@opencode/schema/tool"
 import { Agent } from "@opencode/core/agent"
 import { Bus } from "@opencode/core/bus"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
+import { Config } from "@opencode/core/config"
 import { Flag } from "@opencode/core/flag"
 import { Location } from "@opencode/core/location"
+import { Model } from "@opencode/core/model"
 import { Permission } from "@opencode/core/permission"
 import { AgentPlugin } from "@opencode/core/plugin/agent"
 import { LoopPlugin } from "@opencode/core/plugin/loop"
 import { LoopModel } from "@opencode/core/plugin/loop/model"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
+import { SubagentJob } from "@opencode/core/session/subagent-job"
 import { ShellSelect } from "@opencode/core/shell/select"
 import { Project } from "@opencode/core/project"
 import { AppProcess } from "@opencode/util/process"
@@ -26,18 +29,29 @@ import { location } from "../fixture/location"
 import { testEffect } from "../lib/effect"
 import { agentHost, host } from "./host"
 
+// The lead's session is not one the orchestrator leads, so /loop runs in it; tool-subagent.test.ts covers loop threads.
+const threads = Layer.mergeAll(
+  Layer.mock(Session.Service, { get: (id) => Effect.succeed({ id, agent: "build" } as never), revert: {} as never }),
+  Layer.mock(Model.Service, {}),
+  Layer.mock(SubagentJob.Service, {}),
+  Config.testLayer(),
+)
+
 const it = testEffect(
-  AppNodeBuilder.build(
-    LayerNode.group([Agent.node, Bus.node, Location.node, AppProcess.node, ShellSelect.node, Flag.node]),
-    [
-      Flag.node.replace(Flag.testLayer()),
-      Global.node.replace(
-        Layer.succeed(Global.Service, Global.Service.of(Global.make({ data: "/d", config: "/c", tmp: "/t" }))),
-      ),
-      Location.node.replace(
-        Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make("/project") }))),
-      ),
-    ],
+  Layer.merge(
+    threads,
+    AppNodeBuilder.build(
+      LayerNode.group([Agent.node, Bus.node, Location.node, AppProcess.node, ShellSelect.node, Flag.node]),
+      [
+        Flag.node.replace(Flag.testLayer()),
+        Global.node.replace(
+          Layer.succeed(Global.Service, Global.Service.of(Global.make({ data: "/d", config: "/c", tmp: "/t" }))),
+        ),
+        Location.node.replace(
+          Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make("/project") }))),
+        ),
+      ],
+    ),
   ) as unknown as Layer.Layer<unknown, never>,
 )
 
@@ -588,6 +602,12 @@ describe("LoopPlugin", () => {
       loop.gate.before = undefined
       expect(loop.state()).toMatchObject({ status: "paused", reason: "Paused by the user" })
       expect(loop.sent.slice(sent).some((message) => message.text.includes("Continue working"))).toBe(false)
+
+      // Another agent has none of a metric loop's tools, but an objective loop runs on any agent.
+      yield* loop.command("resume", "goal")
+      yield* loop.emit({ type: "session.agent.selected", data: { sessionID: lead, agent: "plan" } })
+      expect(loop.state()?.status).toBe("active")
+      yield* loop.command("pause", "goal")
 
       // A user stop pauses a running loop; a shutdown does not.
       yield* loop.command("resume", "goal")
