@@ -409,6 +409,7 @@
   "rune.overview.finished": "Fertig, noch nicht geöffnet",
   "rune.thread.work": "Arbeit",
   "rune.composer.loop": "Schleife",
+  "rune.thread.messaged": "Nachricht an",
   "rune.thread.from": "Von",
   "rune.thread.view": "Thread anzeigen",
   "rune.thread.viewChat": "Chat anzeigen"

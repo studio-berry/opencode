@@ -325,6 +325,7 @@ fn render_route<S: TimelineHost>(
         ops::ToolRoute::Webfetch => lists::webfetch(s, p, cx, c),
         ops::ToolRoute::Websearch => lists::websearch(s, p, cx, c),
         ops::ToolRoute::Skill => lists::skill_group(s, p, cx, &[*c]),
+        ops::ToolRoute::Message => lists::message(s, p, cx, c),
         ops::ToolRoute::Media => media::tool(s, p, cx, c),
         ops::ToolRoute::Mcp => codemode::mcp_tool(s, p, cx, c),
         ops::ToolRoute::Generic => lists::generic(s, p, cx, c),
