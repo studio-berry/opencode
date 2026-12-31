@@ -72,6 +72,14 @@ pub enum KeyError {
     Unchecked(String),
 }
 
+/// What a model answered about the key.
+enum Answer {
+    Works,
+    /// The provider knows the key but doesn't let it use this model, such as where the model isn't offered.
+    Blocked,
+    Failed(KeyError),
+}
+
 struct Group {
     name: String,
     models: Vec<Starter>,
@@ -102,8 +110,9 @@ async fn credentials(srv: &Server, provider: &str, dir: Option<&str>) -> Result<
     Ok(found.connections.into_iter().filter(|c| c.credential).map(|c| c.id).collect())
 }
 
-/// Sends one request to the first model of each provider the key brings, until one accepts it. An
-/// OpenCode key without a Go plan is refused by Go's models and still works for the others.
+/// Sends one request to the first model of each provider the key brings, until one accepts it, and
+/// to the next model when only the model is blocked. An OpenCode key without a Go plan is refused by
+/// Go's models and still works for the others.
 async fn probe(srv: &Server, provider: &str, dir: Option<&str>) -> Result<Group, KeyError> {
     let mut groups = groups(srv, provider, dir).await.map_err(KeyError::Unchecked)?;
     for _ in 1..TRIES {
@@ -114,16 +123,23 @@ async fn probe(srv: &Server, provider: &str, dir: Option<&str>) -> Result<Group,
         groups = self::groups(srv, provider, dir).await.map_err(KeyError::Unchecked)?;
     }
     let mut error = KeyError::Unchecked(opencode_i18n::t!("rune.connect.setup.key.noModels").to_owned());
-    for group in groups {
-        match ask(srv, &group.models[0]).await {
-            Ok(()) => return Ok(group),
-            Err(e @ KeyError::Unchecked(_)) => return Err(e),
-            // An unpaid account says more than a refusal, whichever of them came first.
-            Err(e) => {
-                if !matches!(error, KeyError::Unpaid(_)) {
-                    error = e;
+    for mut group in groups {
+        let mut blocked = 0;
+        let failed = loop {
+            let Some(model) = group.models.get(blocked) else { break KeyError::Refused };
+            match ask(srv, model).await {
+                Answer::Works => {
+                    group.models.drain(..blocked);
+                    return Ok(group);
                 }
+                Answer::Blocked => blocked += 1,
+                Answer::Failed(e @ KeyError::Unchecked(_)) => return Err(e),
+                Answer::Failed(e) => break e,
             }
+        };
+        // An unpaid account says more than a refusal, whichever of them came first.
+        if !matches!(error, KeyError::Unpaid(_)) {
+            error = failed;
         }
     }
     Err(error)
@@ -188,16 +204,19 @@ fn starter(provider: &str, m: &Value) -> Option<Starter> {
 
 /// One short request to `model`. The server may still be loading the new provider's models where
 /// it generates, so a model it doesn't know yet is asked for again.
-async fn ask(srv: &Server, model: &Starter) -> Result<(), KeyError> {
+async fn ask(srv: &Server, model: &Starter) -> Answer {
     let body = json!({ "prompt": "Reply with OK.", "model": { "providerID": model.provider, "id": model.id } });
     let mut tries = 1;
     loop {
-        let (status, answer, _) = srv
+        let sent = srv
             .plugin_request("POST", "/api/experimental/generate/text", Some(body.clone()), None, &[], Some(REQUEST_TIMEOUT))
-            .await
-            .map_err(KeyError::Unchecked)?;
+            .await;
+        let (status, answer) = match sent {
+            Ok((status, answer, _)) => (status, answer),
+            Err(why) => return Answer::Failed(KeyError::Unchecked(why)),
+        };
         if (200..300).contains(&status) {
-            return Ok(());
+            return Answer::Works;
         }
         if status == 404 && tries < TRIES {
             tries += 1;
@@ -209,14 +228,19 @@ async fn ask(srv: &Server, model: &Starter) -> Result<(), KeyError> {
 }
 
 /// What a failed request says about the key (`Generate.ProviderRequestError`'s `reason`).
-fn verdict(status: u16, answer: Value) -> Result<(), KeyError> {
+fn verdict(status: u16, answer: Value) -> Answer {
     let message = answer["message"].as_str().filter(|m| !m.is_empty()).map_or_else(|| format!("HTTP {status}"), str::to_owned);
+    // OpenCode's refusal of a model the workspace's or the user's region can't use names the region.
+    if answer["reason"].is_string() && message.to_ascii_lowercase().contains("region") {
+        return Answer::Blocked;
+    }
     match answer["reason"].as_str() {
         // The provider read the key and answered about the request instead.
-        Some("rate_limit" | "content_filter" | "invalid_request") => Ok(()),
-        Some("authentication") if about_money(&message) => Err(KeyError::Unpaid(message)),
-        Some("authentication") => Err(KeyError::Refused),
-        _ => Err(KeyError::Unchecked(message)),
+        Some("rate_limit" | "content_filter" | "invalid_request") => Answer::Works,
+        Some("authentication") if about_money(&message) => Answer::Failed(KeyError::Unpaid(message)),
+        Some("authentication") if answer["status"].as_u64() == Some(403) => Answer::Blocked,
+        Some("authentication") => Answer::Failed(KeyError::Refused),
+        _ => Answer::Failed(KeyError::Unchecked(message)),
     }
 }
 
