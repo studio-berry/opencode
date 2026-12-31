@@ -205,7 +205,8 @@ pub(super) fn vertical_with_nav(s: &App, p: &Pal, divider: bool, nav_order: &[&s
         tabs: &tabs,
         marks: marks.as_ref(),
     };
-    let head = super::super::section_head::pinned_header(s, p, collapsed, items.len());
+    let projects = super::project_count(s);
+    let head = super::super::section_head::pinned_header(s, p, collapsed, items.len() + projects);
     let mut area = col()
         .key("pinned-area")
         .role("group")
@@ -215,9 +216,11 @@ pub(super) fn vertical_with_nav(s: &App, p: &Pal, divider: bool, nav_order: &[&s
         .transition(super::super::row_motion::fade(*s.appearance_state.reduced_motion).hold_layout())
         .child(head);
     if !divider {
-        area = area.pb(super::super::section_head::GROUP_GAP);
+        // Pinned projects follow as sections of the list, close under the pins they belong with.
+        let projects_follow = projects > 0 && !collapsed;
+        area = area.pb(if projects_follow { super::super::section_head::LIST_HEADER_GAP } else { super::super::section_head::GROUP_GAP });
     }
-    if !collapsed {
+    if !collapsed && !items.is_empty() {
         let mut rows = col()
             .key("pinned-rows")
             .w_full()
