@@ -529,6 +529,8 @@ describe("LocationServiceMap", () => {
             "shell",
             "skill",
             "subagent",
+            // Fork-only: the checklist plugin's version, on by default.
+            "todowrite",
             "websearch",
             "write",
           ])
@@ -566,6 +568,8 @@ describe("LocationServiceMap", () => {
             "shell",
             "skill",
             "subagent",
+            // Fork-only: the checklist plugin's version, on by default.
+            "todowrite",
             "websearch",
             "write",
           ])

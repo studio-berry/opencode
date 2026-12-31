@@ -2,6 +2,7 @@ export * as ThreadsPlugin from "./threads.js"
 
 import { ToolFailure } from "@opencode/ai/effect"
 import type { Context } from "@opencode/plugin/effect/plugin"
+import type { SessionContext } from "@opencode/plugin/effect/session"
 import { Effect, Schema } from "effect"
 import { Agent } from "../agent.js"
 import { CodeModeAgents } from "../codemode/agents.js"
@@ -95,7 +96,7 @@ export const Plugin = {
     )
 
     // Offered by agent and parent, so a session's tool list changes only when its type does.
-    yield* ctx.session.hook("context", (event) =>
+    const shape = (event: SessionContext) =>
       Effect.gen(function* () {
         if (event.tools[LIST] === undefined && event.tools[MESSAGE] === undefined) return
         if (OrchestratorPlugin.THREADS.has(event.agent)) {
@@ -104,8 +105,10 @@ export const Plugin = {
         }
         delete event.tools[LIST]
         delete event.tools[MESSAGE]
-      }),
-    )
+      })
+    yield* ctx.session.hook("context", shape)
+    // The same request, so `generate` calls read the chat's prompt cache.
+    yield* ctx.session.hook("generate", shape)
 
     yield* ctx.tool
       .transform((editor) => {
