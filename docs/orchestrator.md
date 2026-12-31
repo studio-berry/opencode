@@ -44,6 +44,23 @@ In the desktop app:
 
 The TUI still lets you switch a chat's agent.
 
+### Messages between threads
+
+Threads of the same chat can work together without going through the orchestrator:
+
+- `list_threads` names the chat's other threads, with their type and whether they are running.
+- `message_thread` sends one of them a message. It arrives at that thread's next step, or wakes it when it is idle. A
+  thread that was woken reports to the orchestrator when it finishes, as after any follow-up.
+
+Only threads get these tools. A thread cannot reach a helper, or a thread of another chat; for its own chat it uses
+`message_parent`. The receiving model is told that the message is another thread's request and that it approves nothing
+on your behalf. The threads of a chat can send each other 30 messages; a prompt from you in the chat or in any of its
+threads renews that, so two threads cannot keep each other busy forever.
+
+In the desktop app, a message from another session shows as "From" and the sender's title, then the message, then a link
+that opens the sender. This covers messages between threads, `message_parent` messages in the chat, and what the
+orchestrator writes to a thread it already started. The TUI shows only who a message is from.
+
 ## Replacing the orchestrator
 
 Set `default_agent` in your config to open chats with another agent. This is the only way to change it in the desktop

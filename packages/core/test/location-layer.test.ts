@@ -509,6 +509,8 @@ describe("LocationServiceMap", () => {
             "glob",
             "grep",
             "handoff",
+            // Fork-only: messaging between the threads of a chat (the threads plugin).
+            "list_threads",
             // Fork-only: loop mode's tools (the loop plugin is not flag-gated).
             "loop_contract",
             "loop_judge",
@@ -520,6 +522,7 @@ describe("LocationServiceMap", () => {
             "loop_status",
             // Fork-only: the orchestrator plugin's subagent-to-parent messaging tool.
             "message_parent",
+            "message_thread",
             "patch",
             "question",
             "read",
@@ -543,6 +546,8 @@ describe("LocationServiceMap", () => {
             "glob",
             "grep",
             "handoff",
+            // Fork-only: messaging between the threads of a chat (the threads plugin).
+            "list_threads",
             // Fork-only: loop mode's tools (the loop plugin is not flag-gated).
             "loop_contract",
             "loop_judge",
@@ -554,6 +559,7 @@ describe("LocationServiceMap", () => {
             "loop_status",
             // Fork-only: the orchestrator plugin's subagent-to-parent messaging tool.
             "message_parent",
+            "message_thread",
             "patch",
             "question",
             "read",
