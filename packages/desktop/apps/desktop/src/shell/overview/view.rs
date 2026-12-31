@@ -287,13 +287,14 @@ fn group(s: &App, p: &Pal, o: &Overview, g: Group, found: &[&Entry], artifacts: 
 fn session_row(s: &App, p: &Pal, o: &Overview, e: &Entry, artifacts: &[Artifact]) -> El {
     let n = &e.session;
     let target = Target::on(&n.server, &n.id, Spot::Row);
+    let name = opencode_ui::style::single_line_title(&n.title, t!("rune.session.untitled")).into_owned();
     let rename = crate::session_menu_view::field(s, p, &target, UI_MED);
     let editing = rename.is_some();
-    let title = rename.unwrap_or_else(|| text(&*n.title).font(UI_MED).color(p.text).w_full().truncate().dir(rune::Direction::Auto));
+    let title = rename.unwrap_or_else(|| text(name.clone()).font(UI_MED).color(p.text).w_full().truncate().dir(rune::Direction::Auto));
     let line = groups::line(s, e);
     let label = match &line {
-        Some(line) => format!("{}, {}, {line}", n.title, e.group.title()),
-        None => format!("{}, {}", n.title, e.group.title()),
+        Some(line) => format!("{name}, {}, {line}", e.group.title()),
+        None => format!("{name}, {}", e.group.title()),
     };
     let words = col()
         .key("words")

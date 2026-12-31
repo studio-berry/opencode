@@ -620,6 +620,21 @@ describe("LoopPlugin", () => {
     }),
   )
 
+  it.live("pauses a metric loop when its thread becomes another type, and resuming makes it Loop again", () =>
+    Effect.gen(function* () {
+      const dir = (yield* tmpdirScoped()).path
+      repo(dir)
+      const loop = yield* install(dir)
+      yield* loop.command("raise the score")
+      yield* loop.emit({ type: "session.agent.selected", data: { sessionID: lead, agent: "build" } })
+      expect(loop.state()?.status).toBe("paused")
+      loop.switched.length = 0
+      yield* loop.command("resume")
+      expect(loop.switched).toEqual(["loop"])
+      expect(loop.state()?.status).toBe("setup")
+    }),
+  )
+
   it.live("keeps a node pruned while its run is measuring, and still records the run", () =>
     Effect.gen(function* () {
       const dir = (yield* tmpdirScoped()).path

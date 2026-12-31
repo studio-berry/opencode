@@ -9,10 +9,20 @@ It is always on: no flag is needed.
 
 | Start with                                  | Kind            | What it does                                                                                                                                                                                                        | Default budget                      |
 | ------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `/loop <goal>`                              | Experiment loop | Switches the session to the `loop` agent, fixes a run command that prints a number, and searches an experiment tree for a better number. Needs a git repository.                                                    | 20 rounds, 120 minutes, $5          |
+| `/loop <goal>`                              | Experiment loop | Starts a Loop thread (see below), fixes a run command that prints a number, and searches an experiment tree for a better number. Needs a git repository.                                                            | 20 rounds, 120 minutes, $5          |
 | `/loop watch <what>` or `/goal <objective>` | Quick loop      | Stays on the session's own agent. No metric, tree or critic: after each turn a reviewer checks the conversation against the goal and asks the agent to continue until the evidence shows it met. Works outside git. | 50 reviewer rounds, 240 minutes, $1 |
 
 Only one loop runs per session. `/loop clear` ends it.
+
+### Where an experiment loop runs
+
+In a chat the orchestrator leads, `/loop <goal>` starts a Loop [thread](orchestrator.md#threads) under the chat, and the
+chat stays with the orchestrator. In a thread, or in a chat led by another agent, it switches that session to the `loop`
+agent. Run the other `/loop` commands in the session that has the loop.
+
+In the desktop app, choose Loop in the composer's plus menu and type the goal. In a thread you can also pick Loop as its
+type. Changing a Loop thread to Work or Plan pauses its loop. `/loop resume` turns the thread back into Loop
+and continues it; picking Loop again starts a new loop with your next message as the goal.
 
 ## How an experiment loop runs
 
