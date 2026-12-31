@@ -48,3 +48,43 @@ read keeps the last good settings and is never overwritten.
   or 2,000 files is refused.
 - **Model sizes on the computer page are estimates**: 0.56 bytes a weight, as common four-bit formats average, plus
   1.5 GB.
+
+## Publishing to GitHub
+
+`opencode.publishing` (`packages/core/src/plugin/publishing.ts`) puts a project in a private GitHub repository and can
+keep it up to date. It uses the person's own `gh` sign-in and stores no token. Its settings are in
+`<data>/publishing/settings.json`.
+
+- **A check comes first.** It covers every commit that would be sent, not only the files there now: files over 100 MB,
+  names such as `.env` or `id_rsa`, and known token formats in up to 20,000 file versions of up to 1 MB. A finding, or a
+  check that could not finish, needs the person's agreement. It is a net with holes, not proof that nothing is secret.
+- **Only the checked commit is pushed**, never by force, and only after GitHub confirms that the repository is private.
+- **Keep up to date** uploads new commits after a chat's turn. Sub-agents and unattended runs never start an upload, and
+  a finding stops it until the person looks.
+- **Publish new projects** is off by default and leaves out projects that were there before it was turned on.
+- The remote is named `github`, because a project's id comes from `origin`.
+
+## Overleaf
+
+`opencode.overleaf` (`packages/core/src/plugin/overleaf.ts`) keeps a folder of a project in step with an Overleaf
+project, through Overleaf's Git integration and the person's Git token. Overleaf offers that integration on paid plans.
+
+- The sync works on its own copy in `<data>/overleaf/`. The project's own Git repository is never read or changed.
+- The token is kept there as text in a file only its owner can read, and is given to Git for `git.overleaf.com` alone.
+- A file changed on both sides is a conflict: neither copy changes until the person picks one, or keeps both.
+- If one side suddenly has no files, the sync stops instead of emptying the other.
+- Local files that a sync deletes, or that the person replaces with Overleaf's, are kept in `<data>/overleaf/kept/`.
+- Build output, hidden files, links and files over 50 MB are not synced.
+
+## Moving the data folder
+
+`opencode.relocation` (`packages/core/src/plugin/relocation.ts`) plans and schedules a move of the server's data folder.
+The next `serve` makes it, before its log or database opens the folder (`packages/core/src/relocation/move.ts`, whose
+header lists every step and how a crash at each is undone).
+
+- The data is copied and compared, its databases are checked, and then a link is put at the usual path. Programs and
+  permissions that use the usual path keep working.
+- The original stays beside it as `<folder>.old-<id>` until the person deletes it.
+- If something is using the folder, the server starts as usual and the move waits for a later start.
+- If the disk with the data is missing, the server does not start. Starting would show an empty set of chats.
+- The server cannot be reached during a move, which takes as long as the copy.

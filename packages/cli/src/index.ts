@@ -18,6 +18,8 @@ import { EffectFlock } from "@opencode/util/effect-flock"
 import { Heap } from "./heap"
 import { CpuProfile } from "./cpu-profile"
 import { ShutdownDeadline } from "./shutdown-deadline"
+import { existsSync } from "node:fs"
+import path from "node:path"
 
 // Keep requests to the local service off any proxy. Bun reads lowercase `no_proxy` alone whenever it is set, so both
 // spellings get the same merged list.
@@ -63,6 +65,22 @@ const loggedArgs = args.map((arg, index) => {
   if (equals > 0 && urls.includes(flag)) return `${flag}=${loggedUrl(arg.slice(equals + 1))}`
   return arg
 })
+
+// Fork-only: a server makes a scheduled move of the data folder here, before its log or database opens the folder. Nearly
+// everyone only pays for one check that a folder exists.
+if (args.includes("serve") && existsSync(path.join(Global.Path.state, "relocation"))) {
+  const { RelocationMove } = await import("@opencode/server/relocation")
+  const problem = await Effect.runPromise(
+    RelocationMove.atStart({ data: Global.Path.data, state: Global.Path.state }).pipe(
+      Effect.as(undefined),
+      Effect.catch((error) => Effect.succeed(error.reason)),
+    ),
+  )
+  if (problem !== undefined) {
+    process.stderr.write(`${problem}\n`)
+    process.exit(1)
+  }
+}
 
 const Handlers = Runtime.handlers(Commands, {
   $: () => import("./commands/handlers/default"),

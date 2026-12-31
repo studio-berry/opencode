@@ -138,9 +138,15 @@ import { McpSkillPlugin } from "./mcp-skill.js"
 import { VcsHgPlugin } from "./vcs/hg.js"
 import { ToolInputRepairPlugin } from "./tool-input-repair.js"
 import { OptimizePlugin } from "./optimize.js"
+// Fork-only: paper sync with Overleaf.
+import { OverleafPlugin } from "./overleaf.js"
+// Fork-only: publishing a project to GitHub.
+import { PublishingPlugin } from "./publishing.js"
 import { ConsultPlugin } from "./consult.js"
 import { VcsGitPlugin } from "./vcs/git.js"
 import { VerbosityPlugin } from "./verbosity.js"
+// Fork-only: moves of the data folder.
+import { RelocationPlugin } from "./relocation.js"
 import { WarmingPlugin } from "./warming.js"
 import { WorkbenchPlugin } from "./workbench.js"
 import { WellKnownPlugin } from "../wellknown/plugin.js"
@@ -371,6 +377,12 @@ const post = [
   ConfigObservers.websearch,
   // Fork-only: the settings the desktop app edits. After config, so a project's own defaults win over the global ones.
   WorkbenchPlugin.Plugin,
+  // Fork-only: plans and schedules moves of the data folder, for the desktop app.
+  RelocationPlugin.Plugin,
+  // Fork-only: publishes projects to private GitHub repositories and keeps them up to date.
+  PublishingPlugin.Plugin,
+  // Fork-only: syncs paper folders with Overleaf projects.
+  OverleafPlugin.Plugin,
   ConfigPolicyPlugin.Plugin,
   ResearchCapture,
 ] as const satisfies readonly InternalPlugin[]
