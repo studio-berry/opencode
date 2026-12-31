@@ -14,7 +14,7 @@ folder, never in the project's files, so it is not committed or shared with the 
 | Environment          | global, project | Variables for the commands agents run                                                  |
 | Literature databases | global, project | Which databases a research search may use                                              |
 | Paper templates      | global          | LaTeX templates agents are told about, from a `.tex` or `.zip` file                    |
-| Project defaults     | project         | The model, effort and agent new chats start with                                       |
+| Project defaults     | project         | The model and effort new chats start with                                              |
 | Sub-agents           | global          | How deep agents may start other agents: `experimental.subagent_depth` in config        |
 | Remove project       | project         | Deletes the project's chats and settings here. Its folder is never touched             |
 

@@ -16,7 +16,7 @@ const KEYWORDS = Object.freeze({
     environment: "env variable secret key token password value",
     databases: "literature papers search openalex crossref semantic scholar europe pmc pubmed clinical trials doi global project",
     templates: "paper template latex tex zip main file rename",
-    project: "default model effort agent inherit reset",
+    project: "default model effort inherit reset",
     removal: "delete project chats remove",
     publishing: "github git repository private upload push sync backup publish gh",
     overleaf: "latex tex paper sync git token conflict pull push collaborate",
@@ -118,7 +118,6 @@ function list(T) {
             entries: [
                 entry("workbench-default-model", T("model.tooltip.model"), T("page.project.about"), KEYWORDS.project),
                 entry("workbench-default-effort", T("model.presets.effort"), T("page.project.about"), KEYWORDS.project),
-                entry("workbench-default-agent", T("defaults.agent"), T("page.project.about"), KEYWORDS.project),
                 entry("workbench-remove-project", T("removal.title"), T("removal.about"), KEYWORDS.removal),
             ],
             dialog: { id: "remove-project", title: T("removal.title"), size: "normal", editors: [] },

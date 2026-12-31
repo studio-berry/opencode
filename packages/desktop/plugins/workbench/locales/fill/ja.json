@@ -120,7 +120,6 @@
   "templates.removeTitle": "{{name}} を削除しますか？",
   "templates.removeBody": "OpenCode のコピーを削除します。元のファイルは残ります。",
   "defaults.needsProject": "プロジェクトを開くと、チャットの初期設定を選べます。",
-  "defaults.agent": "エージェント",
   "defaults.unset": "チャット開始時に選択",
   "defaults.inherited": "継承: {{name}}",
   "defaults.instead": "このプロジェクトで設定済み。未設定の場合: {{name}}",

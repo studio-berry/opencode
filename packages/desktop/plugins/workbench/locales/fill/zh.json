@@ -120,7 +120,6 @@
   "templates.removeTitle": "移除 {{name}}？",
   "templates.removeBody": "这会删除 OpenCode 的副本。原始文件会保留。",
   "defaults.needsProject": "打开一个项目，选择其对话的起始设置。",
-  "defaults.agent": "智能体",
   "defaults.unset": "开始对话时选择",
   "defaults.inherited": "沿用：{{name}}",
   "defaults.instead": "已为此项目设置。否则为：{{name}}",

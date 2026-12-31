@@ -1,4 +1,4 @@
-// The Project page: the model, effort and agent new chats in one project start with, and removing
+// The Project page: the model and effort new chats in one project start with, and removing
 // the project from OpenCode.
 
 const ui = require("@opencode/ui");
@@ -6,7 +6,7 @@ const rpc = require("./rpc.js");
 const kit = require("./parts.js");
 
 const DIALOG = "remove-project";
-// Stands for "what the project inherits" in a select, where no agent or effort can have this id.
+// Stands for "what the project inherits" in a select, where no effort can have this id.
 const INHERIT = "";
 
 function create(env) {
@@ -16,7 +16,6 @@ function create(env) {
     const defaults = rpc.resource((where) => calls.read("defaults", {}, where), fire);
     const removal = rpc.resource((where) => calls.read("removal", {}, where), fire);
     const models = rpc.resource((where) => calls.list("/api/model", where), fire);
-    const agents = rpc.resource((where) => calls.list("/api/agent", where), fire);
 
     let saving = false;
     /**
@@ -34,11 +33,6 @@ function create(env) {
     function modelName(ref, list) {
         const model = modelOf(ref, list);
         return model ? model.name : ref === undefined ? T("defaults.unset") : ref.slice(ref.indexOf("/") + 1);
-    }
-
-    function agentName(id, list) {
-        const agent = list.find((item) => item.id === id);
-        return id === undefined ? T("defaults.unset") : agent ? agent.name : id;
     }
 
     /** Sends the whole choice, as a field left out goes back to what is inherited. */
@@ -107,7 +101,6 @@ function create(env) {
     function defaultsSection(where) {
         const state = defaults.read(where);
         const modelState = models.read(where);
-        const agentState = agents.read(where);
         const value = state.value;
         const waiting = parts.waiting("workbench-defaults", state, () => {
             removal.refresh(where);
@@ -117,7 +110,6 @@ function create(env) {
             return [waiting];
         }
         const modelList = modelState.value || [];
-        const agentList = (agentState.value || []).filter((agent) => agent.mode !== "subagent" && agent.hidden !== true);
         const { own, inherited } = value;
         const chosen = modelOf(own.model, modelList);
         const efforts = chosen ? (chosen.variants || []).map((variant) => variant.id) : [];
@@ -130,7 +122,7 @@ function create(env) {
         const effortNote = own.model === undefined
             ? T("defaults.effortNeedsModel")
             : chosen && efforts.length === 0 ? T("defaults.effortNone") : undefined;
-        const unread = modelState.tag === "failed" ? modelState : agentState.tag === "failed" ? agentState : null;
+        const unread = modelState.tag === "failed" ? modelState : null;
 
         return [
             waiting,
@@ -138,10 +130,7 @@ function create(env) {
                 key: "workbench-defaults-unavailable",
                 text: T("defaults.unavailable", { model: modelName(own.model, modelList), inherited: modelName(inherited.model, modelList) }),
             }) : null,
-            unread === null ? null : parts.waiting("workbench-choices", unread, () => {
-                models.reload(where);
-                agents.reload(where);
-            }),
+            unread === null ? null : parts.waiting("workbench-choices", unread, () => models.reload(where)),
             ui.settingsList({ key: "workbench-defaults-list" }, [
                 defaultRow({
                     id: "workbench-default-model",
@@ -175,25 +164,6 @@ function create(env) {
                         disabled: saving || own.model === undefined || efforts.length === 0,
                         onChange: (event) => save(
                             event.value === INHERIT ? without(own, "effort") : { ...without(own), effort: event.value },
-                            where
-                        ),
-                    }),
-                }),
-                defaultRow({
-                    id: "workbench-default-agent",
-                    title: T("defaults.agent"),
-                    own: own.agent !== undefined,
-                    inherited: agentName(inherited.agent, agentList),
-                    onReset: () => save(without(own, "agent"), where),
-                    control: ui.select({
-                        key: "workbench-default-agent-select",
-                        label: T("defaults.agent"),
-                        value: own.agent || INHERIT,
-                        placeholder: agentName(own.agent, agentList),
-                        options: [inheritedAs(agentName(inherited.agent, agentList)), ...agentList.map((agent) => ({ value: agent.id, label: agent.name }))],
-                        disabled: saving || agentList.length === 0,
-                        onChange: (event) => save(
-                            event.value === INHERIT ? without(own, "agent") : { ...without(own), agent: event.value },
                             where
                         ),
                     }),
@@ -344,12 +314,12 @@ function create(env) {
         },
         refresh() {
             const where = projects.where();
-            for (const read of [defaults, removal, models, agents]) {
+            for (const read of [defaults, removal, models]) {
                 read.refresh(where);
             }
         },
         clear() {
-            for (const read of [defaults, removal, models, agents]) {
+            for (const read of [defaults, removal, models]) {
                 read.clear();
             }
         },

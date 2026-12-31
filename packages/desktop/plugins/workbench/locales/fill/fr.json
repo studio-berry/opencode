@@ -120,7 +120,6 @@
   "templates.removeTitle": "Supprimer {{name}} ?",
   "templates.removeBody": "Cela supprime la copie d'OpenCode. Le fichier d'origine est conservé.",
   "defaults.needsProject": "Ouvrez un projet pour choisir ce avec quoi démarrent ses discussions.",
-  "defaults.agent": "Agent",
   "defaults.unset": "Choisi au début d'une discussion",
   "defaults.inherited": "Hérité : {{name}}",
   "defaults.instead": "Défini pour ce projet. Sinon : {{name}}",

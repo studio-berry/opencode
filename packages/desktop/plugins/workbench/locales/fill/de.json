@@ -120,7 +120,6 @@
   "templates.removeTitle": "{{name}} entfernen?",
   "templates.removeBody": "Das löscht die Kopie von OpenCode. Die ursprüngliche Datei bleibt erhalten.",
   "defaults.needsProject": "Öffne ein Projekt, um festzulegen, womit seine Chats beginnen.",
-  "defaults.agent": "Agent",
   "defaults.unset": "Wird beim Start eines Chats gewählt",
   "defaults.inherited": "Übernommen: {{name}}",
   "defaults.instead": "Für dieses Projekt festgelegt. Sonst: {{name}}",

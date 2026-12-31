@@ -120,7 +120,6 @@
   "templates.removeTitle": "Удалить {{name}}?",
   "templates.removeBody": "Будет удалена копия OpenCode. Исходный файл останется.",
   "defaults.needsProject": "Откройте проект, чтобы выбрать, с чем начинаются его чаты.",
-  "defaults.agent": "Агент",
   "defaults.unset": "Выбирается в начале чата",
   "defaults.inherited": "Унаследовано: {{name}}",
   "defaults.instead": "Задано для этого проекта. Без этого: {{name}}",
