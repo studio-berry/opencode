@@ -5,8 +5,8 @@ import { Canonical } from "@opencode/research-record"
 import { Layout, Store } from "@opencode/research-store"
 import { existsSync } from "node:fs"
 
-// One open record per project directory and project id in this process, shared by the research plugin and the capture
-// plugin, so they commit through one handle. Each holder releases it; the last release closes it.
+// One open record per project directory in this process, shared by the research plugin and the capture plugin, so they
+// commit through one handle. Each holder releases it; the last release closes it.
 const open = new Map<string, { readonly store: Store.Store; holders: number }>()
 
 export interface Handle {
@@ -44,14 +44,18 @@ function isRecord(directory: string) {
   }
 }
 
+/**
+ * The record in `directory`. `projectId` names a record this handle creates; an existing one keeps the id it was
+ * created with, so it still opens after the project's own id changed with its origin remote or folder. What is written
+ * to it is made with `store.projectId`, never with the project's id.
+ */
 export function handle(directory: string, projectId: string): Handle {
-  const key = JSON.stringify([directory, projectId])
   let held = false
   let released = false
   return {
     get: (options) => {
       if (released) return undefined
-      const current = open.get(key)
+      const current = open.get(directory)
       if (current !== undefined) {
         if (!held) {
           current.holders += 1
@@ -61,7 +65,7 @@ export function handle(directory: string, projectId: string): Handle {
       }
       if (options?.create === false && !existsSync(Layout.of(directory).database)) return undefined
       const store = Store.open(directory, { projectId, ...creating(directory) })
-      open.set(key, { store, holders: 1 })
+      open.set(directory, { store, holders: 1 })
       held = true
       // Decode the library's texts in the background, so the first search or grep is as fast as later ones.
       Find.warm(store).catch(() => {})
@@ -71,11 +75,11 @@ export function handle(directory: string, projectId: string): Handle {
       released = true
       if (!held) return
       held = false
-      const current = open.get(key)
+      const current = open.get(directory)
       if (current === undefined) return
       current.holders -= 1
       if (current.holders > 0) return
-      open.delete(key)
+      open.delete(directory)
       current.store.close()
     },
   }
