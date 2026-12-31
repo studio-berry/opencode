@@ -504,6 +504,7 @@ describe("LocationServiceMap", () => {
           expect(blockedTools.filter(builtIn).sort()).toEqual([
             // Fork-only: the harness-run advisor (consult plugin), for research agents and providers other than Anthropic.
             "advisor",
+            "cancel",
             "edit",
             "glob",
             "grep",
@@ -537,6 +538,7 @@ describe("LocationServiceMap", () => {
           expect(allowedTools.filter(builtIn).sort()).toEqual([
             // Fork-only: the harness-run advisor (consult plugin), for research agents and providers other than Anthropic.
             "advisor",
+            "cancel",
             "edit",
             "glob",
             "grep",

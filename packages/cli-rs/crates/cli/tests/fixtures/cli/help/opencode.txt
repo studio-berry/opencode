@@ -31,6 +31,7 @@
   [36mresearch[0m           Check, export and replay a research record, or research a question
   [36mdebug[0m              Debugging and troubleshooting tools
   [36mauth[0m               manage integrations and credentials
+  [36mlogin[0m              Connect an integration (alias for auth login)
   [36mmcp[0m                Manage MCP (Model Context Protocol) servers
   [36mplugin[0m             Manage plugins
   [36mmodels[0m             List all available models
