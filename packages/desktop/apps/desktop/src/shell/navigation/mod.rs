@@ -439,8 +439,7 @@ impl Feature<App> for NewNavigationFeature {
         builder.register_slot(&NEW_NAV);
         builder.register_slot(&pin_drag::PIN_DRAG);
         builder.register_slot(&pin_drag::PIN_LIVE);
-        list::actions::register(builder);
-        list::group_drag::register(builder);
+        list::register(builder);
         builder.register_overlay(
             OverlayRegistration::<App>::new(layout_editor::OVERLAY_ID).with_is_open(|s| state(s).layout_editor.is_some())
                 .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {

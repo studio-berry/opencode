@@ -963,5 +963,8 @@
   "rune.panel.toggle": "Toggle side panel",
   "rune.panel.chatOnly": "Chat only",
   "rune.panel.split": "Split view",
-  "rune.panel.full": "Full panel"
+  "rune.panel.full": "Full panel",
+  "rune.overview.review": "Ready for review",
+  "rune.overview.artifacts": "Recent artifacts",
+  "rune.overview.finished": "Finished, not opened yet"
 }

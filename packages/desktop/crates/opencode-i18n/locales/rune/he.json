@@ -403,5 +403,8 @@
   "rune.sections.addTo": "הוספה למקטע",
   "rune.sidebar.unsentDraft": "טיוטה שלא נשלחה",
   "rune.settings.appearance.row.screenReader.title": "קורא מסך",
-  "rune.settings.appearance.row.screenReader.description": "הכרזת מצב הצ׳אט והפעלת תמיכה בקורא מסך, או זיהוי אוטומטי"
+  "rune.settings.appearance.row.screenReader.description": "הכרזת מצב הצ׳אט והפעלת תמיכה בקורא מסך, או זיהוי אוטומטי",
+  "rune.overview.review": "מוכן לסקירה",
+  "rune.overview.artifacts": "תוצרים אחרונים",
+  "rune.overview.finished": "הסתיים, עדיין לא נפתח"
 }

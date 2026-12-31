@@ -403,5 +403,8 @@
   "rune.sections.addTo": "Legg til i seksjon",
   "rune.sidebar.unsentDraft": "Ikke-sendt utkast",
   "rune.settings.appearance.row.screenReader.title": "Skjermleser",
-  "rune.settings.appearance.row.screenReader.description": "Kunngjør chatstatus og aktiver støtte for skjermleser, eller oppdag automatisk"
+  "rune.settings.appearance.row.screenReader.description": "Kunngjør chatstatus og aktiver støtte for skjermleser, eller oppdag automatisk",
+  "rune.overview.review": "Klar til gjennomgang",
+  "rune.overview.artifacts": "Nylige artefakter",
+  "rune.overview.finished": "Ferdig, ikke åpnet ennå"
 }

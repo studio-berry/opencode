@@ -403,5 +403,8 @@
   "rune.sections.addTo": "ເພີ່ມໃສ່ພາກສ່ວນ",
   "rune.sidebar.unsentDraft": "ສະບັບຮ່າງທີ່ບໍ່ໄດ້ສົ່ງ",
   "rune.settings.appearance.row.screenReader.title": "ໂປຣແກຣມອ່ານໜ້າຈໍ",
-  "rune.settings.appearance.row.screenReader.description": "ປະກາດສະຖານະການສົນທະນາ ແລະ ເປີດໃຊ້ການຮອງຮັບໂປຣແກຣມອ່ານໜ້າຈໍ, ຫຼື ກວດຈັບອັດຕະໂນມັດ"
+  "rune.settings.appearance.row.screenReader.description": "ປະກາດສະຖານະການສົນທະນາ ແລະ ເປີດໃຊ້ການຮອງຮັບໂປຣແກຣມອ່ານໜ້າຈໍ, ຫຼື ກວດຈັບອັດຕະໂນມັດ",
+  "rune.overview.review": "ພ້ອມສຳລັບການກວດ",
+  "rune.overview.artifacts": "ຜົນງານຫຼ້າສຸດ",
+  "rune.overview.finished": "ສຳເລັດແລ້ວ, ຍັງບໍ່ໄດ້ເປີດ"
 }

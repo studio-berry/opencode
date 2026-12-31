@@ -188,14 +188,14 @@ fn row_status(m: &TabMeta<'_>) -> Option<TabItemStatus> {
         .filter(|st| !m.active || matches!(st, TabItemStatus::Busy | TabItemStatus::Attention))
 }
 
-/// What a status draws in a row's slot: the busy glyph, or a status dot.
+/// What a status draws in a row's slot: its state icon.
 pub(crate) fn status_mark(p: &Pal, status: TabItemStatus) -> El {
-    use session_view::style::{DOT, Dot, status_dot};
+    use crate::view::status_icon::{self, StateIcon};
     match status {
-        TabItemStatus::Busy => session_view::style::tab_busy_glyph(&crate::palette::kit(p), 14.0),
-        TabItemStatus::Attention => status_dot(p, Dot::Attention, DOT),
-        TabItemStatus::Unread => status_dot(p, Dot::Unread, DOT),
-        TabItemStatus::Failed => status_dot(p, Dot::Failed, DOT),
+        TabItemStatus::Busy => status_icon::view(p, StateIcon::Working),
+        TabItemStatus::Attention => status_icon::view(p, StateIcon::Waiting),
+        TabItemStatus::Unread => status_icon::view(p, StateIcon::Ready),
+        TabItemStatus::Failed => status_icon::view(p, StateIcon::Failed),
         TabItemStatus::Saved => icon(&ic::CHECK, 14.0).color(p.success),
     }
 }

@@ -14,7 +14,7 @@ use opencode_ui::virtual_key::{with_prefixed_key, with_stack_key_parts};
 use rune::{Color, El, Spring, Tx, col, el, icon, row, text};
 use rune_kit::shell::TabItemStatus;
 use rune_theme_opencode::icons as ic;
-use session_view::style::{DOT, DOT_BADGE, Dot, INSTANT, UI_MED, dot_color, status_dot};
+use session_view::style::{DOT_BADGE, Dot, INSTANT, UI_MED, dot_color, status_dot};
 
 use super::SHORTCUT_LIMIT;
 use crate::App;
@@ -341,16 +341,10 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[&str], ctx: Verti
         let show_draft = has_draft && not_editing;
         let avatar = crate::icons::tab_badge(s, p, d.project, &d.title, d.shortcut, ctx.show_hints);
         let mark = match d.status {
-            // Recent rows share the sidebar's busy ink with Running; side tabs keep their brighter glyph.
-            Some(TabItemStatus::Busy) => Some(if ctx.recent {
-                session_view::style::activity_ring_sized(p, 14.0)
-            } else {
-                session_view::style::tab_busy_glyph(&crate::palette::kit(p), 14.0)
-            }),
+            Some(st @ TabItemStatus::Busy) => Some(super::super::sections::status_mark(p, st)),
             _ if d.muted => Some(super::super::pins::muted_mark(p)),
-            Some(TabItemStatus::Attention) => Some(status_dot(p, Dot::Attention, DOT)),
-            Some(TabItemStatus::Unread) if !d.active => Some(status_dot(p, Dot::Unread, DOT)),
-            Some(TabItemStatus::Failed) if !d.active => Some(status_dot(p, Dot::Failed, DOT)),
+            Some(st @ TabItemStatus::Attention) => Some(super::super::sections::status_mark(p, st)),
+            Some(st @ (TabItemStatus::Unread | TabItemStatus::Failed)) if !d.active => Some(super::super::sections::status_mark(p, st)),
             _ => None,
         };
         let highlighted = d.active || multi_selected;

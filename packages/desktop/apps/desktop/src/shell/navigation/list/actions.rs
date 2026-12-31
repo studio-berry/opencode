@@ -32,7 +32,7 @@ impl More {
     }
 }
 
-pub(crate) fn register(builder: &mut KernelBuilder<App>) {
+pub(super) fn register(builder: &mut KernelBuilder<App>) {
     builder.register_slot(&MORE);
 }
 
@@ -44,10 +44,10 @@ fn open_plugins(s: &mut App, tx: &mut Tx) {
 
 pub(super) fn view(s: &App, p: &Pal) -> El {
     // Read `auto_active` untracked (covered by `sidebar::region_inputs` and `NavCacheStamp.route`);
-    // `s.home_shown()` retains the single tracked `s.route` read outside `rune::memo` so
+    // `home_active` retains the single tracked `s.route` read outside `rune::memo` so
     // `sidebar-list` stays subscribed to `Route::Session` selection changes.
     let auto_active = *rune::Tracked::untracked(&s.route) == Route::Automations && !s.settings_open();
-    let home_active = s.home_shown();
+    let home_active = crate::shell::overview::home_active(s);
     let search_label = s.search_label();
     let more = *s.kernel.slots.get(&MORE);
     let version = (

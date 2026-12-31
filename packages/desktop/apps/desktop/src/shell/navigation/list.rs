@@ -23,6 +23,11 @@ use crate::view::sidebar::{GAP_ROOM, INSET_END, INSET_START, section_head};
 use crate::App;
 use section::render_section_header;
 
+pub(super) fn register(builder: &mut opencode_kernel::KernelBuilder<App>) {
+    actions::register(builder);
+    group_drag::register(builder);
+}
+
 pub const SCROLL_KEY: &str = "nav-sessions-scroll";
 const SHELF_SCROLL_KEY: &str = "nav-running-shelf-scroll";
 const GUTTER_KEY: &str = "nav-sessions-gutter";

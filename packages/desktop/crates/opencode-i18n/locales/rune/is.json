@@ -403,5 +403,8 @@
   "rune.sections.addTo": "Bæta í hluta",
   "rune.sidebar.unsentDraft": "Ósent uppkast",
   "rune.settings.appearance.row.screenReader.title": "Skjálesari",
-  "rune.settings.appearance.row.screenReader.description": "Tilkynna stöðu spjalls og virkja stuðning við skjálesara, eða greina sjálfkrafa"
+  "rune.settings.appearance.row.screenReader.description": "Tilkynna stöðu spjalls og virkja stuðning við skjálesara, eða greina sjálfkrafa",
+  "rune.overview.review": "Tilbúið til yfirferðar",
+  "rune.overview.artifacts": "Nýlegar afurðir",
+  "rune.overview.finished": "Lokið, ekki opnað enn"
 }
