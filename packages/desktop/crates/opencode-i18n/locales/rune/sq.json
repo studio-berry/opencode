@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Rezultatet e fundit",
   "rune.overview.finished": "Përfundoi, ende i pahapur",
   "rune.thread.work": "Punë",
-  "rune.composer.loop": "Loop"
+  "rune.composer.loop": "Loop",
+  "rune.thread.from": "Nga",
+  "rune.thread.view": "Shiko fillin",
+  "rune.thread.viewChat": "Shiko bisedën"
 }

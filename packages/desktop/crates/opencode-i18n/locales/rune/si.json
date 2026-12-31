@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "මෑත ප්‍රතිඵල",
   "rune.overview.finished": "අවසන්, තවම විවෘත කර නැත",
   "rune.thread.work": "වැඩ",
-  "rune.composer.loop": "ලූපය"
+  "rune.composer.loop": "ලූපය",
+  "rune.thread.from": "එවූයේ",
+  "rune.thread.view": "නූල බලන්න",
+  "rune.thread.viewChat": "කතාබස් බලන්න"
 }

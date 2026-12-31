@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "လတ်တလော ရလဒ်များ",
   "rune.overview.finished": "ပြီးပါပြီ၊ မဖွင့်ရသေးပါ",
   "rune.thread.work": "အလုပ်",
-  "rune.composer.loop": "ကွင်းဆက်"
+  "rune.composer.loop": "ကွင်းဆက်",
+  "rune.thread.from": "ပေးပို့သူ",
+  "rune.thread.view": "စာတွဲကို ကြည့်ရန်",
+  "rune.thread.viewChat": "ချတ်ကို ကြည့်ရန်"
 }

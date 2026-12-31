@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "حالیہ نتائج",
   "rune.overview.finished": "مکمل، ابھی کھولا نہیں گیا",
   "rune.thread.work": "کام",
-  "rune.composer.loop": "لوپ"
+  "rune.composer.loop": "لوپ",
+  "rune.thread.from": "منجانب",
+  "rune.thread.view": "تھریڈ دیکھیں",
+  "rune.thread.viewChat": "چیٹ دیکھیں"
 }

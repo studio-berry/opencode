@@ -248,5 +248,8 @@
   "rune.overview.artifacts": "འཕྲལ་གྱི་གྲུབ་འབྲས།",
   "rune.overview.finished": "མཇུག་བསྡུ་ཡོདཔ་ད་ ད་ལྟོ་ཁ་མ་ཕྱེ་བར་ཡོད",
   "rune.thread.work": "ལཱ་",
-  "rune.composer.loop": "ལུཔ་"
+  "rune.composer.loop": "ལུཔ་",
+  "rune.thread.from": "ལས་",
+  "rune.thread.view": "ཐེརཌི་བལྟ།",
+  "rune.thread.viewChat": "ཁ་སླབ་བལྟ།"
 }

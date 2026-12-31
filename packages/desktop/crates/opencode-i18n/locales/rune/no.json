@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Nylige artefakter",
   "rune.overview.finished": "Ferdig, ikke åpnet ennå",
   "rune.thread.work": "Arbeid",
-  "rune.composer.loop": "Loop"
+  "rune.composer.loop": "Loop",
+  "rune.thread.from": "Fra",
+  "rune.thread.view": "Vis tråd",
+  "rune.thread.viewChat": "Vis chat"
 }

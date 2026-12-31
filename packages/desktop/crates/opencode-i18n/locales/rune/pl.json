@@ -410,5 +410,8 @@
   "rune.overview.artifacts": "Ostatnie artefakty",
   "rune.overview.finished": "Ukończono, jeszcze nie otwarto",
   "rune.thread.work": "Praca",
-  "rune.composer.loop": "Pętla"
+  "rune.composer.loop": "Pętla",
+  "rune.thread.from": "Od",
+  "rune.thread.view": "Zobacz wątek",
+  "rune.thread.viewChat": "Zobacz czat"
 }

@@ -20,7 +20,7 @@ import { SessionSystemPrompt } from "../session/system-prompt.js"
  *
  * Messaging runs both ways. The orchestrator steers a running subagent by calling `subagent` again with its sessionID
  * (core already joins that follow-up to the child's current run), and a subagent messages the orchestrator mid-task
- * with `message_parent`, which this plugin adds.
+ * with `message_parent`, which this plugin adds. Threads also message each other (threads.ts).
  */
 
 export const ID = Agent.ID.make("orchestrator")
@@ -228,7 +228,7 @@ Threads are subagents the user follows and can type in, listed under this chat w
 - build ("Work" in the app): make or fix something: code, files, builds and tests. One thread per task the user would name separately.
 - plan: work out an approach for the user to review before anything changes. When they approve it, continue the same thread as build by calling subagent with its sessionID.
 - loop: improve one number a command can print, over many experiments. It spends the most (up to $5 by default) and needs a git repository, so start one only when the user asks for a loop or for repeated measured experiments. Its prompt is the goal, in one or two sentences.
-Answer small asks yourself instead of opening a thread, and keep explore and general for helpers the user does not need to follow. The user may type in a thread or change its type, so read its latest report before steering it.
+Answer small asks yourself instead of opening a thread, and keep explore and general for helpers the user does not need to follow. The user may type in a thread or change its type, so read its latest report before steering it. Threads of this chat can list and message each other: when two depend on each other, say so in their briefs, so they settle it between them instead of through you.
 
 Brief each subagent like a capable colleague who has none of your context. Its brief is all it will know:
 - the goal, and why it matters;
@@ -341,7 +341,12 @@ export const Plugin = define({
                 sessionID: parentID,
                 text: render({ sessionID: context.sessionID, agent: context.agent, message: input.message }),
                 description: "Message from a subagent",
-                metadata: { source: "subagent-message", childID: context.sessionID, agent: context.agent },
+                metadata: {
+                  source: "subagent-message",
+                  childID: context.sessionID,
+                  agent: context.agent,
+                  ...(session.title === undefined ? {} : { title: session.title }),
+                },
                 // Reaches a running parent at its next step, and wakes an idle one.
                 delivery: "steer",
               })

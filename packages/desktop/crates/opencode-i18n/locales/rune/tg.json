@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Натиҷаҳои охирин",
   "rune.overview.finished": "Анҷом ёфт, ҳанӯз кушода нашудааст",
   "rune.thread.work": "Кор",
-  "rune.composer.loop": "Давр"
+  "rune.composer.loop": "Давр",
+  "rune.thread.from": "Аз",
+  "rune.thread.view": "Дидани ришта",
+  "rune.thread.viewChat": "Дидани чат"
 }

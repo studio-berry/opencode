@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Неодамнешни резултати",
   "rune.overview.finished": "Завршено, сè уште не е отворено",
   "rune.thread.work": "Работа",
-  "rune.composer.loop": "Циклус"
+  "rune.composer.loop": "Циклус",
+  "rune.thread.from": "Од",
+  "rune.thread.view": "Прикажи нишка",
+  "rune.thread.viewChat": "Прикажи разговор"
 }

@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Recente artefacten",
   "rune.overview.finished": "Klaar, nog niet geopend",
   "rune.thread.work": "Werk",
-  "rune.composer.loop": "Loop"
+  "rune.composer.loop": "Loop",
+  "rune.thread.from": "Van",
+  "rune.thread.view": "Thread bekijken",
+  "rune.thread.viewChat": "Chat bekijken"
 }

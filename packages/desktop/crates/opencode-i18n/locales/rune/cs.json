@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Nedávné výstupy",
   "rune.overview.finished": "Dokončeno, zatím neotevřeno",
   "rune.thread.work": "Práce",
-  "rune.composer.loop": "Smyčka"
+  "rune.composer.loop": "Smyčka",
+  "rune.thread.from": "Od",
+  "rune.thread.view": "Zobrazit vlákno",
+  "rune.thread.viewChat": "Zobrazit chat"
 }

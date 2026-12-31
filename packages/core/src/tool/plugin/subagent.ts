@@ -12,6 +12,7 @@ import { Model } from "../../model.js"
 import { Permission } from "../../permission.js"
 import { LoopModel } from "../../plugin/loop/model.js"
 import { OrchestratorPlugin } from "../../plugin/orchestrator.js"
+import { ThreadMessage } from "../../plugin/thread-message.js"
 import { Session } from "../../session.js"
 import { SessionSchema } from "../../session/schema.js"
 import { SubagentDepth } from "../../session/subagent-depth.js"
@@ -214,7 +215,27 @@ export const Plugin = {
                     ),
                   )
 
-              if (!loop)
+              // Fork-only: the user reads a thread, so what the orchestrator writes there is marked as its own.
+              const steer =
+                existing !== undefined &&
+                context.agent === OrchestratorPlugin.ID &&
+                OrchestratorPlugin.THREADS.has(agent.id)
+              if (!loop && steer)
+                yield* sessions
+                  .synthetic({
+                    sessionID: child.id,
+                    ...ThreadMessage.make(
+                      { sessionID: parent.id, title: parent.title, agent: context.agent, message: input.prompt },
+                      { steer },
+                    ),
+                    ...(running ? {} : { resume: false }),
+                  })
+                  .pipe(
+                    Effect.mapError(
+                      (error) => new ToolFailure({ message: `Failed to message thread: ${child.id}`, error }),
+                    ),
+                  )
+              if (!loop && !steer)
                 yield* sessions
                   .prompt({
                     sessionID: child.id,

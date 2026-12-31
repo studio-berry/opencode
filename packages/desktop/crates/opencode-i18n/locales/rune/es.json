@@ -569,5 +569,8 @@
   "rune.overview.artifacts": "Artefactos recientes",
   "rune.overview.finished": "Terminado, aún sin abrir",
   "rune.thread.work": "Trabajo",
-  "rune.composer.loop": "Bucle"
+  "rune.composer.loop": "Bucle",
+  "rune.thread.from": "De",
+  "rune.thread.view": "Ver hilo",
+  "rune.thread.viewChat": "Ver chat"
 }

@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Недавние артефакты",
   "rune.overview.finished": "Завершено, ещё не открыто",
   "rune.thread.work": "Работа",
-  "rune.composer.loop": "Цикл"
+  "rune.composer.loop": "Цикл",
+  "rune.thread.from": "От",
+  "rune.thread.view": "Открыть ветку",
+  "rune.thread.viewChat": "Открыть чат"
 }

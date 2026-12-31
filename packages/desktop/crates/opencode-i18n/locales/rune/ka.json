@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "ბოლო შედეგები",
   "rune.overview.finished": "დასრულდა, ჯერ არ გახსნილა",
   "rune.thread.work": "სამუშაო",
-  "rune.composer.loop": "ციკლი"
+  "rune.composer.loop": "ციკლი",
+  "rune.thread.from": "გამგზავნი",
+  "rune.thread.view": "თემის ნახვა",
+  "rune.thread.viewChat": "ჩატის ნახვა"
 }

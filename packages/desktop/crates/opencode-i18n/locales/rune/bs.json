@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Nedavni artefakti",
   "rune.overview.finished": "Završeno, još nije otvoreno",
   "rune.thread.work": "Rad",
-  "rune.composer.loop": "Petlja"
+  "rune.composer.loop": "Petlja",
+  "rune.thread.from": "Od",
+  "rune.thread.view": "Prikaži nit",
+  "rune.thread.viewChat": "Prikaži razgovor"
 }

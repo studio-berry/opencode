@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "हाल के आर्टिफ़ैक्ट",
   "rune.overview.finished": "पूरा हुआ, अभी खोला नहीं गया",
   "rune.thread.work": "काम",
-  "rune.composer.loop": "लूप"
+  "rune.composer.loop": "लूप",
+  "rune.thread.from": "प्रेषक",
+  "rune.thread.view": "थ्रेड देखें",
+  "rune.thread.viewChat": "चैट देखें"
 }

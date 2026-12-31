@@ -120,6 +120,7 @@ import { ChecklistPlugin } from "./checklist.js"
 import { CommandPlugin } from "./command.js"
 import { IdentityPlugin } from "./identity.js"
 import { OrchestratorPlugin } from "./orchestrator.js"
+import { ThreadsPlugin } from "./threads.js"
 import { LoopPlugin } from "./loop.js"
 import { ForkNoticePlugin } from "./fork-notice.js"
 import { HomeMemoryPlugin } from "./home-memory.js"
@@ -331,6 +332,8 @@ const pre = [
   ShellTool.Plugin,
   SkillTool.Plugin,
   SubagentTool.Plugin,
+  // Fork-only: threads of one chat list and message each other.
+  ThreadsPlugin.Plugin,
   CodeModeAgentsPlugin.Plugin,
   TodoTool.Plugin,
   // Fork-only: the task checklist clients show. After TodoTool, whose tool it replaces.

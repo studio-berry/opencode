@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "最近の成果物",
   "rune.overview.finished": "完了、まだ開いていません",
   "rune.thread.work": "作業",
-  "rune.composer.loop": "ループ"
+  "rune.composer.loop": "ループ",
+  "rune.thread.from": "送信元",
+  "rune.thread.view": "スレッドを表示",
+  "rune.thread.viewChat": "チャットを表示"
 }

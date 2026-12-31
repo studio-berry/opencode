@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "أحدث المخرجات",
   "rune.overview.finished": "اكتمل، ولم يُفتح بعد",
   "rune.thread.work": "عمل",
-  "rune.composer.loop": "حلقة"
+  "rune.composer.loop": "حلقة",
+  "rune.thread.from": "من",
+  "rune.thread.view": "عرض سلسلة المحادثة",
+  "rune.thread.viewChat": "عرض المحادثة"
 }
