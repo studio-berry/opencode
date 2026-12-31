@@ -8,6 +8,7 @@ use rune::{Cx, El, TextStyle, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 
 use super::check::{KeyError, Starter};
+use super::usage;
 use super::{Event, KeyPhase, LOCAL, Provider, Step, close, event, keyed, local_model, pick, use_local};
 use crate::ui::{self, BODY, BODY_MED, Fit, LABEL};
 use crate::{ConnectHost, unpaid};
@@ -253,8 +254,9 @@ fn key<H: ConnectHost + 'static>(s: &H, p: &Pal, provider: &Provider, phase: &Ke
 }
 
 fn model<H: ConnectHost + 'static>(p: &Pal, group: &str, models: &[Starter], selected: usize) -> Screen {
+    let scale = usage::scale(models);
     let rows = models.iter().enumerate().map(|(index, m)| {
-        model_row(p, index, m, index == selected).on_press(move |s: &mut H, tx: &mut Tx| event(s, Event::Selected(index), tx))
+        model_row(p, index, m, index == selected, scale).on_press(move |s: &mut H, tx: &mut Tx| event(s, Event::Selected(index), tx))
     });
     let start = button(t!("rune.connect.setup.model.start"), ButtonVariant::Submit)
         .on_press(|s: &mut H, tx: &mut Tx| event(s, Event::Started, tx))
@@ -263,25 +265,36 @@ fn model<H: ConnectHost + 'static>(p: &Pal, group: &str, models: &[Starter], sel
     Screen {
         step: Some(3),
         title: t!("rune.connect.setup.model.title", model = models.get(selected).map_or("", |m| m.name.as_str())),
-        description: t!("rune.connect.setup.model.description").to_owned(),
+        description: match scale {
+            Some(_) => t!("rune.connect.setup.model.usage").to_owned(),
+            None => t!("rune.connect.setup.model.description").to_owned(),
+        },
         body: col()
             .w_full()
             .gap(4.0)
-            .child(text(group.to_owned()).key("setup-models-label").font(BODY).color(p.muted))
+            .child(
+                row()
+                    .w_full()
+                    .px(12.0)
+                    .center_y()
+                    .child(text(group.to_owned()).key("setup-models-label").font(BODY).color(p.muted))
+                    .child(spacer())
+                    .children(scale.map(|_| usage::legend(p))),
+            )
             .child(col().key("setup-models").role("radiogroup").labelled_by("setup-models-label").focus_group().w_full().gap(2.0).children(rows)),
         back: Some(back::<H>(p)),
         actions: vec![start],
     }
 }
 
-fn model_row(p: &Pal, index: usize, m: &Starter, on: bool) -> El {
+fn model_row(p: &Pal, index: usize, m: &Starter, on: bool, scale: Option<f32>) -> El {
     let mark = el().size(14.0, 14.0).radius(7.0).center().border(1.0, if on { p.text } else { p.q.border_strong });
     let mark = if on { mark.child(el().size(6.0, 6.0).radius(3.0).fill(p.text)) } else { mark };
-    let price = m.price.map(|(input, output)| format!("${input:.2} / ${output:.2}"));
+    let words = scale.and_then(|scale| usage::words(m, scale)).unwrap_or_else(|| m.name.clone());
     row()
         .key(format!("setup-model-{index}"))
         .role("radio")
-        .label(m.name.clone())
+        .label(words)
         .checked(on)
         .focus_selected(on)
         .focus_inset(p)
@@ -297,5 +310,5 @@ fn model_row(p: &Pal, index: usize, m: &Starter, on: bool) -> El {
         .child(text(m.name.clone()).font(BODY_MED).color(p.text).shrink().min_w(0.0).truncate())
         .children((index == 0).then(|| ui::badge(p, t!("rune.connect.setup.model.preselected"))))
         .child(spacer())
-        .children(price.map(|words| text(words).font(BODY.features("\"tnum\"")).color(p.muted)))
+        .children(scale.and_then(|scale| usage::bar(p, m, scale)))
 }

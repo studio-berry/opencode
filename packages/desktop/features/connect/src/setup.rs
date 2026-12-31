@@ -5,6 +5,7 @@
 //! sign in another way, and the full provider list, hand over to the Connect dialog.
 
 pub mod check;
+mod usage;
 mod view;
 
 use rune::machine::Effects;

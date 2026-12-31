@@ -247,17 +247,17 @@ rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
     ("setup-key-checking", |s| preview_setup_key(s, "example-key", super::setup::KeyPhase::Checking)),
     ("setup-key-refused", |s| preview_setup_key(s, "example-key", super::setup::KeyPhase::Failed(super::setup::check::KeyError::Refused))),
     ("setup-model", |s| {
-        let starter = |id: &str, name: &str, input: f64, output: f64| super::setup::check::Starter {
-            provider: "opencode-go".into(), id: id.into(), name: name.into(), price: Some((input, output)),
+        let starter = |id: &str, name: &str| super::setup::check::Starter {
+            provider: "opencode-go".into(), id: id.into(), name: name.into(),
         };
         preview_setup(s, None, super::setup::Step::Model {
             provider: setup_provider(),
             group: "OpenCode Go".into(),
             models: vec![
-                starter("muse-ember-1.1", "Muse Ember 1.1", 0.07, 0.35),
-                starter("deepseek-v4.1-flash", "DeepSeek V4.1 Flash 1214", 0.15, 0.6),
-                starter("hy4-flash", "Hy4.1 flash", 0.07, 0.281),
-                starter("mimo-v2.6-flash", "MiMo-V2.6-Flash", 0.14, 0.28),
+                starter("muse-ember-1.1", "Muse Ember 1.1"),
+                starter("deepseek-v4.1-flash", "DeepSeek V4.1 Flash 1214"),
+                starter("hy4-flash", "Hy4.1 flash"),
+                starter("mimo-v2.6-flash", "MiMo-V2.6-Flash"),
             ],
             selected: 0,
             credential: None,

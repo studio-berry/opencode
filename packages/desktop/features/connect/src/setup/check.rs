@@ -18,7 +18,7 @@ const TRIES: u32 = 13;
 const SETTLE: Duration = Duration::from_millis(500);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 const OPENCODE: &str = "opencode";
-const GO: &str = "opencode-go";
+pub(super) const GO: &str = "opencode-go";
 
 #[derive(Clone)]
 pub struct CheckRequest {
@@ -56,8 +56,6 @@ pub struct Starter {
     pub provider: String,
     pub id: String,
     pub name: String,
-    /// USD per million tokens, in and out, when the catalog has a price.
-    pub price: Option<(f64, f64)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -187,6 +185,7 @@ fn starts(m: &Value) -> bool {
     m["type"].as_str().is_none_or(|t| t == "chat") && m["enabled"].as_bool() != Some(false) && m["status"].as_str() != Some("deprecated") && !free
 }
 
+/// USD per million tokens, in and out, when the catalog has a price.
 fn price(m: &Value) -> Option<(f64, f64)> {
     let cost = m["cost"].as_array()?.iter().find(|c| c["tier"].is_null())?;
     Some((cost["input"].as_f64()?, cost["output"].as_f64()?))
@@ -198,7 +197,6 @@ fn starter(provider: &str, m: &Value) -> Option<Starter> {
         provider: provider.to_owned(),
         id: id.to_owned(),
         name: m["name"].as_str().unwrap_or(id).to_owned(),
-        price: price(m),
     })
 }
 
