@@ -19,6 +19,9 @@ const SETTLE: Duration = Duration::from_millis(500);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 const OPENCODE: &str = "opencode";
 pub(super) const GO: &str = "opencode-go";
+/// The Go models worth starting on, which the server lists first (`PREFERRED_GO` in
+/// `packages/core/src/model.ts`).
+const RECOMMENDED: [&str; 4] = ["muse-ember-1.1", "deepseek-v4.1-flash", "hy4-flash", "mimo-v2.6-flash"];
 
 #[derive(Clone)]
 pub struct CheckRequest {
@@ -189,6 +192,11 @@ fn starts(m: &Value) -> bool {
 fn price(m: &Value) -> Option<(f64, f64)> {
     let cost = m["cost"].as_array()?.iter().find(|c| c["tier"].is_null())?;
     Some((cost["input"].as_f64()?, cost["output"].as_f64()?))
+}
+
+/// Whether the listed model at `index` is tagged: Go's recommended ones, and elsewhere the provider's default.
+pub(super) fn recommended(index: usize, m: &Starter) -> bool {
+    if m.provider == GO { RECOMMENDED.contains(&m.id.as_str()) } else { index == 0 }
 }
 
 fn starter(provider: &str, m: &Value) -> Option<Starter> {
