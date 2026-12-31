@@ -1,4 +1,5 @@
 import { Plugin } from "@opencode/plugin/effect"
+import { Workbench } from "@opencode/schema/workbench"
 import { Effect } from "effect"
 import { Agents } from "./agents.js"
 import { Api } from "./api.js"
@@ -22,7 +23,15 @@ export default Plugin.define({
     const store = () => record.get()!
     yield* Effect.addFinalizer(() => Effect.sync(record.release))
 
-    const tools = yield* Tools.install(ctx, store, () => record.get({ create: false }))
+    // Read at each search, so a change in settings holds from the next one. A server without the workbench allows all.
+    const databases = ctx
+      .rpc(Workbench.Definition)
+      .databases({})
+      .pipe(
+        Effect.map((choice) => choice.active),
+        Effect.orElseSucceed(() => undefined),
+      )
+    const tools = yield* Tools.install(ctx, store, () => record.get({ create: false }), databases)
     // The research API's RPC, which the server's `/api/experimental/research/runs` routes call. It never creates the record.
     yield* Api.install(ctx, () => record.get({ create: false }), tools.status)
     yield* Team.install(ctx, store)

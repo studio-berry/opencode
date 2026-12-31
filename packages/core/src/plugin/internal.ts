@@ -142,6 +142,7 @@ import { ConsultPlugin } from "./consult.js"
 import { VcsGitPlugin } from "./vcs/git.js"
 import { VerbosityPlugin } from "./verbosity.js"
 import { WarmingPlugin } from "./warming.js"
+import { WorkbenchPlugin } from "./workbench.js"
 import { WellKnownPlugin } from "../wellknown/plugin.js"
 
 const nodes = [
@@ -368,6 +369,8 @@ const post = [
   // Run the dynamic npm SDK loader after SDK, instance, and external plugins register their `sdk` hooks.
   DynamicProviderPlugin,
   ConfigObservers.websearch,
+  // Fork-only: the settings the desktop app edits. After config, so a project's own defaults win over the global ones.
+  WorkbenchPlugin.Plugin,
   ConfigPolicyPlugin.Plugin,
   ResearchCapture,
 ] as const satisfies readonly InternalPlugin[]

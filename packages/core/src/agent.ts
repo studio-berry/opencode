@@ -33,6 +33,8 @@ export type Editor = {
   list: () => readonly Types.DeepMutable<Info>[]
   get: (id: ID) => Types.DeepMutable<Info> | undefined
   default: (id: ID | undefined) => void
+  /** The agent a new session gets as the edits stand so far. */
+  selected: () => ID | undefined
   update: (id: ID, fn: (agent: Types.DeepMutable<Info>) => void) => void
   remove: (id: ID) => void
 }
@@ -77,6 +79,7 @@ const layer = Layer.effect(
         default: (id) => {
           editor.default = id
         },
+        selected: () => selectedDefault(editor)?.id,
         update: (id, fn) => {
           const current = editor.agents.get(id) ?? (Info.default(id) as Types.DeepMutable<Info>)
           if (!editor.agents.has(id)) editor.agents.set(id, current)
