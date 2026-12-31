@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Viimeisimmät tuotokset",
   "rune.overview.finished": "Valmis, ei vielä avattu",
   "rune.thread.work": "Työ",
-  "rune.composer.loop": "Silmukka"
+  "rune.composer.loop": "Silmukka",
+  "rune.thread.from": "Lähettäjä",
+  "rune.thread.view": "Näytä ketju",
+  "rune.thread.viewChat": "Näytä keskustelu"
 }

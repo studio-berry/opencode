@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Soʻnggi natijalar",
   "rune.overview.finished": "Tugadi, hali ochilmagan",
   "rune.thread.work": "Ish",
-  "rune.composer.loop": "Sikl"
+  "rune.composer.loop": "Sikl",
+  "rune.thread.from": "Kimdan",
+  "rune.thread.view": "Mavzuni ko‘rish",
+  "rune.thread.viewChat": "Suhbatni ko‘rish"
 }

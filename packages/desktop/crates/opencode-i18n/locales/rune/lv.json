@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Jaunākie rezultāti",
   "rune.overview.finished": "Pabeigts, vēl nav atvērts",
   "rune.thread.work": "Darbs",
-  "rune.composer.loop": "Cikls"
+  "rune.composer.loop": "Cikls",
+  "rune.thread.from": "No",
+  "rune.thread.view": "Skatīt pavedienu",
+  "rune.thread.viewChat": "Skatīt tērzēšanu"
 }

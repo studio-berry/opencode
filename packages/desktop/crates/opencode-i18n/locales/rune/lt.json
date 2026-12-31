@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Naujausi rezultatai",
   "rune.overview.finished": "Baigta, dar neatidaryta",
   "rune.thread.work": "Darbas",
-  "rune.composer.loop": "Ciklas"
+  "rune.composer.loop": "Ciklas",
+  "rune.thread.from": "Nuo",
+  "rune.thread.view": "Peržiūrėti giją",
+  "rune.thread.viewChat": "Peržiūrėti pokalbį"
 }

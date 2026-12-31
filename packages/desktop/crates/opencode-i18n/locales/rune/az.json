@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Son nəticələr",
   "rune.overview.finished": "Bitdi, hələ açılmayıb",
   "rune.thread.work": "İş",
-  "rune.composer.loop": "Dövr"
+  "rune.composer.loop": "Dövr",
+  "rune.thread.from": "Kimdən",
+  "rune.thread.view": "Mövzuya bax",
+  "rune.thread.viewChat": "Söhbətə bax"
 }

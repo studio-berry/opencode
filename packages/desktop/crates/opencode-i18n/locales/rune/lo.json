@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "ຜົນງານຫຼ້າສຸດ",
   "rune.overview.finished": "ສຳເລັດແລ້ວ, ຍັງບໍ່ໄດ້ເປີດ",
   "rune.thread.work": "ວຽກ",
-  "rune.composer.loop": "ລູບ"
+  "rune.composer.loop": "ລູບ",
+  "rune.thread.from": "ຈາກ",
+  "rune.thread.view": "ເບິ່ງເທຣດ",
+  "rune.thread.viewChat": "ເບິ່ງແຊັດ"
 }

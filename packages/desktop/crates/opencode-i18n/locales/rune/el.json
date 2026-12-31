@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Πρόσφατα αποτελέσματα",
   "rune.overview.finished": "Ολοκληρώθηκε, δεν έχει ανοιχτεί ακόμη",
   "rune.thread.work": "Εργασία",
-  "rune.composer.loop": "Βρόχος"
+  "rune.composer.loop": "Βρόχος",
+  "rune.thread.from": "Από",
+  "rune.thread.view": "Προβολή νήματος",
+  "rune.thread.viewChat": "Προβολή συνομιλίας"
 }

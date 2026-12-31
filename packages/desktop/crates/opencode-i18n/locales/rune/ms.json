@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Artifak terkini",
   "rune.overview.finished": "Selesai, belum dibuka",
   "rune.thread.work": "Kerja",
-  "rune.composer.loop": "Loop"
+  "rune.composer.loop": "Loop",
+  "rune.thread.from": "Daripada",
+  "rune.thread.view": "Lihat bebenang",
+  "rune.thread.viewChat": "Lihat sembang"
 }

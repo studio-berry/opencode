@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Artefactes recents",
   "rune.overview.finished": "Acabat, encara no obert",
   "rune.thread.work": "Treball",
-  "rune.composer.loop": "Bucle"
+  "rune.composer.loop": "Bucle",
+  "rune.thread.from": "De",
+  "rune.thread.view": "Mostra el fil",
+  "rune.thread.viewChat": "Mostra el xat"
 }

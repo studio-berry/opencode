@@ -848,5 +848,8 @@
   "rune.overview.artifacts": "Igmaḍ ineggura",
   "rune.overview.finished": "Yemmed, mazal ur yeldi ara",
   "rune.thread.work": "Axeddim",
-  "rune.composer.loop": "Tiddest"
+  "rune.composer.loop": "Tiddest",
+  "rune.thread.from": "Sɣur",
+  "rune.thread.view": "Wali asqerdec",
+  "rune.thread.viewChat": "Wali adiwenni"
 }

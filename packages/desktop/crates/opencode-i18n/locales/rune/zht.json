@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "最近的成果",
   "rune.overview.finished": "已完成，尚未開啟",
   "rune.thread.work": "執行",
-  "rune.composer.loop": "迴圈"
+  "rune.composer.loop": "迴圈",
+  "rune.thread.from": "來自",
+  "rune.thread.view": "檢視討論串",
+  "rune.thread.viewChat": "檢視對話"
 }

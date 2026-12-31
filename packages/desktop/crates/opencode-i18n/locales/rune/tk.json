@@ -408,5 +408,8 @@
   "rune.overview.artifacts": "Soňky netijeler",
   "rune.overview.finished": "Tamamlandy, entek açylmady",
   "rune.thread.work": "Iş",
-  "rune.composer.loop": "Aýlaw"
+  "rune.composer.loop": "Aýlaw",
+  "rune.thread.from": "Iberen",
+  "rune.thread.view": "Sapagy gör",
+  "rune.thread.viewChat": "Söhbeti gör"
 }
