@@ -1263,6 +1263,9 @@ export const Plugin = define({
             updatedAt: now,
           }
           delete (resumed as { reason?: string }).reason
+          // It may be paused because its thread became another type, whose agent has no loop tools.
+          if (loop.kind !== "objective")
+            yield* ctx.session.switchAgent({ sessionID: input.sessionID, agent: ID }).pipe(Effect.ignore)
           yield* lock.withPermits(1)(write(sessionID, resumed))
           return yield* ctx.session.synthetic({
             sessionID: input.sessionID,
