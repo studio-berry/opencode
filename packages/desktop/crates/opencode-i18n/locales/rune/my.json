@@ -403,5 +403,14 @@
   "rune.sections.addTo": "ကဏ္ဍသို့ ထည့်ရန်",
   "rune.sidebar.unsentDraft": "မပို့ရသေးသော မူကြမ်း",
   "rune.settings.appearance.row.screenReader.title": "မျက်နှာပြင်ဖတ်စက်",
-  "rune.settings.appearance.row.screenReader.description": "ချတ်အခြေအနေကို ကြေညာပြီး မျက်နှာပြင်ဖတ်စက် ပံ့ပိုးမှုကို ဖွင့်ပါ သို့မဟုတ် အလိုအလျောက် ရှာဖွေပါ"
+  "rune.settings.appearance.row.screenReader.description": "ချတ်အခြေအနေကို ကြေညာပြီး မျက်နှာပြင်ဖတ်စက် ပံ့ပိုးမှုကို ဖွင့်ပါ သို့မဟုတ် အလိုအလျောက် ရှာဖွေပါ",
+  "rune.settings.timeline.row.width.full": "အပြည့်",
+  "rune.settings.timeline.row.coloredMarkdown.title": "ရောင်စုံ Markdown",
+  "rune.settings.timeline.row.coloredMarkdown.description": "ပြန်စာများရှိ ခေါင်းစဉ်၊ အလေးပေးစာ၊ ကုဒ်၊ လင့်ခ်၊ ကိုးကားချက်နှင့် စာရင်းအမှတ်များကို အရောင်ခြယ်ပါ",
+  "rune.settings.general.row.version.title": "ဗားရှင်း",
+  "rune.settings.general.row.version.description": "ထုတ်ဝေမှုချန်နယ်- {{channel}}",
+  "rune.settings.general.row.cli.title": "ကွန်မန်းလိုင်းကိရိယာ",
+  "rune.settings.general.row.cli.missing": "Terminal တွင် OpenCode ကို အသုံးပြုရန် opencode အမိန့်ကို ထည့်သွင်းပါ",
+  "rune.settings.general.row.cli.installed": "{{path}} တွင် ထည့်သွင်းထားသည်",
+  "rune.settings.general.row.cli.reinstall": "ပြန်လည်ထည့်သွင်းရန်"
 }

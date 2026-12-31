@@ -17,7 +17,7 @@ use crate::fold::Fold;
 use crate::palette::Pal;
 use crate::working::{COPY, COPY_GLYPH};
 pub use crate::style::{
-    BUBBLE_MAX, markdown_style, markdown_tinted, markdown_with_highlights, readable,
+    BUBBLE_MAX, markdown_style, markdown_tinted, markdown_with_highlights, readable, reply_markdown_style,
 };
 
 /// Where a prompt's bubble sits in its run (see `user_bubble`), and where it lays out.

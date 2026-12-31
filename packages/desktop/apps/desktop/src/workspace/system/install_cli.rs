@@ -1,6 +1,6 @@
-//! macOS `Install CLI…` app-menu action: links `/usr/local/bin/opencode` (with native macOS
-//! privilege escalation via `osascript` when needed, falling back to `~/.opencode/bin/opencode`
-//! if admin elevation is unavailable) to the app bundle's `Contents/Resources/opencode-cli`.
+//! macOS `Install CLI…` app-menu action, and Settings › General › Command-line tool: links
+//! `/usr/local/bin/opencode` (with native macOS privilege escalation via `osascript` when needed,
+//! falling back to `~/.opencode/bin/opencode` if admin elevation is unavailable) to the app bundle's `Contents/Resources/opencode-cli`.
 
 #[cfg(not(target_os = "macos"))]
 mod stub {
@@ -17,14 +17,15 @@ mod stub {
         false
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn inspect(_: &mut App) {}
+
     impl App {
         pub(crate) fn install_cli(&mut self) {}
     }
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) use stub::{INSTALL_CLI, poll};
+pub(crate) use stub::{INSTALL_CLI, inspect, poll};
 
 #[cfg(target_os = "macos")]
 mod macos {
@@ -34,7 +35,9 @@ mod macos {
     use std::sync::mpsc::{self, TryRecvError};
 
     use opencode_i18n::t;
+    use opencode_feature_settings::{SettingsReply, apply_reply};
     use opencode_kernel::Slot;
+    use rune::Tx;
 
     use crate::App;
     use crate::status_toast;
@@ -58,6 +61,8 @@ mod macos {
             attempt: u64,
             rx: mpsc::Receiver<Outcome>,
         },
+        /// Looking for an installed command, for Settings.
+        Inspecting { rx: mpsc::Receiver<Option<PathBuf>> },
     }
 
     enum InstallResult {
@@ -101,6 +106,7 @@ mod macos {
             match spawn {
                 Ok(_) => {
                     self.kernel.slots.get_mut(&INSTALL_CLI).phase = Phase::Installing { attempt, rx };
+                    apply_reply(self, SettingsReply::CliInstallStarted, &mut Tx::default());
                 }
                 Err(err) => {
                     let error = status_toast::plain(&err.to_string());
@@ -114,8 +120,63 @@ mod macos {
         }
     }
 
-    /// Polls an in-flight macOS CLI installation; does zero work while idle.
+    /// Looks for an installed `opencode` command off the UI thread and tells Settings. An install
+    /// in flight looks once it settles.
+    pub(crate) fn inspect(s: &mut App) {
+        if matches!(s.kernel.slots.untracked(&INSTALL_CLI).phase, Phase::Installing { .. }) {
+            return;
+        }
+        let waker = (*s.waker).clone();
+        let (tx, rx) = mpsc::channel();
+        let spawn = std::thread::Builder::new().name("inspect-cli".into()).spawn(move || {
+            drop(tx.send(installed_command()));
+            if let Some(waker) = waker {
+                waker();
+            }
+        });
+        if spawn.is_ok() {
+            s.kernel.slots.get_mut(&INSTALL_CLI).phase = Phase::Inspecting { rx };
+        } else {
+            report(s, installed_command());
+        }
+    }
+
+    fn report(s: &mut App, path: Option<PathBuf>) {
+        let path = path.map(|p| p.display().to_string());
+        apply_reply(s, SettingsReply::CliInspected { path }, &mut Tx::default());
+    }
+
+    /// Where the installer puts the command, when a working one is there: a link whose app was
+    /// moved or deleted leads nowhere, so it doesn't count.
+    fn installed_command() -> Option<PathBuf> {
+        [Some(PathBuf::from(SYSTEM_TARGET)), user_target()]
+            .into_iter()
+            .flatten()
+            .find(|path| std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
+    }
+
+    fn poll_inspection(s: &mut App) -> bool {
+        let found = {
+            let Phase::Inspecting { rx } = &s.kernel.slots.untracked(&INSTALL_CLI).phase else {
+                return false;
+            };
+            match rx.try_recv() {
+                Ok(found) => found,
+                Err(TryRecvError::Empty) => return false,
+                Err(TryRecvError::Disconnected) => None,
+            }
+        };
+        s.kernel.slots.get_mut(&INSTALL_CLI).phase = Phase::Idle;
+        report(s, found);
+        true
+    }
+
+    /// Polls an in-flight macOS CLI installation or inspection; does zero work while idle.
     pub(crate) fn poll(s: &mut App) -> bool {
+        poll_inspection(s) || poll_install(s)
+    }
+
+    fn poll_install(s: &mut App) -> bool {
         let result = {
             let slot = s.kernel.slots.untracked(&INSTALL_CLI);
             let Phase::Installing { attempt, rx } = &slot.phase else {
@@ -148,6 +209,7 @@ mod macos {
                 );
             }
         }
+        inspect(s);
         true
     }
 
@@ -262,15 +324,19 @@ end run"#;
         }
     }
 
+    fn user_target() -> Option<PathBuf> {
+        let home = rune::dirs::home_from(|k| std::env::var_os(k))?;
+        Some(home.join(".opencode").join("bin").join("opencode"))
+    }
+
     fn install_user_fallback(source: &Path) -> std::io::Result<PathBuf> {
-        let home = rune::dirs::home_from(|k| std::env::var_os(k)).ok_or_else(|| {
+        let target = user_target().ok_or_else(|| {
             std::io::Error::new(std::io::ErrorKind::NotFound, "Home directory unavailable")
         })?;
-        let target = home.join(".opencode").join("bin").join("opencode");
         install_symlink_direct(source, &target)?;
         Ok(target)
     }
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{INSTALL_CLI, poll};
+pub(crate) use macos::{INSTALL_CLI, inspect, poll};

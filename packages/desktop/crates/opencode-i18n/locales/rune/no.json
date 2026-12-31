@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Legg til i seksjon",
   "rune.sidebar.unsentDraft": "Ikke-sendt utkast",
   "rune.settings.appearance.row.screenReader.title": "Skjermleser",
-  "rune.settings.appearance.row.screenReader.description": "Kunngjør chatstatus og aktiver støtte for skjermleser, eller oppdag automatisk"
+  "rune.settings.appearance.row.screenReader.description": "Kunngjør chatstatus og aktiver støtte for skjermleser, eller oppdag automatisk",
+  "rune.settings.timeline.row.width.full": "Full",
+  "rune.settings.timeline.row.coloredMarkdown.title": "Farget Markdown",
+  "rune.settings.timeline.row.coloredMarkdown.description": "Fargelegg overskrifter, utheving, kode, lenker, sitater og listemerker i svar",
+  "rune.settings.general.row.version.title": "Versjon",
+  "rune.settings.general.row.version.description": "Utgivelseskanal: {{channel}}",
+  "rune.settings.general.row.cli.title": "Kommandolinjeverktøy",
+  "rune.settings.general.row.cli.missing": "Installer kommandoen opencode for å bruke OpenCode i terminalen",
+  "rune.settings.general.row.cli.installed": "Installert i {{path}}",
+  "rune.settings.general.row.cli.reinstall": "Installer på nytt"
 }

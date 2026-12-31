@@ -6,7 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use opencode_kit::model::{self, Message, Transcript};
 use rune::{Color, El, col, el, row, text};
 
-use super::{PENDING_H, markdown_style};
+use super::{PENDING_H, reply_markdown_style};
 use crate::palette::Pal;
 use crate::style::INSTANT;
 
@@ -582,7 +582,7 @@ pub(super) fn bleed_style_for(
     let measure = if p.readable { col_w.min(READABLE_PROSE_W) } else { col_w };
     let centered = |cap: f32, bleed: rune_kit::TableBleed| {
         let bleed_w = avail_w.min(cap);
-        let mut style = markdown_style(p, p.text, bleed_w)
+        let mut style = reply_markdown_style(p, bleed_w)
             .prose_width(col_w)
             .prose_center(true)
             .table_bleed(bleed)
@@ -597,7 +597,7 @@ pub(super) fn bleed_style_for(
     match tw {
         TableWidth::BleedRight => {
             let gutter = (avail_w - col_w) * 0.5;
-            let style = markdown_style(p, p.text, col_w + gutter)
+            let style = reply_markdown_style(p, col_w + gutter)
                 .prose_width(measure)
                 .diagram_max_width(col_w);
             Some((style, false, avail_w, gutter))

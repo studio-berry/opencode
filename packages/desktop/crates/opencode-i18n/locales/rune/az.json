@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Bölməyə əlavə et",
   "rune.sidebar.unsentDraft": "Göndərilməmiş qaralama",
   "rune.settings.appearance.row.screenReader.title": "Ekran oxuyucusu",
-  "rune.settings.appearance.row.screenReader.description": "Söhbət statusunu elan edin və ekran oxuyucusu dəstəyini aktivləşdirin, ya da avtomatik aşkarlayın"
+  "rune.settings.appearance.row.screenReader.description": "Söhbət statusunu elan edin və ekran oxuyucusu dəstəyini aktivləşdirin, ya da avtomatik aşkarlayın",
+  "rune.settings.timeline.row.width.full": "Tam",
+  "rune.settings.timeline.row.coloredMarkdown.title": "Rəngli Markdown",
+  "rune.settings.timeline.row.coloredMarkdown.description": "Cavablarda başlıqları, vurğuları, kodu, keçidləri, sitatları və siyahı işarələrini rənglə",
+  "rune.settings.general.row.version.title": "Versiya",
+  "rune.settings.general.row.version.description": "Buraxılış kanalı: {{channel}}",
+  "rune.settings.general.row.cli.title": "Əmr sətri aləti",
+  "rune.settings.general.row.cli.missing": "OpenCode-u terminalda istifadə etmək üçün opencode əmrini quraşdırın",
+  "rune.settings.general.row.cli.installed": "{{path}} ünvanında quraşdırılıb",
+  "rune.settings.general.row.cli.reinstall": "Yenidən quraşdır"
 }

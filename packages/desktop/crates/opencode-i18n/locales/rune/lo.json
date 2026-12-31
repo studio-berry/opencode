@@ -403,5 +403,14 @@
   "rune.sections.addTo": "ເພີ່ມໃສ່ພາກສ່ວນ",
   "rune.sidebar.unsentDraft": "ສະບັບຮ່າງທີ່ບໍ່ໄດ້ສົ່ງ",
   "rune.settings.appearance.row.screenReader.title": "ໂປຣແກຣມອ່ານໜ້າຈໍ",
-  "rune.settings.appearance.row.screenReader.description": "ປະກາດສະຖານະການສົນທະນາ ແລະ ເປີດໃຊ້ການຮອງຮັບໂປຣແກຣມອ່ານໜ້າຈໍ, ຫຼື ກວດຈັບອັດຕະໂນມັດ"
+  "rune.settings.appearance.row.screenReader.description": "ປະກາດສະຖານະການສົນທະນາ ແລະ ເປີດໃຊ້ການຮອງຮັບໂປຣແກຣມອ່ານໜ້າຈໍ, ຫຼື ກວດຈັບອັດຕະໂນມັດ",
+  "rune.settings.timeline.row.width.full": "ເຕັມ",
+  "rune.settings.timeline.row.coloredMarkdown.title": "Markdown ມີສີ",
+  "rune.settings.timeline.row.coloredMarkdown.description": "ໃສ່ສີໃຫ້ຫົວຂໍ້, ຄຳເນັ້ນ, ໂຄ້ດ, ລິ້ງ, ຄຳອ້າງອີງ ແລະ ເຄື່ອງໝາຍລາຍການໃນຄຳຕອບ",
+  "rune.settings.general.row.version.title": "ລຸ້ນ",
+  "rune.settings.general.row.version.description": "ຊ່ອງທາງການເປີດຕົວ: {{channel}}",
+  "rune.settings.general.row.cli.title": "ເຄື່ອງມືແຖວຄຳສັ່ງ",
+  "rune.settings.general.row.cli.missing": "ຕິດຕັ້ງຄຳສັ່ງ opencode ເພື່ອໃຊ້ OpenCode ໃນເທີມິນອນ",
+  "rune.settings.general.row.cli.installed": "ຕິດຕັ້ງຢູ່ {{path}}",
+  "rune.settings.general.row.cli.reinstall": "ຕິດຕັ້ງຄືນໃໝ່"
 }

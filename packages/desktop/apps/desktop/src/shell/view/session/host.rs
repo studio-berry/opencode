@@ -489,11 +489,13 @@ impl session_view::TimelineHost for App {
     }
     fn reply_media_width(&self) -> f32 {
         let width = self.content_width();
-        if self.narrow() || !self.side_open() { return width; }
+        if self.narrow() { return width; }
         let window = self.kernel.slots.untracked(&crate::panels::SIDE).laid_w.get();
-        if window <= 0.0 { return width; }
         // The bento uses absolute frames, unlike prose which wraps to the available chat width.
-        width.min((self.chat_width(window) - 52.0).max(1.0))
+        // Before the first layout the pane is unknown, and Full has no width of its own.
+        if window <= 0.0 { return width.min(opencode_ui::style::Width::Wide.content()); }
+        let pane = if self.side_open() { self.chat_width(window) } else { self.session_row_available(window) };
+        width.min((pane - 52.0).max(1.0))
     }
     fn reply_index(&self, session: &str) -> Option<&session_view::media::index::ReplyIndex> {
         crate::session::media::index(self, session)

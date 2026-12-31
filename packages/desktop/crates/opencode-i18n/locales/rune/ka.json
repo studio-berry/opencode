@@ -403,5 +403,14 @@
   "rune.sections.addTo": "სექციაში დამატება",
   "rune.sidebar.unsentDraft": "გაუგზავნელი მონახაზი",
   "rune.settings.appearance.row.screenReader.title": "ეკრანის წამკითხველი",
-  "rune.settings.appearance.row.screenReader.description": "ჩატის სტატუსის გამოცხადება და ეკრანის წამკითხველის მხარდაჭერის ჩართვა, ან ავტომატური ამოცნობა"
+  "rune.settings.appearance.row.screenReader.description": "ჩატის სტატუსის გამოცხადება და ეკრანის წამკითხველის მხარდაჭერის ჩართვა, ან ავტომატური ამოცნობა",
+  "rune.settings.timeline.row.width.full": "სრული",
+  "rune.settings.timeline.row.coloredMarkdown.title": "ფერადი Markdown",
+  "rune.settings.timeline.row.coloredMarkdown.description": "პასუხებში სათაურების, მახვილების, კოდის, ბმულების, ციტატებისა და სიის ნიშნების გაფერადება",
+  "rune.settings.general.row.version.title": "ვერსია",
+  "rune.settings.general.row.version.description": "გამოშვების არხი: {{channel}}",
+  "rune.settings.general.row.cli.title": "ბრძანების ხაზის ინსტრუმენტი",
+  "rune.settings.general.row.cli.missing": "დააყენეთ ბრძანება opencode, რომ OpenCode ტერმინალში გამოიყენოთ",
+  "rune.settings.general.row.cli.installed": "დაყენებულია მისამართზე {{path}}",
+  "rune.settings.general.row.cli.reinstall": "ხელახლა დაყენება"
 }

@@ -403,5 +403,14 @@
   "rune.sections.addTo": "সেকশনে যোগ করুন",
   "rune.sidebar.unsentDraft": "অপ্রেরিত খসড়া",
   "rune.settings.appearance.row.screenReader.title": "স্ক্রিন রিডার",
-  "rune.settings.appearance.row.screenReader.description": "চ্যাটের অবস্থা ঘোষণা করুন এবং স্ক্রিন রিডার সমর্থন চালু করুন, অথবা স্বয়ংক্রিয়ভাবে শনাক্ত করুন"
+  "rune.settings.appearance.row.screenReader.description": "চ্যাটের অবস্থা ঘোষণা করুন এবং স্ক্রিন রিডার সমর্থন চালু করুন, অথবা স্বয়ংক্রিয়ভাবে শনাক্ত করুন",
+  "rune.settings.timeline.row.width.full": "সম্পূর্ণ",
+  "rune.settings.timeline.row.coloredMarkdown.title": "রঙিন Markdown",
+  "rune.settings.timeline.row.coloredMarkdown.description": "উত্তরে শিরোনাম, জোর দেওয়া লেখা, কোড, লিঙ্ক, উদ্ধৃতি ও তালিকার চিহ্ন রঙিন করুন",
+  "rune.settings.general.row.version.title": "সংস্করণ",
+  "rune.settings.general.row.version.description": "রিলিজ চ্যানেল: {{channel}}",
+  "rune.settings.general.row.cli.title": "কমান্ড-লাইন টুল",
+  "rune.settings.general.row.cli.missing": "টার্মিনালে OpenCode ব্যবহার করতে opencode কমান্ড ইনস্টল করুন",
+  "rune.settings.general.row.cli.installed": "{{path}}-এ ইনস্টল করা আছে",
+  "rune.settings.general.row.cli.reinstall": "পুনরায় ইনস্টল করুন"
 }

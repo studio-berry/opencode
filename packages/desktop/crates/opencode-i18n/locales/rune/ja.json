@@ -403,5 +403,14 @@
   "rune.sections.addTo": "セクションに追加",
   "rune.sidebar.unsentDraft": "送信されていない下書き",
   "rune.settings.appearance.row.screenReader.title": "スクリーンリーダー",
-  "rune.settings.appearance.row.screenReader.description": "チャットの状態を読み上げてスクリーンリーダー対応を有効にするか、自動検出します"
+  "rune.settings.appearance.row.screenReader.description": "チャットの状態を読み上げてスクリーンリーダー対応を有効にするか、自動検出します",
+  "rune.settings.timeline.row.width.full": "全幅",
+  "rune.settings.timeline.row.coloredMarkdown.title": "Markdown の色分け",
+  "rune.settings.timeline.row.coloredMarkdown.description": "返信内の見出し、強調、コード、リンク、引用、リスト記号に色を付けます",
+  "rune.settings.general.row.version.title": "バージョン",
+  "rune.settings.general.row.version.description": "リリースチャンネル: {{channel}}",
+  "rune.settings.general.row.cli.title": "コマンドラインツール",
+  "rune.settings.general.row.cli.missing": "opencode コマンドをインストールすると、ターミナルで OpenCode を使えます",
+  "rune.settings.general.row.cli.installed": "{{path}} にインストール済み",
+  "rune.settings.general.row.cli.reinstall": "再インストール"
 }

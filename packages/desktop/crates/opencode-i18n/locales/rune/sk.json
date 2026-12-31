@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Pridať do sekcie",
   "rune.sidebar.unsentDraft": "Neodoslaný koncept",
   "rune.settings.appearance.row.screenReader.title": "Čítačka obrazovky",
-  "rune.settings.appearance.row.screenReader.description": "Oznamovať stav četu a zapnúť podporu čítačky obrazovky, alebo rozpoznať automaticky"
+  "rune.settings.appearance.row.screenReader.description": "Oznamovať stav četu a zapnúť podporu čítačky obrazovky, alebo rozpoznať automaticky",
+  "rune.settings.timeline.row.width.full": "Plná",
+  "rune.settings.timeline.row.coloredMarkdown.title": "Farebný Markdown",
+  "rune.settings.timeline.row.coloredMarkdown.description": "Zafarbiť v odpovediach nadpisy, zvýraznenia, kód, odkazy, citácie a značky zoznamov",
+  "rune.settings.general.row.version.title": "Verzia",
+  "rune.settings.general.row.version.description": "Kanál vydaní: {{channel}}",
+  "rune.settings.general.row.cli.title": "Nástroj príkazového riadka",
+  "rune.settings.general.row.cli.missing": "Nainštalujte príkaz opencode a používajte OpenCode v termináli",
+  "rune.settings.general.row.cli.installed": "Nainštalované v {{path}}",
+  "rune.settings.general.row.cli.reinstall": "Preinštalovať"
 }

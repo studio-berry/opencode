@@ -289,7 +289,7 @@ mod reply_ops {
     };
     use crate::TimelineHost;
     use crate::palette::Pal;
-    use crate::style::{CodeWrap, SplitMarkdownOpts, markdown_style, markdown_styled, markdown_styled_wrap_split};
+    use crate::style::{CodeWrap, SplitMarkdownOpts, markdown_styled, markdown_styled_wrap_split, reply_markdown_style};
 
     pub(super) trait GenuiReplyOps: 'static {
         fn width_for(&self, session: &str) -> f32;
@@ -307,7 +307,7 @@ mod reply_ops {
         fn streaming_motion(&self) -> bool { crate::style::streaming_motion(self) }
         fn md_segment(&self, p: &Pal, a: &MdSegArgs<'_>, links: Option<CodeLinks>) -> El {
             markdown_styled_wrap_split::<S>(
-                p, a.body, a.fade, a.live, a.animate, markdown_style(p, p.text, a.width), a.marks,
+                p, a.body, a.fade, a.live, a.animate, reply_markdown_style(p, a.width), a.marks,
                 crate::copied::shared(self), || None, || Some(crate::images::md_media(self, a.session)),
                 a.chips, None, links, CodeWrap::of(self, a.seg_scope), None, None,
                 SplitMarkdownOpts {
@@ -326,7 +326,7 @@ mod reply_ops {
         }
         fn ui_fallback(&self, p: &Pal, a: &UiFallbackArgs<'_>, links: Option<CodeLinks>) -> El {
             markdown_styled::<S>(
-                p, a.body, a.fade, false, markdown_style(p, p.text, a.width), &[],
+                p, a.body, a.fade, false, reply_markdown_style(p, a.width), &[],
                 crate::copied::current(self), None, a.chips, None, links,
             )
         }
@@ -523,7 +523,7 @@ mod split_bridge {
     use super::{MarkdownFindFn, ReplyInArgs, Seg, find_impl, folded, has_ui_fence, reply_in_impl, split_impl, standalone_impl};
     use crate::focus::FocusExt;
     use crate::palette::Pal;
-    use crate::style::{UI, markdown_style, markdown_styled};
+    use crate::style::{UI, markdown_styled, reply_markdown_style};
     use crate::TimelineHost;
 
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -651,7 +651,7 @@ mod split_bridge {
         let status = with_u64_key("genui-st-", hasher.finish(), |key| status_region::<S>(p, key, state, show_loading));
         if show_loading { return Some(col().w_full().child(status)); }
         let fenced = format!("```ui\n{source}\n```\n");
-        let md = markdown_styled::<S>(p, &fenced, 0.0, false, markdown_style(p, p.text, width), &[], Vec::new(), None, &[], None, None);
+        let md = markdown_styled::<S>(p, &fenced, 0.0, false, reply_markdown_style(p, width), &[], Vec::new(), None, &[], None, None);
         Some(col().w_full().child(md).child(status))
     }
 

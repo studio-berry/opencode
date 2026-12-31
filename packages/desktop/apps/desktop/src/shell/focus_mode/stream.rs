@@ -158,7 +158,8 @@ pub(super) fn truncate_chars(s: &str, max: usize) -> String {
 
 /// Renders Markdown using the desktop's shared `session-view` styling.
 pub(super) fn render_markdown(p: &Pal, src: &str, streaming: bool, width: f32) -> El {
-    session_view::style::markdown_tinted::<App>(p, src, 0.0, streaming, p.text, width.max(120.0))
+    let style = session_view::style::reply_markdown_style(p, width.max(120.0));
+    session_view::style::markdown_styled::<App>(p, src, 0.0, streaming, style, &[], Vec::new(), None, &[], None, None)
 }
 
 /// Renders the shared AI activity spinner when busy, an error icon on failure, or a check dot.

@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Добавить в раздел",
   "rune.sidebar.unsentDraft": "Неотправленный черновик",
   "rune.settings.appearance.row.screenReader.title": "Программа чтения с экрана",
-  "rune.settings.appearance.row.screenReader.description": "Объявлять статус чата и включать поддержку программ чтения с экрана или определять автоматически"
+  "rune.settings.appearance.row.screenReader.description": "Объявлять статус чата и включать поддержку программ чтения с экрана или определять автоматически",
+  "rune.settings.timeline.row.width.full": "Полная",
+  "rune.settings.timeline.row.coloredMarkdown.title": "Цветной Markdown",
+  "rune.settings.timeline.row.coloredMarkdown.description": "Выделять цветом заголовки, акценты, код, ссылки, цитаты и маркеры списков в ответах",
+  "rune.settings.general.row.version.title": "Версия",
+  "rune.settings.general.row.version.description": "Канал выпуска: {{channel}}",
+  "rune.settings.general.row.cli.title": "Инструмент командной строки",
+  "rune.settings.general.row.cli.missing": "Установите команду opencode, чтобы использовать OpenCode в терминале",
+  "rune.settings.general.row.cli.installed": "Установлено в {{path}}",
+  "rune.settings.general.row.cli.reinstall": "Переустановить"
 }

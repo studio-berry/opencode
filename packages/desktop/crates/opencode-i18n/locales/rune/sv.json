@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Lägg till i sektion",
   "rune.sidebar.unsentDraft": "Ej skickat utkast",
   "rune.settings.appearance.row.screenReader.title": "Skärmläsare",
-  "rune.settings.appearance.row.screenReader.description": "Läs upp chattstatus och aktivera stöd för skärmläsare, eller identifiera automatiskt"
+  "rune.settings.appearance.row.screenReader.description": "Läs upp chattstatus och aktivera stöd för skärmläsare, eller identifiera automatiskt",
+  "rune.settings.timeline.row.width.full": "Full",
+  "rune.settings.timeline.row.coloredMarkdown.title": "Färgad Markdown",
+  "rune.settings.timeline.row.coloredMarkdown.description": "Färglägg rubriker, betoning, kod, länkar, citat och listmarkörer i svar",
+  "rune.settings.general.row.version.title": "Version",
+  "rune.settings.general.row.version.description": "Utgivningskanal: {{channel}}",
+  "rune.settings.general.row.cli.title": "Kommandoradsverktyg",
+  "rune.settings.general.row.cli.missing": "Installera kommandot opencode för att använda OpenCode i terminalen",
+  "rune.settings.general.row.cli.installed": "Installerat i {{path}}",
+  "rune.settings.general.row.cli.reinstall": "Installera om"
 }

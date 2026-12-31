@@ -564,5 +564,14 @@
   "rune.sections.addTo": "Añadir a sección",
   "rune.sidebar.unsentDraft": "Borrador sin enviar",
   "rune.settings.appearance.row.screenReader.title": "Lector de pantalla",
-  "rune.settings.appearance.row.screenReader.description": "Anuncia el estado del chat y activa la compatibilidad con lectores de pantalla, o detéctalo automáticamente"
+  "rune.settings.appearance.row.screenReader.description": "Anuncia el estado del chat y activa la compatibilidad con lectores de pantalla, o detéctalo automáticamente",
+  "rune.settings.timeline.row.width.full": "Completo",
+  "rune.settings.timeline.row.coloredMarkdown.title": "Markdown en color",
+  "rune.settings.timeline.row.coloredMarkdown.description": "Colorea títulos, énfasis, código, enlaces, citas y marcadores de lista en las respuestas",
+  "rune.settings.general.row.version.title": "Versión",
+  "rune.settings.general.row.version.description": "Canal de publicación: {{channel}}",
+  "rune.settings.general.row.cli.title": "Herramienta de línea de comandos",
+  "rune.settings.general.row.cli.missing": "Instala el comando opencode para usar OpenCode en tu terminal",
+  "rune.settings.general.row.cli.installed": "Instalada en {{path}}",
+  "rune.settings.general.row.cli.reinstall": "Reinstalar"
 }

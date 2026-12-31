@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Tambah ke bahagian",
   "rune.sidebar.unsentDraft": "Draf belum dihantar",
   "rune.settings.appearance.row.screenReader.title": "Pembaca skrin",
-  "rune.settings.appearance.row.screenReader.description": "Umumkan status sembang dan dayakan sokongan pembaca skrin, atau kesan secara automatik"
+  "rune.settings.appearance.row.screenReader.description": "Umumkan status sembang dan dayakan sokongan pembaca skrin, atau kesan secara automatik",
+  "rune.settings.timeline.row.width.full": "Penuh",
+  "rune.settings.timeline.row.coloredMarkdown.title": "Markdown berwarna",
+  "rune.settings.timeline.row.coloredMarkdown.description": "Warnakan tajuk, penekanan, kod, pautan, petikan dan penanda senarai dalam balasan",
+  "rune.settings.general.row.version.title": "Versi",
+  "rune.settings.general.row.version.description": "Saluran keluaran: {{channel}}",
+  "rune.settings.general.row.cli.title": "Alat baris arahan",
+  "rune.settings.general.row.cli.missing": "Pasang arahan opencode untuk menggunakan OpenCode dalam terminal",
+  "rune.settings.general.row.cli.installed": "Dipasang di {{path}}",
+  "rune.settings.general.row.cli.reinstall": "Pasang semula"
 }

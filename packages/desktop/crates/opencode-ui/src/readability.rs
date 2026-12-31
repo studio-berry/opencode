@@ -130,6 +130,7 @@ thread_local! {
     static TABLE_FADE: Cell<TableFade> = const { Cell::new(TableFade::Pt24) };
     static TABLE_COLUMNS: Cell<TableColumns> = const { Cell::new(TableColumns::Optimal) };
     static USER_MARKDOWN: Cell<bool> = const { Cell::new(true) };
+    static COLORED_MARKDOWN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Pushes this frame's readability state before `pal()` and view building.
@@ -216,6 +217,16 @@ pub fn user_markdown() -> bool {
     USER_MARKDOWN.get()
 }
 
+/// Pushes this frame's Colored Markdown setting before view and row building.
+pub fn set_colored_markdown(on: bool) {
+    COLORED_MARKDOWN.set(on);
+}
+
+/// Whether replies draw their Markdown in the theme's colours on this frame.
+pub fn colored_markdown() -> bool {
+    COLORED_MARKDOWN.get()
+}
+
 /// Compact stamp for memoization tuples (`timeline/mod.rs`, `session.rs`, `composer.rs`).
 pub fn stamp() -> u16 {
     u16::from(ACTIVE.get())
@@ -226,4 +237,5 @@ pub fn stamp() -> u16 {
         | ((TABLE_FADE.get() as u16) << 8)
         | (u16::from(USER_MARKDOWN.get()) << 10)
         | ((TABLE_COLUMNS.get() as u16) << 11)
+        | (u16::from(COLORED_MARKDOWN.get()) << 13)
 }

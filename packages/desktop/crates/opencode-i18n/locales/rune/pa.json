@@ -403,5 +403,14 @@
   "rune.sections.addTo": "سیکشن وچ شامل کرو",
   "rune.sidebar.unsentDraft": "نہ گھلیا مسودہ",
   "rune.settings.appearance.row.screenReader.title": "سکرین ریڈر",
-  "rune.settings.appearance.row.screenReader.description": "چیٹ دی حالت دا اعلان کرو تے سکرین ریڈر سپورٹ چالو کرو، یا اپنے آپ پتا لاؤ"
+  "rune.settings.appearance.row.screenReader.description": "چیٹ دی حالت دا اعلان کرو تے سکرین ریڈر سپورٹ چالو کرو، یا اپنے آپ پتا لاؤ",
+  "rune.settings.timeline.row.width.full": "ਪੂਰੀ",
+  "rune.settings.timeline.row.coloredMarkdown.title": "ਰੰਗੀਨ Markdown",
+  "rune.settings.timeline.row.coloredMarkdown.description": "ਜਵਾਬਾਂ ਵਿੱਚ ਸਿਰਲੇਖਾਂ, ਜ਼ੋਰ, ਕੋਡ, ਲਿੰਕਾਂ, ਹਵਾਲਿਆਂ ਅਤੇ ਸੂਚੀ ਚਿੰਨ੍ਹਾਂ ਨੂੰ ਰੰਗ ਦਿਓ",
+  "rune.settings.general.row.version.title": "ਸੰਸਕਰਣ",
+  "rune.settings.general.row.version.description": "ਰਿਲੀਜ਼ ਚੈਨਲ: {{channel}}",
+  "rune.settings.general.row.cli.title": "ਕਮਾਂਡ-ਲਾਈਨ ਟੂਲ",
+  "rune.settings.general.row.cli.missing": "ਟਰਮੀਨਲ ਵਿੱਚ OpenCode ਵਰਤਣ ਲਈ opencode ਕਮਾਂਡ ਇੰਸਟਾਲ ਕਰੋ",
+  "rune.settings.general.row.cli.installed": "{{path}} 'ਤੇ ਇੰਸਟਾਲ ਹੈ",
+  "rune.settings.general.row.cli.reinstall": "ਮੁੜ ਇੰਸਟਾਲ ਕਰੋ"
 }

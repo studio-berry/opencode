@@ -403,5 +403,14 @@
   "rune.sections.addTo": "הוספה למקטע",
   "rune.sidebar.unsentDraft": "טיוטה שלא נשלחה",
   "rune.settings.appearance.row.screenReader.title": "קורא מסך",
-  "rune.settings.appearance.row.screenReader.description": "הכרזת מצב הצ׳אט והפעלת תמיכה בקורא מסך, או זיהוי אוטומטי"
+  "rune.settings.appearance.row.screenReader.description": "הכרזת מצב הצ׳אט והפעלת תמיכה בקורא מסך, או זיהוי אוטומטי",
+  "rune.settings.timeline.row.width.full": "מלא",
+  "rune.settings.timeline.row.coloredMarkdown.title": "Markdown צבעוני",
+  "rune.settings.timeline.row.coloredMarkdown.description": "צביעת כותרות, הדגשות, קוד, קישורים, ציטוטים וסימני רשימה בתשובות",
+  "rune.settings.general.row.version.title": "גרסה",
+  "rune.settings.general.row.version.description": "ערוץ הפצה: {{channel}}",
+  "rune.settings.general.row.cli.title": "כלי שורת פקודה",
+  "rune.settings.general.row.cli.missing": "התקינו את הפקודה opencode כדי להשתמש ב-OpenCode במסוף",
+  "rune.settings.general.row.cli.installed": "מותקן ב-{{path}}",
+  "rune.settings.general.row.cli.reinstall": "התקנה מחדש"
 }
