@@ -43,7 +43,7 @@ Turn the checklist off in config:
 ## In the desktop app
 
 The card sits between the conversation and the composer. Under it is a line with what runs now and for how long. Select the
-title to fold the steps; the card folds itself once the work is done. Icons hold still under Reduce Motion, and nothing
+title to fold the steps; the card folds itself once the work is done. A long list scrolls and follows the step in progress. Icons hold still under Reduce Motion, and nothing
 spins while the chat is stopped. It takes the place of the to-do pill, which still shows for servers without the checklist.
 
 ## For clients

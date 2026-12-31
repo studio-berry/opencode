@@ -9,6 +9,7 @@ use opencode_kernel::{KernelBuilder, Slot};
 use opencode_kit::client::Server;
 use opencode_kit::servers::ServerKey;
 use opencode_search::query::percent_encode;
+use rune::Tx;
 use serde_json::{Value, json};
 
 pub(crate) use card::view;
@@ -44,7 +45,6 @@ enum Phase {
 struct Step {
     content: Box<str>,
     status: Status,
-    started: Option<i64>,
 }
 
 /// What the session is doing now: its call's own description, or what the call works on.
@@ -108,7 +108,6 @@ impl Step {
                 Some("cancelled") => Status::Cancelled,
                 _ => Status::Pending,
             },
-            started: v["started"].as_i64(),
         })
     }
 }
@@ -159,6 +158,8 @@ pub(crate) struct State {
     ticket: u64,
     reading: Reading,
     shape: Shape,
+    /// The step in progress that the card last scrolled to.
+    followed: Option<usize>,
     /// Latest first.
     kept: Vec<(Key, Checklist)>,
 }
@@ -171,6 +172,7 @@ enum Event<'a> {
     Reconnected,
     Leave,
     Shape(Shape),
+    Follow(Option<usize>),
 }
 
 impl State {
@@ -180,12 +182,18 @@ impl State {
             Event::Leave => {
                 self.reading = Reading::Idle;
                 self.shape = Shape::Auto;
+                self.followed = None;
             }
             Event::Reconnected => self.reading = Reading::Idle,
-            Event::Shape(shape) => self.shape = shape,
+            Event::Shape(shape) => {
+                self.shape = shape;
+                self.followed = None;
+            }
+            Event::Follow(step) => self.followed = step,
             Event::Show(server, session) => {
                 if self.key().is_some_and(|k| !k.is(server, session)) {
                     self.shape = Shape::Auto;
+                    self.followed = None;
                 }
                 self.ticket = self.ticket.wrapping_add(1);
                 self.reading = Reading::Asked(Key { server: server.clone(), session: session.into() });
@@ -259,8 +267,9 @@ pub(crate) fn estimated_bytes(app: &App) -> usize {
 
 pub(crate) fn register(builder: &mut KernelBuilder<App>) {
     builder.register_slot(&CHECKLIST);
-    builder.schedule(crate::tick::stage::DERIVE_TIMELINE, "checklist.poll", |s, _, _| {
+    builder.schedule(crate::tick::stage::DERIVE_TIMELINE, "checklist.poll", |s, _, tx| {
         poll(s);
+        follow(s, tx);
         false
     });
 }
@@ -317,10 +326,28 @@ fn poll(s: &mut App) {
     let Some(ticket) = s.kernel.slots.get_mut(&CHECKLIST).step(Event::Show(&server, &session)) else { return };
     s.job_async(move |srv| async move {
         let checklist = load(&srv, &session, &directory).await;
-        Box::new(move |s: &mut App, _: &mut rune::Tx| {
+        Box::new(move |s: &mut App, _: &mut Tx| {
             s.kernel.slots.get_mut(&CHECKLIST).step(Event::Loaded(ticket, checklist));
         }) as crate::jobs::Apply
     });
+}
+
+/// Keeps the step in progress in view when the steps scroll.
+fn follow(s: &mut App, tx: &mut Tx) {
+    let state = s.kernel.slots.untracked(&CHECKLIST);
+    let Some(key) = state.key() else { return };
+    let current = state
+        .kept(&key.server, &key.session)
+        .filter(|list| state.open(list))
+        .and_then(|list| list.steps.iter().position(|step| step.status == Status::InProgress));
+    if current == state.followed {
+        return;
+    }
+    let scope = card::key(&key.session);
+    s.kernel.slots.get_mut(&CHECKLIST).step(Event::Follow(current));
+    if let Some(step) = current {
+        tx.scroll_center_unless_visible_in(scope, card::step_key(step));
+    }
 }
 
 async fn load(server: &Server, session: &str, directory: &str) -> Option<Checklist> {

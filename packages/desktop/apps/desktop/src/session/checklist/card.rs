@@ -6,7 +6,6 @@ use opencode_i18n::t;
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::{Elevate as _, Pal};
 use opencode_ui::style::{UI, UI_MED, UI_SMALL, dock_w};
-use opencode_ui::virtual_key::with_prefixed_key;
 use rune::{El, TextStyle, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
@@ -18,13 +17,23 @@ const LINE: f32 = 20.0;
 const ROW: TextStyle = TextStyle::new(13.0, 440.0).lh(LINE).tracking(-0.04);
 /// Past this the steps scroll, so a long list never takes the conversation's room.
 const STEPS_MAX: f32 = 232.0;
+/// The share of a short window the steps may take before they scroll, so the composer stays in view.
+const STEPS_SHARE: f32 = 0.25;
+
+pub(super) fn key(id: &str) -> String {
+    format!("checklist-{id}")
+}
+
+pub(super) fn step_key(step: usize) -> String {
+    format!("step-{step}")
+}
 
 /// Session `id`'s checklist, or nothing. It sits between the conversation and the composer.
 pub(crate) fn view(s: &App, p: &Pal, id: &str) -> Option<El> {
     let list = super::of(s, id)?;
     let waiting = s.marks(id).attention;
     let open = s.kernel.slots.get(&CHECKLIST).open(list);
-    Some(with_prefixed_key("checklist-", id, |key| col().key(key)).w_full().center().px(session_view::style::DOCK_SIDE).pb(8.0).child(
+    Some(col().key(key(id)).w_full().center().px(session_view::style::DOCK_SIDE).pb(8.0).child(
         col()
             .w_full()
             .max_w(dock_w())
@@ -84,7 +93,8 @@ fn steps(p: &Pal, id: &str, list: &Checklist, waiting: bool) -> El {
         .pb(10.0)
         .gap(6.0)
         .children(list.steps.iter().enumerate().map(|(k, step)| step_row(p, step, k, list.phase, waiting)));
-    let viewport = col().w_full().max_h(STEPS_MAX).scroll_edge_fade(12.0);
+    let window_h = rune::memo::layout_with("window", |r| r[3]).unwrap_or(800.0);
+    let viewport = col().w_full().max_h(STEPS_MAX.min(window_h * STEPS_SHARE)).scroll_edge_fade(12.0);
     session_view::scroller::scroller(format!("checklist-scroll-{id}"))
         .bar(session_view::scroller::Bar::MenuScroll)
         .build::<App>(p, viewport, rows)
@@ -103,7 +113,7 @@ fn step_row(p: &Pal, step: &Step, k: usize, phase: Phase, waiting: bool) -> El {
     let words = text(&*step.content).font(ROW).color(color).wrap().grow(1.0).shrink().min_w(0.0).dir(rune::Direction::Auto);
     let words = if step.status == Status::Cancelled { words.strike(0, step.content.len(), None) } else { words };
     row()
-        .key(format!("step-{k}"))
+        .key(step_key(k))
         .role("listitem")
         .w_full()
         .gap(10.0)
@@ -114,7 +124,6 @@ fn step_row(p: &Pal, step: &Step, k: usize, phase: Phase, waiting: bool) -> El {
 
 /// What runs now and for how long. A finished or stopped chat has only its state to say.
 fn now(s: &App, p: &Pal, list: &Checklist, waiting: bool) -> Option<El> {
-    let current = list.steps.iter().find(|s| s.status == Status::InProgress);
     let (words, since) = match (list.phase, &list.activity) {
         _ if waiting => (t!("plugin.browser.prompt.tab").to_owned(), None),
         (Phase::Stopped, _) if list.finished() => return None,
@@ -128,7 +137,7 @@ fn now(s: &App, p: &Pal, list: &Checklist, waiting: bool) -> Option<El> {
             };
             (words, Some(a.started))
         }
-        (_, None) => (t!("ui.sessionTurn.status.thinking").to_owned(), current.and_then(|c| c.started)),
+        (_, None) => (t!("ui.sessionTurn.status.thinking").to_owned(), None),
     };
     Some(
         row()

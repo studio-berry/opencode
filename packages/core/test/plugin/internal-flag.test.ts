@@ -106,29 +106,32 @@ const activate = Effect.gen(function* () {
 })
 
 describe("PluginInternal flags", () => {
-  it.live("turns flagged built-in tools on for a dev-channel server with no config while keeping todo off", () =>
-    Effect.gen(function* () {
-      const directory = yield* tmpdirScoped()
-      const locations = yield* LocationServiceMap.Service
-      const { registered, direct } = yield* Effect.gen(function* () {
-        const plugins = yield* Plugin.Service
-        yield* plugins.awaitActivation
-        const tools = yield* Tool.Service
-        return {
-          registered: (yield* tools.list()).map((tool) => tool.id),
-          direct: (yield* toolDefinitions(tools)).map((definition) => definition.name),
-        }
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(directory.path) }))),
-      )
+  it.live(
+    "turns flagged built-in tools on for a dev-channel server with no config, with the checklist's todo tool",
+    () =>
+      Effect.gen(function* () {
+        const directory = yield* tmpdirScoped()
+        const locations = yield* LocationServiceMap.Service
+        const { registered, direct } = yield* Effect.gen(function* () {
+          const plugins = yield* Plugin.Service
+          yield* plugins.awaitActivation
+          const tools = yield* Tool.Service
+          return {
+            registered: (yield* tools.list()).map((tool) => tool.id),
+            direct: (yield* toolDefinitions(tools)).map((definition) => definition.name),
+          }
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(directory.path) }))),
+        )
 
-      expect(registered).toContain("opencode_artifact_create")
-      expect(registered).toContain("shell")
-      expect(registered).toContain("opencode_session_interrupt")
-      expect(registered).not.toContain(TodoTool.name)
-      expect(direct).not.toContain("shell")
-    }).pipe(Effect.provideService(Flag.Overrides, undefined)),
+        expect(registered).toContain("opencode_artifact_create")
+        expect(registered).toContain("shell")
+        expect(registered).toContain("opencode_session_interrupt")
+        // Fork-only: the checklist plugin is on by default and brings its own version, whatever the `todo` flag says.
+        expect(registered).toContain(TodoTool.name)
+        expect(direct).not.toContain("shell")
+      }).pipe(Effect.provideService(Flag.Overrides, undefined)),
   )
 
   it.live("loads the research plugin when the research flag is on", () =>
