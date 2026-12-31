@@ -65,6 +65,7 @@ import { Location } from "./location.js"
 import { LocationServiceMap } from "./location-service-map.js"
 import { Model } from "./model.js"
 import { Permission } from "./permission.js"
+import { OrchestratorPlugin } from "./plugin/orchestrator.js"
 import { Plugin } from "./plugin/service.js"
 import { Project } from "./project.js"
 import { Session } from "./session.js"
@@ -429,7 +430,12 @@ const layer = Layer.effect(
               ),
             )
         }
-        return { agent, model: resolved }
+        const own = OrchestratorPlugin.startModel(
+          agent.model,
+          yield* models.available(),
+          Config.latest(yield* config.entries(), "experimental"),
+        )
+        return { agent, own, model: resolved }
       }).pipe(instances.provide(owner))
 
     /** Runs `effect` in the Location of `directory`; fails with DirectoryNotFoundError when the folder is gone. */
@@ -614,7 +620,7 @@ const layer = Layer.effect(
           id: runSessionID(record.id, run.runCount + 1),
           parentID: owner.id,
           agent: target.agent.id,
-          model: target.model ?? target.agent.model ?? owner.model,
+          model: target.model ?? target.own ?? owner.model,
           title: record.name,
         })
         .pipe(Effect.catchTag("Session.FolderNotFoundError", (error) => new InvalidError({ reason: error.message })))

@@ -36,6 +36,28 @@ Agents get their model by tier, from the lead down:
 Swap the chain with `experimental.model_tiers`, lead first. A missing tier takes the one above it, and entries that are
 not `providerID/modelID` are skipped. An agent's own `model` in config still wins.
 
+### With an OpenCode Go key
+
+While no tier model's provider is connected, a chat runs on the default model instead: the configured `model`, else the
+model used last, else the first one available. With OpenCode Go connected, these come first, and the first one Go still
+offers is the default (`PREFERRED_GO` in `packages/core/src/model.ts`):
+
+| Order | Model                    | Id                                |
+| ----- | ------------------------ | --------------------------------- |
+| 1     | Muse Ember 1.1           | `opencode-go/muse-ember-1.1`      |
+| 2     | DeepSeek V4.1 Flash 1214 | `opencode-go/deepseek-v4.1-flash` |
+| 3     | Hy4.1 flash              | `opencode-go/hy4-flash`           |
+| 4     | MiMo-V2.6-Flash          | `opencode-go/mimo-v2.6-flash`     |
+
+Subagents follow: one whose tier model has no connected provider runs on the model of the chat that started it, whether
+the subagent tool, a Code Mode script, a command or an automation starts it. The critic and the reviewer stay on the
+small tier, which is a Go model. A `model` set on an agent in config is kept by scripts, commands and automations, so a
+missing one still fails by name.
+
+This picks the starting model only. A chat does not move to the next one when a request fails or a usage limit is hit.
+
+### The small tier
+
 The `small` tier sits outside the chain: a cheap model from another family, so the agents that check the team's work
 (the critic and the reviewer) do not share the writer's blind spots. `experimental.small_model` picks it; the choices
 are `opencode-go/mimo-v2.6-flash` (default), `opencode-go/hy4-flash` and `opencode-go/deepseek-v4.1-flash`, and any

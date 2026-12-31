@@ -19,6 +19,7 @@ import { Generate } from "../../generate.js"
 import { Job } from "../../job.js"
 import { Model } from "../../model.js"
 import { Permission } from "../../permission.js"
+import { OrchestratorPlugin } from "../../plugin/orchestrator.js"
 import { AbsolutePath } from "../../schema.js"
 import { Session } from "../../session.js"
 import { SessionBackground } from "../../session/background.js"
@@ -403,7 +404,13 @@ export const Plugin = {
           ...Permission.invocation(execution),
         })
         const model =
-          input.model === undefined ? (info.model ?? parent.model) : yield* resolveModelRef(models, input.model)
+          input.model === undefined
+            ? (OrchestratorPlugin.startModel(
+                info.model,
+                yield* models.available(),
+                Config.latest(yield* config.entries(), "experimental"),
+              ) ?? parent.model)
+            : yield* resolveModelRef(models, input.model)
         return { parent, info, model }
       })
 

@@ -493,9 +493,10 @@ impl Pickers {
     }
 
     /// Desktop's model when neither the session nor its agent names one (`selection.tsx:366-404`):
-    /// the configured model, else the most recent pick, else the first model of the first
-    /// connected provider (preferring non-speed entries), each only while a connected provider
-    /// lists it, with its remembered speed applied.
+    /// the configured model, else the most recent pick, else OpenCode Go's first model (the server
+    /// lists the preferred ones first), else the first model of the first connected provider
+    /// (preferring non-speed entries), each only while a connected provider lists it, with its
+    /// remembered speed applied.
     pub fn fallback_model(&self) -> Option<ModelRef> {
         self.fallback_model_ref().map(|(provider, id, variant)| ModelRef {
             id: id.to_owned(),
@@ -529,6 +530,7 @@ impl Pickers {
                     })
                     .map(pick)
             })
+            .or_else(|| cat.models.first_for_provider("opencode-go").filter(|m| connected(m.provider())).map(pick))
             .or_else(|| match cat.provider_order.is_empty() {
                 true => cat.models.iter().find(|m| !m.is_speed()).or_else(|| cat.models.first()).map(pick),
                 false => cat.provider_order.iter().find_map(|p| cat.models.first_for_provider(p.as_str())).map(pick),

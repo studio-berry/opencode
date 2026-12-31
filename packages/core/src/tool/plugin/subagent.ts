@@ -143,26 +143,11 @@ export const Plugin = {
                   message: `Session ${existing.id} is a closed Code Mode agent() child and can't be continued. Start a new subagent instead (omit sessionID).`,
                 })
               const override = input.model === undefined ? undefined : yield* resolveModel(input.model)
-              // The agent's own model only while its provider can serve it: an agent defaulted to a provider the user
-              // has not connected, such as the research agents' Anthropic models, runs on the parent's model instead.
-              const available = yield* models.available()
-              const serves = (ref: { readonly providerID: string; readonly id: string }) =>
-                available.some((item) => item.providerID === ref.providerID && item.id === ref.id)
-              // Fork-only: an agent on the small tier whose provider is not connected takes the deep subagent tier (1),
-              // where it ran before the small tier existed, rather than the parent's (often the lead's) bigger model.
-              const tiered = yield* Effect.map(config.entries(), (entries) =>
-                OrchestratorPlugin.models(Config.latest(entries, "experimental")),
+              const own = OrchestratorPlugin.ownModel(
+                agent.model,
+                yield* models.available(),
+                Config.latest(yield* config.entries(), "experimental"),
               )
-              const own =
-                agent.model === undefined
-                  ? undefined
-                  : serves(agent.model)
-                    ? agent.model
-                    : agent.model.providerID === tiered.small.providerID &&
-                        agent.model.id === tiered.small.id &&
-                        serves(tiered[1])
-                      ? tiered[1]
-                      : undefined
               // Continuing with a different agent switches the child, mirroring create semantics
               // where an explicit model wins over the agent's configured model, which wins over the inherited one.
               if (existing !== undefined) {

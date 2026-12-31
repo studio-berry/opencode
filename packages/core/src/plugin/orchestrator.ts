@@ -91,6 +91,40 @@ export function models(
   return { 0: chain[0]!, 1: chain[1]!, 2: chain[2]!, [SMALL_TIER]: small(experimental?.small_model) } as const
 }
 
+/**
+ * The agent's own model for a subagent session, only while its provider can serve it. Undefined means the parent's model:
+ * the tiers default to a provider the user may not have connected, and a session created with such a model fails.
+ * An agent on the small tier whose provider is not connected takes the deep subagent tier (1), where it ran before the
+ * small tier existed, rather than the parent's (often the lead's) bigger model.
+ */
+export function ownModel(
+  model: Model.Ref | undefined,
+  available: ReadonlyArray<{ readonly providerID: string; readonly id: string }>,
+  experimental: Parameters<typeof models>[0],
+) {
+  if (model === undefined) return undefined
+  const serves = (ref: Model.Ref) => available.some((item) => item.providerID === ref.providerID && item.id === ref.id)
+  if (serves(model)) return model
+  const tiered = models(experimental)
+  const checks = model.providerID === tiered.small.providerID && model.id === tiered.small.id
+  return checks && serves(tiered[1]) ? tiered[1] : undefined
+}
+
+/**
+ * `ownModel` for sessions other callers start, such as commands and automations: only a tier's default gives way to the
+ * parent's model. A model the user set on the agent is kept, so one that cannot be served still reports its error.
+ */
+export function startModel(
+  model: Model.Ref | undefined,
+  available: ReadonlyArray<{ readonly providerID: string; readonly id: string }>,
+  experimental: Parameters<typeof models>[0],
+) {
+  const isTier = Object.values(models(experimental)).some(
+    (tier) => tier.providerID === model?.providerID && tier.id === model.id,
+  )
+  return isTier ? ownModel(model, available, experimental) : model
+}
+
 function parse(values: ReadonlyArray<string>) {
   return values.flatMap((value) => {
     const slash = value.indexOf("/")

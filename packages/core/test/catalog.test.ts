@@ -721,6 +721,48 @@ describe("Provider and Model", () => {
     }),
   )
 
+  it.effect("defaults to the first preferred OpenCode Go model still offered", () =>
+    Effect.gen(function* () {
+      const providers = yield* Provider.Service
+      const models = yield* Model.Service
+      const go = Provider.ID.make("opencode-go")
+      const other = Provider.ID.make("other")
+      const ids = () =>
+        models.available().pipe(Effect.map((list) => list.map((model) => `${model.providerID}/${model.id}`)))
+      yield* providers.transform((editor) => {
+        editor.update(other, () => {})
+        // The same id elsewhere is another provider's model, so it is not a pick.
+        editor.models.update(other, Model.ID.make("muse-ember-1.1"), (model) => void (model.time.released = 9000))
+      })
+      expect(yield* ids()).toEqual(["other/muse-ember-1.1"])
+
+      yield* providers.transform((editor) => {
+        editor.update(go, () => {})
+        ;["newest", "mimo-v2.6-flash", "hy4-flash", "deepseek-v4.1-flash", "muse-ember-1.1"].forEach((id, index) =>
+          editor.models.update(go, Model.ID.make(id), (model) => void (model.time.released = 8000 - index * 1000)),
+        )
+      })
+      expect(yield* ids()).toEqual([
+        "opencode-go/muse-ember-1.1",
+        "opencode-go/deepseek-v4.1-flash",
+        "opencode-go/hy4-flash",
+        "opencode-go/mimo-v2.6-flash",
+        "other/muse-ember-1.1",
+        "opencode-go/newest",
+      ])
+      expect(yield* models.default()).toMatchObject({ providerID: go, id: "muse-ember-1.1" })
+
+      yield* models.transform((editor) => {
+        editor.update(go, Model.ID.make("muse-ember-1.1"), (model) => void (model.status = "deprecated"))
+        editor.update(go, Model.ID.make("deepseek-v4.1-flash"), (model) => void (model.enabled = false))
+      })
+      expect(yield* models.default()).toMatchObject({ providerID: go, id: "hy4-flash" })
+
+      yield* models.transform((editor) => editor.default.set(other, Model.ID.make("muse-ember-1.1")))
+      expect(yield* models.default()).toMatchObject({ providerID: other, id: "muse-ember-1.1" })
+    }),
+  )
+
   it.effect("uses a transform-provided default model until that transform is replaced", () =>
     Effect.gen(function* () {
       const providers = yield* Provider.Service

@@ -11,6 +11,8 @@ import { Agent } from "../../agent.js"
 import { Command } from "../../command.js"
 import { Config } from "../../config.js"
 import { Location } from "../../location.js"
+import { Model } from "../../model.js"
+import { OrchestratorPlugin } from "../../plugin/orchestrator.js"
 import { Session } from "../../session.js"
 import { SubagentJob } from "../../session/subagent-job.js"
 import { ShellSelect } from "../../shell/select.js"
@@ -37,6 +39,7 @@ export const Plugin = define({
     const shell = yield* ShellSelect.Service
     const sessions = yield* Session.Service
     const agents = yield* Agent.Service
+    const models = yield* Model.Service
     const subagents = yield* SubagentJob.Service
     const load = Effect.fn("ConfigCommandPlugin.load")(function* () {
       return yield* Effect.forEach(yield* config.entries(), loadEntry).pipe(Effect.map((documents) => documents.flat()))
@@ -59,9 +62,11 @@ export const Plugin = define({
               Effect.gen(function* () {
                 const agent = command.agent === undefined ? undefined : Agent.ID.make(command.agent)
                 const commandAgent = agent === undefined ? undefined : (yield* ctx.agent.get({ agentID: agent })).data
+                const available = yield* models.available()
+                const experimental = Config.latest(yield* config.entries(), "experimental")
                 const model =
                   command.model === undefined
-                    ? commandAgent?.model
+                    ? OrchestratorPlugin.startModel(commandAgent?.model, available, experimental)
                     : {
                         id: command.model.model,
                         providerID: command.model.providerID,
@@ -79,7 +84,10 @@ export const Plugin = define({
                     parentID: parent.id,
                     title: command.description ?? name,
                     agent: selected.id,
-                    model: model ?? selected.info?.model ?? parent.model,
+                    model:
+                      model ??
+                      OrchestratorPlugin.startModel(selected.info?.model, available, experimental) ??
+                      parent.model,
                   })
                   yield* sessions.prompt({
                     ...input.prompt,

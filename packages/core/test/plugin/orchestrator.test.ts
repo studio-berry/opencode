@@ -197,6 +197,22 @@ describe("OrchestratorPlugin", () => {
     }),
   )
 
+  it.effect("gives a tier's default way to the parent's model when only OpenCode Go is connected", () =>
+    Effect.sync(() => {
+      const connected = [{ providerID: "opencode-go", id: "muse-ember-1.1" }, go("mimo-v2.6-flash")]
+      const tiered = OrchestratorPlugin.models(undefined)
+      expect(OrchestratorPlugin.startModel(tiered[0], connected, undefined)).toBeUndefined()
+      expect(OrchestratorPlugin.startModel(tiered[1], connected, undefined)).toBeUndefined()
+      expect(OrchestratorPlugin.startModel(tiered[2], connected, undefined)).toBeUndefined()
+      expect(OrchestratorPlugin.startModel(tiered.small, connected, undefined)).toEqual(go("mimo-v2.6-flash"))
+      // A connected tier keeps its model, and a small tier Go does not serve takes the deep subagent tier.
+      expect(OrchestratorPlugin.startModel(tiered[2], [tiered[2]], undefined)).toEqual(tiered[2])
+      expect(OrchestratorPlugin.startModel(tiered.small, [tiered[1]], undefined)).toEqual(tiered[1])
+      // A model the user set on the agent is kept, so an unavailable one still fails by name.
+      expect(OrchestratorPlugin.startModel(go("gone"), connected, undefined)).toEqual(go("gone"))
+    }),
+  )
+
   it.effect("moves any agent to any tier with agent_tiers, the small one included", () =>
     Effect.gen(function* () {
       const { agent } = yield* install(undefined, undefined, {

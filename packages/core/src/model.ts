@@ -332,7 +332,7 @@ const layer = Layer.effect(
           .sort((left, right) => right.time.released - left.time.released)
         other.forEach((models) => models.sort((left, right) => right.time.released - left.time.released))
         cached = freeze(
-          { data, all, available: preferFree(all.filter((model) => model.enabled)), other, byProvider },
+          { data, all, available: preferGo(preferFree(all.filter((model) => model.enabled))), other, byProvider },
           true,
         )
         return cached
@@ -437,6 +437,17 @@ function preferFree(models: Info[]) {
   const freeOnly = models.every((model) => model.providerID === Provider.ID.opencode && isFree(model))
   if (!freeOnly) return models
   const picks = PREFERRED_FREE.flatMap((id) => models.find((model) => model.id === id) ?? [])
+  return [...picks, ...models.filter((model) => !picks.includes(model))]
+}
+
+// Fork-only. With OpenCode Go connected, these lead the list, so a user who has not picked or configured a model starts
+// on the first one Go still offers. The ids are Go's: `hy4-flash` is Hy4.1 flash.
+const PREFERRED_GO = ["muse-ember-1.1", "deepseek-v4.1-flash", "hy4-flash", "mimo-v2.6-flash"]
+
+function preferGo(models: Info[]) {
+  const go = models.filter((model) => model.providerID === "opencode-go" && model.status !== "deprecated")
+  const picks = PREFERRED_GO.flatMap((id) => go.find((model) => model.id === id) ?? [])
+  if (picks.length === 0) return models
   return [...picks, ...models.filter((model) => !picks.includes(model))]
 }
 
