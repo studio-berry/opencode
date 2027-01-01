@@ -414,5 +414,8 @@
   "rune.settings.general.row.cli.title": "Narzędzie wiersza poleceń",
   "rune.settings.general.row.cli.missing": "Zainstaluj polecenie opencode, aby używać OpenCode w terminalu",
   "rune.settings.general.row.cli.installed": "Zainstalowano w {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Zainstaluj ponownie"
+  "rune.settings.general.row.cli.reinstall": "Zainstaluj ponownie",
+  "rune.overview.review": "Gotowe do przeglądu",
+  "rune.overview.artifacts": "Ostatnie artefakty",
+  "rune.overview.finished": "Ukończono, jeszcze nie otwarto"
 }

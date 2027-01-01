@@ -123,6 +123,8 @@ import type {
   ModelListOutput,
   ModelDefaultInput,
   ModelDefaultOutput,
+  ModelRefreshInput,
+  ModelRefreshOutput,
   ExperimentalGenerateTextInput,
   ExperimentalGenerateTextOutput,
   ExperimentalGenerateImageInput,
@@ -2550,6 +2552,18 @@ export function make(options: ClientOptions) {
             successStatus: 200,
             declaredStatuses: [400, 401, 404, 503],
             empty: false,
+          },
+          requestOptions,
+        ),
+      refresh: (input?: ModelRefreshInput, requestOptions?: RequestOptions) =>
+        request<ModelRefreshOutput>(
+          {
+            method: "POST",
+            path: `/api/model/refresh`,
+            query: { location: input?.["location"] },
+            successStatus: 204,
+            declaredStatuses: [400, 401, 404, 503],
+            empty: true,
           },
           requestOptions,
         ),

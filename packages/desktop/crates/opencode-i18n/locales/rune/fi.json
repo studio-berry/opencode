@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Komentorivityökalu",
   "rune.settings.general.row.cli.missing": "Asenna opencode-komento, niin voit käyttää OpenCodea päätteessä",
   "rune.settings.general.row.cli.installed": "Asennettu sijaintiin {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Asenna uudelleen"
+  "rune.settings.general.row.cli.reinstall": "Asenna uudelleen",
+  "rune.overview.review": "Valmis tarkistettavaksi",
+  "rune.overview.artifacts": "Viimeisimmät tuotokset",
+  "rune.overview.finished": "Valmis, ei vielä avattu"
 }

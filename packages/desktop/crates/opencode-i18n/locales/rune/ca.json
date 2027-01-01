@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Eina de línia d'ordres",
   "rune.settings.general.row.cli.missing": "Instal·la l'ordre opencode per fer servir OpenCode al terminal",
   "rune.settings.general.row.cli.installed": "Instal·lada a {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Reinstal·la"
+  "rune.settings.general.row.cli.reinstall": "Reinstal·la",
+  "rune.overview.review": "A punt per revisar",
+  "rune.overview.artifacts": "Artefactes recents",
+  "rune.overview.finished": "Acabat, encara no obert"
 }

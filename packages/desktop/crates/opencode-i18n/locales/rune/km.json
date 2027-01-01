@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "ឧបករណ៍បន្ទាត់ពាក្យបញ្ជា",
   "rune.settings.general.row.cli.missing": "ដំឡើងពាក្យបញ្ជា opencode ដើម្បីប្រើ OpenCode ក្នុងស្ថានីយរបស់អ្នក",
   "rune.settings.general.row.cli.installed": "បានដំឡើងនៅ {{path}}",
-  "rune.settings.general.row.cli.reinstall": "ដំឡើងឡើងវិញ"
+  "rune.settings.general.row.cli.reinstall": "ដំឡើងឡើងវិញ",
+  "rune.overview.review": "រួចរាល់សម្រាប់ពិនិត្យ",
+  "rune.overview.artifacts": "លទ្ធផលថ្មីៗ",
+  "rune.overview.finished": "បានបញ្ចប់ មិនទាន់បើកនៅឡើយ"
 }

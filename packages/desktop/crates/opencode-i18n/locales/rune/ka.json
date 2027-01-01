@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "ბრძანების ხაზის ინსტრუმენტი",
   "rune.settings.general.row.cli.missing": "დააყენეთ ბრძანება opencode, რომ OpenCode ტერმინალში გამოიყენოთ",
   "rune.settings.general.row.cli.installed": "დაყენებულია მისამართზე {{path}}",
-  "rune.settings.general.row.cli.reinstall": "ხელახლა დაყენება"
+  "rune.settings.general.row.cli.reinstall": "ხელახლა დაყენება",
+  "rune.overview.review": "მზადაა განსახილველად",
+  "rune.overview.artifacts": "ბოლო შედეგები",
+  "rune.overview.finished": "დასრულდა, ჯერ არ გახსნილა"
 }

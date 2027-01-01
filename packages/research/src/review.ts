@@ -7,7 +7,7 @@ import type { Store } from "@opencode/research-store"
 /**
  * The independent review of a composed answer. The critic is adversarial, but it judges the evidence before an
  * answer exists, on the readers' tier. The reviewer reads the finished answer, its claims and its quotes, and nothing a
- * writer or reader noted, on a model of another family where one is connected (core's small tier). Two findings argue
+ * writer or reader noted, on a model of another family where config sets one (core's small tier). Two findings argue
  * for it: model errors are correlated, more so within a provider and architecture (Kim et al., "Correlated Errors in
  * Large Language Models", arXiv:2506.07962, 2025), and a model favours its own outputs when judging (Panickssery et
  * al., NeurIPS 2024, arXiv:2404.13076). A different family reduces shared blind spots without removing them, so each

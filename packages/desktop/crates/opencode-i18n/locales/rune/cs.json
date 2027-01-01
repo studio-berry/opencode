@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Nástroj příkazového řádku",
   "rune.settings.general.row.cli.missing": "Nainstalujte příkaz opencode a používejte OpenCode v terminálu",
   "rune.settings.general.row.cli.installed": "Nainstalováno v {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Přeinstalovat"
+  "rune.settings.general.row.cli.reinstall": "Přeinstalovat",
+  "rune.overview.review": "Připraveno ke kontrole",
+  "rune.overview.artifacts": "Nedávné výstupy",
+  "rune.overview.finished": "Dokončeno, zatím neotevřeno"
 }

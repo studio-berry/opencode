@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Инструмент командной строки",
   "rune.settings.general.row.cli.missing": "Установите команду opencode, чтобы использовать OpenCode в терминале",
   "rune.settings.general.row.cli.installed": "Установлено в {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Переустановить"
+  "rune.settings.general.row.cli.reinstall": "Переустановить",
+  "rune.overview.review": "Готово к проверке",
+  "rune.overview.artifacts": "Недавние артефакты",
+  "rune.overview.finished": "Завершено, ещё не открыто"
 }

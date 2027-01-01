@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "ابزار خط فرمان",
   "rune.settings.general.row.cli.missing": "برای استفاده از OpenCode در ترمینال، فرمان opencode را نصب کنید",
   "rune.settings.general.row.cli.installed": "نصب‌شده در {{path}}",
-  "rune.settings.general.row.cli.reinstall": "نصب دوباره"
+  "rune.settings.general.row.cli.reinstall": "نصب دوباره",
+  "rune.overview.review": "آمادهٔ بازبینی",
+  "rune.overview.artifacts": "خروجی‌های اخیر",
+  "rune.overview.finished": "تمام شد، هنوز باز نشده است"
 }

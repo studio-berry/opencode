@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "কমান্ড-লাইন টুল",
   "rune.settings.general.row.cli.missing": "টার্মিনালে OpenCode ব্যবহার করতে opencode কমান্ড ইনস্টল করুন",
   "rune.settings.general.row.cli.installed": "{{path}}-এ ইনস্টল করা আছে",
-  "rune.settings.general.row.cli.reinstall": "পুনরায় ইনস্টল করুন"
+  "rune.settings.general.row.cli.reinstall": "পুনরায় ইনস্টল করুন",
+  "rune.overview.review": "পর্যালোচনার জন্য প্রস্তুত",
+  "rune.overview.artifacts": "সাম্প্রতিক ফলাফল",
+  "rune.overview.finished": "শেষ হয়েছে, এখনও খোলা হয়নি"
 }

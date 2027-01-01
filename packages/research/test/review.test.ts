@@ -346,7 +346,6 @@ describe("the reviewer's context", () => {
 
   test("holds the reviewer to the answer and its claims, on the small tier, with its own skill", () => {
     expect([...REVIEWER_TOOLS].toSorted()).toEqual(["research_claims", "research_review", "research_view"])
-    expect(Agents.MODELS.small).toEqual({ id: "mimo-v2.6-flash", providerID: "opencode-go" })
     expect(sources("reviewer").map((item) => item.name)).toEqual(["review-answer"])
     expect(Agents.instructions("reviewer", "full")).toContain("research_review")
     expect(Arm.LEAN.reviewer).toContain("research_review")

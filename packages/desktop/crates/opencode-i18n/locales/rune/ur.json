@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "کمانڈ لائن ٹول",
   "rune.settings.general.row.cli.missing": "ٹرمینل میں OpenCode استعمال کرنے کے لیے opencode کمانڈ انسٹال کریں",
   "rune.settings.general.row.cli.installed": "{{path}} پر انسٹال ہے",
-  "rune.settings.general.row.cli.reinstall": "دوبارہ انسٹال کریں"
+  "rune.settings.general.row.cli.reinstall": "دوبارہ انسٹال کریں",
+  "rune.overview.review": "جائزے کے لیے تیار",
+  "rune.overview.artifacts": "حالیہ نتائج",
+  "rune.overview.finished": "مکمل، ابھی کھولا نہیں گیا"
 }

@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "ਕਮਾਂਡ-ਲਾਈਨ ਟੂਲ",
   "rune.settings.general.row.cli.missing": "ਟਰਮੀਨਲ ਵਿੱਚ OpenCode ਵਰਤਣ ਲਈ opencode ਕਮਾਂਡ ਇੰਸਟਾਲ ਕਰੋ",
   "rune.settings.general.row.cli.installed": "{{path}} 'ਤੇ ਇੰਸਟਾਲ ਹੈ",
-  "rune.settings.general.row.cli.reinstall": "ਮੁੜ ਇੰਸਟਾਲ ਕਰੋ"
+  "rune.settings.general.row.cli.reinstall": "ਮੁੜ ਇੰਸਟਾਲ ਕਰੋ",
+  "rune.overview.review": "ਸਮੀਖਿਆ ਲਈ ਤਿਆਰ",
+  "rune.overview.artifacts": "ਹਾਲੀਆ ਨਤੀਜੇ",
+  "rune.overview.finished": "ਪੂਰਾ ਹੋਇਆ, ਅਜੇ ਖੋਲ੍ਹਿਆ ਨਹੀਂ"
 }

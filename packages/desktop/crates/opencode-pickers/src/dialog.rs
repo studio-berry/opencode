@@ -114,7 +114,7 @@ mod dialog_ops {
         fn flyout_active(&self) -> bool { flyout::active_option_key(self).is_some() }
         fn picker_active(&self) -> Option<String> { <S as PickerHost>::picker_active(self) }
         fn model_actions(&self) -> Vec<ModelAction> { self.picker_model_actions() }
-        fn model_action(&self, p: &Pal, action: ModelAction) -> El { super::model_action::<S>(p, action) }
+        fn model_action(&self, p: &Pal, action: ModelAction) -> El { super::model_action::<S>(self, p, action) }
         fn wire_search_field(&self, field: El) -> El {
             field
                 .on_edit(|s: &mut S| &mut s.pickers_mut().search)
@@ -464,11 +464,12 @@ fn search_match(name: &str, query: &str) -> Option<std::ops::Range<usize>> {
 }
 
 /// A `ghost-muted` button at the search's end (`select-dialog.tsx:1010-1034`): it closes the
-/// dialog and opens Manage models, or hands Connect to the host. Its tooltip sits above it
+/// dialog and opens Manage models, or hands Connect to the host. Refresh keeps the dialog open. Its tooltip sits above it
 /// (`Tooltip placement="top" gutter={4}`).
-fn model_action<S: PickerHost>(p: &Pal, action: ModelAction) -> El {
+fn model_action<S: PickerHost>(s: &S, p: &Pal, action: ModelAction) -> El {
     let (key, glyph) = match action {
         ModelAction::Connect => ("picker-connect", &ic::PLUS),
+        ModelAction::Refresh => return super::refresh::button(s, p, "picker-refresh"),
         ModelAction::Manage => ("picker-manage", &ic::OUTLINE_SLIDERS),
     };
     pop::search_button::<S>(p, key, glyph, action.label(), move |s: &mut S, tx: &mut Tx| {
@@ -476,7 +477,7 @@ fn model_action<S: PickerHost>(p: &Pal, action: ModelAction) -> El {
         s.close_picker(false);
         match action {
             ModelAction::Manage => s.pickers_mut().open_manage(),
-            ModelAction::Connect => s.picker_model_action(action, tx),
+            ModelAction::Connect | ModelAction::Refresh => s.picker_model_action(action, tx),
         }
     })
     .help_above()

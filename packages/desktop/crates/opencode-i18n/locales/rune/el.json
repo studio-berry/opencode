@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Εργαλείο γραμμής εντολών",
   "rune.settings.general.row.cli.missing": "Εγκαταστήστε την εντολή opencode για να χρησιμοποιείτε το OpenCode στο τερματικό",
   "rune.settings.general.row.cli.installed": "Εγκατεστημένο στο {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Επανεγκατάσταση"
+  "rune.settings.general.row.cli.reinstall": "Επανεγκατάσταση",
+  "rune.overview.review": "Έτοιμο για έλεγχο",
+  "rune.overview.artifacts": "Πρόσφατα αποτελέσματα",
+  "rune.overview.finished": "Ολοκληρώθηκε, δεν έχει ανοιχτεί ακόμη"
 }

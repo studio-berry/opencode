@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Komandrindas rīks",
   "rune.settings.general.row.cli.missing": "Instalējiet komandu opencode, lai lietotu OpenCode terminālī",
   "rune.settings.general.row.cli.installed": "Instalēts šeit: {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Instalēt atkārtoti"
+  "rune.settings.general.row.cli.reinstall": "Instalēt atkārtoti",
+  "rune.overview.review": "Gatavs pārskatīšanai",
+  "rune.overview.artifacts": "Jaunākie rezultāti",
+  "rune.overview.finished": "Pabeigts, vēl nav atvērts"
 }

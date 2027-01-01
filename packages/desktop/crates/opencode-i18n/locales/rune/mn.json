@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Командын мөрийн хэрэгсэл",
   "rune.settings.general.row.cli.missing": "OpenCode-г терминалд ашиглахын тулд opencode командыг суулгана уу",
   "rune.settings.general.row.cli.installed": "{{path}} дотор суулгасан",
-  "rune.settings.general.row.cli.reinstall": "Дахин суулгах"
+  "rune.settings.general.row.cli.reinstall": "Дахин суулгах",
+  "rune.overview.review": "Хянахад бэлэн",
+  "rune.overview.artifacts": "Сүүлийн үр дүн",
+  "rune.overview.finished": "Дууссан, хараахан нээгээгүй"
 }

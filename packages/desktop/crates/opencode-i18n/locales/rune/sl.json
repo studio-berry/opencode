@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Orodje ukazne vrstice",
   "rune.settings.general.row.cli.missing": "Namestite ukaz opencode za uporabo OpenCode v terminalu",
   "rune.settings.general.row.cli.installed": "Nameščeno v {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Znova namesti"
+  "rune.settings.general.row.cli.reinstall": "Znova namesti",
+  "rune.overview.review": "Pripravljeno za pregled",
+  "rune.overview.artifacts": "Nedavni izdelki",
+  "rune.overview.finished": "Končano, še ni odprto"
 }

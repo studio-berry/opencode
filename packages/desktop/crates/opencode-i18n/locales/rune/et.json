@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Käsureatööriist",
   "rune.settings.general.row.cli.missing": "Paigalda käsk opencode, et kasutada OpenCode'i terminalis",
   "rune.settings.general.row.cli.installed": "Paigaldatud asukohta {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Paigalda uuesti"
+  "rune.settings.general.row.cli.reinstall": "Paigalda uuesti",
+  "rune.overview.review": "Ülevaatuseks valmis",
+  "rune.overview.artifacts": "Hiljutised tulemid",
+  "rune.overview.finished": "Lõpetatud, veel avamata"
 }

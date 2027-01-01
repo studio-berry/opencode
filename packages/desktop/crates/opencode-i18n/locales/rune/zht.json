@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "命令列工具",
   "rune.settings.general.row.cli.missing": "安裝 opencode 指令，即可在終端機中使用 OpenCode",
   "rune.settings.general.row.cli.installed": "已安裝到 {{path}}",
-  "rune.settings.general.row.cli.reinstall": "重新安裝"
+  "rune.settings.general.row.cli.reinstall": "重新安裝",
+  "rune.overview.review": "待檢視",
+  "rune.overview.artifacts": "最近的成果",
+  "rune.overview.finished": "已完成，尚未開啟"
 }

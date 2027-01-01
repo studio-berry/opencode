@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Alat baris perintah",
   "rune.settings.general.row.cli.missing": "Instal perintah opencode untuk menggunakan OpenCode di terminal",
   "rune.settings.general.row.cli.installed": "Terinstal di {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Instal ulang"
+  "rune.settings.general.row.cli.reinstall": "Instal ulang",
+  "rune.overview.review": "Siap ditinjau",
+  "rune.overview.artifacts": "Artefak terbaru",
+  "rune.overview.finished": "Selesai, belum dibuka"
 }

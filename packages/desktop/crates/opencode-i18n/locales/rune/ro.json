@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Instrument pentru linia de comandă",
   "rune.settings.general.row.cli.missing": "Instalează comanda opencode pentru a folosi OpenCode în terminal",
   "rune.settings.general.row.cli.installed": "Instalat în {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Reinstalează"
+  "rune.settings.general.row.cli.reinstall": "Reinstalează",
+  "rune.overview.review": "Gata de revizuire",
+  "rune.overview.artifacts": "Artefacte recente",
+  "rune.overview.finished": "Finalizat, încă nedeschis"
 }

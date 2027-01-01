@@ -138,7 +138,7 @@ export const Plugin = {
               const model =
                 input.model === undefined
                   ? from.model
-                  : yield* Model.resolveRef(models, input.model).pipe(
+                  : yield* Model.resolveRef(models, input.model, from.model).pipe(
                       Effect.mapError((error) => new ToolFailure({ message: error.reason })),
                     )
               const session = yield* sessions.create({

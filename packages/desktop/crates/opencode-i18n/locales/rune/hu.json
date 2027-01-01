@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Parancssori eszköz",
   "rune.settings.general.row.cli.missing": "Telepítse az opencode parancsot, hogy az OpenCode-ot a terminálban is használhassa",
   "rune.settings.general.row.cli.installed": "Telepítve itt: {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Újratelepítés"
+  "rune.settings.general.row.cli.reinstall": "Újratelepítés",
+  "rune.overview.review": "Áttekintésre kész",
+  "rune.overview.artifacts": "Legutóbbi eredmények",
+  "rune.overview.finished": "Kész, még nincs megnyitva"
 }

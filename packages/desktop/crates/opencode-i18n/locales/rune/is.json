@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Skipanalínutól",
   "rune.settings.general.row.cli.missing": "Settu upp skipunina opencode til að nota OpenCode í útstöðinni",
   "rune.settings.general.row.cli.installed": "Uppsett í {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Setja upp aftur"
+  "rune.settings.general.row.cli.reinstall": "Setja upp aftur",
+  "rune.overview.review": "Tilbúið til yfirferðar",
+  "rune.overview.artifacts": "Nýlegar afurðir",
+  "rune.overview.finished": "Lokið, ekki opnað enn"
 }

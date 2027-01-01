@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Alat baris arahan",
   "rune.settings.general.row.cli.missing": "Pasang arahan opencode untuk menggunakan OpenCode dalam terminal",
   "rune.settings.general.row.cli.installed": "Dipasang di {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Pasang semula"
+  "rune.settings.general.row.cli.reinstall": "Pasang semula",
+  "rune.overview.review": "Sedia untuk semakan",
+  "rune.overview.artifacts": "Artifak terkini",
+  "rune.overview.finished": "Selesai, belum dibuka"
 }

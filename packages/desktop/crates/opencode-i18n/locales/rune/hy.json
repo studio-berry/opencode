@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Հրամանի տողի գործիք",
   "rune.settings.general.row.cli.missing": "Տեղադրեք opencode հրամանը՝ OpenCode-ը տերմինալում օգտագործելու համար",
   "rune.settings.general.row.cli.installed": "Տեղադրված է {{path}} ուղում",
-  "rune.settings.general.row.cli.reinstall": "Վերատեղադրել"
+  "rune.settings.general.row.cli.reinstall": "Վերատեղադրել",
+  "rune.overview.review": "Պատրաստ է ստուգման",
+  "rune.overview.artifacts": "Վերջին արդյունքները",
+  "rune.overview.finished": "Ավարտված է, դեռ չի բացվել"
 }

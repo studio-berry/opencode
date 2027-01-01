@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "명령줄 도구",
   "rune.settings.general.row.cli.missing": "터미널에서 OpenCode를 사용하려면 opencode 명령을 설치하세요",
   "rune.settings.general.row.cli.installed": "{{path}}에 설치됨",
-  "rune.settings.general.row.cli.reinstall": "다시 설치"
+  "rune.settings.general.row.cli.reinstall": "다시 설치",
+  "rune.overview.review": "검토 준비됨",
+  "rune.overview.artifacts": "최근 아티팩트",
+  "rune.overview.finished": "완료됨, 아직 열지 않음"
 }

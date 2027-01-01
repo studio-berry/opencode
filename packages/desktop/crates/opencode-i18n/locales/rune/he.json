@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "כלי שורת פקודה",
   "rune.settings.general.row.cli.missing": "התקינו את הפקודה opencode כדי להשתמש ב-OpenCode במסוף",
   "rune.settings.general.row.cli.installed": "מותקן ב-{{path}}",
-  "rune.settings.general.row.cli.reinstall": "התקנה מחדש"
+  "rune.settings.general.row.cli.reinstall": "התקנה מחדש",
+  "rune.overview.review": "מוכן לסקירה",
+  "rune.overview.artifacts": "תוצרים אחרונים",
+  "rune.overview.finished": "הסתיים, עדיין לא נפתח"
 }

@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "විධාන රේඛා මෙවලම",
   "rune.settings.general.row.cli.missing": "ටර්මිනලයේ OpenCode භාවිත කිරීමට opencode විධානය ස්ථාපනය කරන්න",
   "rune.settings.general.row.cli.installed": "{{path}} හි ස්ථාපනය කර ඇත",
-  "rune.settings.general.row.cli.reinstall": "නැවත ස්ථාපනය කරන්න"
+  "rune.settings.general.row.cli.reinstall": "නැවත ස්ථාපනය කරන්න",
+  "rune.overview.review": "සමාලෝචනයට සූදානම්",
+  "rune.overview.artifacts": "මෑත ප්‍රතිඵල",
+  "rune.overview.finished": "අවසන්, තවම විවෘත කර නැත"
 }

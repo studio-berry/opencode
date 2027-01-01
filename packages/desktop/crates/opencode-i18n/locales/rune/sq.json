@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Vegla e rreshtit të komandës",
   "rune.settings.general.row.cli.missing": "Instalo komandën opencode për të përdorur OpenCode në terminal",
   "rune.settings.general.row.cli.installed": "Instaluar te {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Riinstalo"
+  "rune.settings.general.row.cli.reinstall": "Riinstalo",
+  "rune.overview.review": "Gati për shqyrtim",
+  "rune.overview.artifacts": "Rezultatet e fundit",
+  "rune.overview.finished": "Përfundoi, ende i pahapur"
 }

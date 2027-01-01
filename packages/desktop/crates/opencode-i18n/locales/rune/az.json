@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Əmr sətri aləti",
   "rune.settings.general.row.cli.missing": "OpenCode-u terminalda istifadə etmək üçün opencode əmrini quraşdırın",
   "rune.settings.general.row.cli.installed": "{{path}} ünvanında quraşdırılıb",
-  "rune.settings.general.row.cli.reinstall": "Yenidən quraşdır"
+  "rune.settings.general.row.cli.reinstall": "Yenidən quraşdır",
+  "rune.overview.review": "Baxışa hazırdır",
+  "rune.overview.artifacts": "Son nəticələr",
+  "rune.overview.finished": "Bitdi, hələ açılmayıb"
 }

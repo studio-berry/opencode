@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Opdrachtregelprogramma",
   "rune.settings.general.row.cli.missing": "Installeer de opdracht opencode om OpenCode in je terminal te gebruiken",
   "rune.settings.general.row.cli.installed": "Geïnstalleerd in {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Opnieuw installeren"
+  "rune.settings.general.row.cli.reinstall": "Opnieuw installeren",
+  "rune.overview.review": "Klaar voor beoordeling",
+  "rune.overview.artifacts": "Recente artefacten",
+  "rune.overview.finished": "Klaar, nog niet geopend"
 }

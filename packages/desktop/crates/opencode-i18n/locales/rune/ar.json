@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "أداة سطر الأوامر",
   "rune.settings.general.row.cli.missing": "ثبّت الأمر opencode لاستخدام OpenCode في الطرفية",
   "rune.settings.general.row.cli.installed": "مثبّت في {{path}}",
-  "rune.settings.general.row.cli.reinstall": "إعادة التثبيت"
+  "rune.settings.general.row.cli.reinstall": "إعادة التثبيت",
+  "rune.overview.review": "جاهز للمراجعة",
+  "rune.overview.artifacts": "أحدث المخرجات",
+  "rune.overview.finished": "اكتمل، ولم يُفتح بعد"
 }

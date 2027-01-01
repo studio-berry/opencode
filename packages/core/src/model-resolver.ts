@@ -703,7 +703,10 @@ export const layer = Layer.effect(
     const fallback = Effect.fn("ModelResolver.fallback")(function* () {
       const model = yield* models.default()
       if (model && hasPackage(model)) return model
-      return (yield* models.available()).find((model) => hasPackage(model) && Model.supportsText(model))
+      // Fork-only: without a usable default, only a local model starts on its own. See `Model.default`.
+      return (yield* models.available()).find(
+        (model) => hasPackage(model) && Model.supportsText(model) && Model.isLocal(model),
+      )
     })
     return Service.of({
       resolve: Effect.fn("ModelResolver.resolve")(function* (requested) {

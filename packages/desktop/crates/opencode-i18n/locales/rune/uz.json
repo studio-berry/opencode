@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Buyruq satri vositasi",
   "rune.settings.general.row.cli.missing": "OpenCode’dan terminalda foydalanish uchun opencode buyrugʻini oʻrnating",
   "rune.settings.general.row.cli.installed": "{{path}} manziliga oʻrnatilgan",
-  "rune.settings.general.row.cli.reinstall": "Qayta oʻrnatish"
+  "rune.settings.general.row.cli.reinstall": "Qayta oʻrnatish",
+  "rune.overview.review": "Koʻrib chiqishga tayyor",
+  "rune.overview.artifacts": "Soʻnggi natijalar",
+  "rune.overview.finished": "Tugadi, hali ochilmagan"
 }

@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Strumento da riga di comando",
   "rune.settings.general.row.cli.missing": "Installa il comando opencode per usare OpenCode nel terminale",
   "rune.settings.general.row.cli.installed": "Installato in {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Reinstalla"
+  "rune.settings.general.row.cli.reinstall": "Reinstalla",
+  "rune.overview.review": "Pronto per la revisione",
+  "rune.overview.artifacts": "Artefatti recenti",
+  "rune.overview.finished": "Completato, non ancora aperto"
 }

@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "コマンドラインツール",
   "rune.settings.general.row.cli.missing": "opencode コマンドをインストールすると、ターミナルで OpenCode を使えます",
   "rune.settings.general.row.cli.installed": "{{path}} にインストール済み",
-  "rune.settings.general.row.cli.reinstall": "再インストール"
+  "rune.settings.general.row.cli.reinstall": "再インストール",
+  "rune.overview.review": "レビュー待ち",
+  "rune.overview.artifacts": "最近の成果物",
+  "rune.overview.finished": "完了、まだ開いていません"
 }

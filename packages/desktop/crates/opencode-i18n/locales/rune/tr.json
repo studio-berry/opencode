@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Komut satırı aracı",
   "rune.settings.general.row.cli.missing": "OpenCode'u terminalde kullanmak için opencode komutunu yükleyin",
   "rune.settings.general.row.cli.installed": "{{path}} konumunda yüklü",
-  "rune.settings.general.row.cli.reinstall": "Yeniden yükle"
+  "rune.settings.general.row.cli.reinstall": "Yeniden yükle",
+  "rune.overview.review": "İncelemeye hazır",
+  "rune.overview.artifacts": "Son çıktılar",
+  "rune.overview.finished": "Tamamlandı, henüz açılmadı"
 }

@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Befehlszeilentool",
   "rune.settings.general.row.cli.missing": "Installiere den Befehl opencode, um OpenCode im Terminal zu verwenden",
   "rune.settings.general.row.cli.installed": "Installiert unter {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Neu installieren"
+  "rune.settings.general.row.cli.reinstall": "Neu installieren",
+  "rune.overview.review": "Bereit zur Prüfung",
+  "rune.overview.artifacts": "Neueste Artefakte",
+  "rune.overview.finished": "Fertig, noch nicht geöffnet"
 }

@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Абзори сатри фармон",
   "rune.settings.general.row.cli.missing": "Барои истифодаи OpenCode дар терминал фармони opencode-ро насб кунед",
   "rune.settings.general.row.cli.installed": "Дар {{path}} насб шудааст",
-  "rune.settings.general.row.cli.reinstall": "Аз нав насб кардан"
+  "rune.settings.general.row.cli.reinstall": "Аз нав насб кардан",
+  "rune.overview.review": "Барои баррасӣ омода",
+  "rune.overview.artifacts": "Натиҷаҳои охирин",
+  "rune.overview.finished": "Анҷом ёфт, ҳанӯз кушода нашудааст"
 }

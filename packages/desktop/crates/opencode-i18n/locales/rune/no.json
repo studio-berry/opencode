@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Kommandolinjeverktøy",
   "rune.settings.general.row.cli.missing": "Installer kommandoen opencode for å bruke OpenCode i terminalen",
   "rune.settings.general.row.cli.installed": "Installert i {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Installer på nytt"
+  "rune.settings.general.row.cli.reinstall": "Installer på nytt",
+  "rune.overview.review": "Klar til gjennomgang",
+  "rune.overview.artifacts": "Nylige artefakter",
+  "rune.overview.finished": "Ferdig, ikke åpnet ennå"
 }

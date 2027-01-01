@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "የትዕዛዝ መስመር መሣሪያ",
   "rune.settings.general.row.cli.missing": "OpenCodeን በተርሚናልዎ ለመጠቀም የopencode ትዕዛዝን ይጫኑ",
   "rune.settings.general.row.cli.installed": "በ{{path}} ላይ ተጭኗል",
-  "rune.settings.general.row.cli.reinstall": "እንደገና ጫን"
+  "rune.settings.general.row.cli.reinstall": "እንደገና ጫን",
+  "rune.overview.review": "ለግምገማ ዝግጁ",
+  "rune.overview.artifacts": "የቅርብ ጊዜ ውጤቶች",
+  "rune.overview.finished": "ተጠናቅቋል፣ ገና አልተከፈተም"
 }

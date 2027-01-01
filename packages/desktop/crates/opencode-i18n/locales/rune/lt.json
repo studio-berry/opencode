@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Komandų eilutės įrankis",
   "rune.settings.general.row.cli.missing": "Įdiekite komandą opencode, kad galėtumėte naudoti OpenCode terminale",
   "rune.settings.general.row.cli.installed": "Įdiegta: {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Įdiegti iš naujo"
+  "rune.settings.general.row.cli.reinstall": "Įdiegti iš naujo",
+  "rune.overview.review": "Paruošta peržiūrai",
+  "rune.overview.artifacts": "Naujausi rezultatai",
+  "rune.overview.finished": "Baigta, dar neatidaryta"
 }

@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Công cụ dòng lệnh",
   "rune.settings.general.row.cli.missing": "Cài đặt lệnh opencode để dùng OpenCode trong terminal",
   "rune.settings.general.row.cli.installed": "Đã cài đặt tại {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Cài đặt lại"
+  "rune.settings.general.row.cli.reinstall": "Cài đặt lại",
+  "rune.overview.review": "Sẵn sàng để xem lại",
+  "rune.overview.artifacts": "Sản phẩm gần đây",
+  "rune.overview.finished": "Đã xong, chưa mở"
 }

@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "Инструмент за командния ред",
   "rune.settings.general.row.cli.missing": "Инсталирайте командата opencode, за да използвате OpenCode в терминала",
   "rune.settings.general.row.cli.installed": "Инсталирана в {{path}}",
-  "rune.settings.general.row.cli.reinstall": "Преинсталиране"
+  "rune.settings.general.row.cli.reinstall": "Преинсталиране",
+  "rune.overview.review": "Готово за преглед",
+  "rune.overview.artifacts": "Скорошни резултати",
+  "rune.overview.finished": "Завършено, още не е отворено"
 }

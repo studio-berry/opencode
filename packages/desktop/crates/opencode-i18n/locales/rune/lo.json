@@ -412,5 +412,8 @@
   "rune.settings.general.row.cli.title": "ເຄື່ອງມືແຖວຄຳສັ່ງ",
   "rune.settings.general.row.cli.missing": "ຕິດຕັ້ງຄຳສັ່ງ opencode ເພື່ອໃຊ້ OpenCode ໃນເທີມິນອນ",
   "rune.settings.general.row.cli.installed": "ຕິດຕັ້ງຢູ່ {{path}}",
-  "rune.settings.general.row.cli.reinstall": "ຕິດຕັ້ງຄືນໃໝ່"
+  "rune.settings.general.row.cli.reinstall": "ຕິດຕັ້ງຄືນໃໝ່",
+  "rune.overview.review": "ພ້ອມສຳລັບການກວດ",
+  "rune.overview.artifacts": "ຜົນງານຫຼ້າສຸດ",
+  "rune.overview.finished": "ສຳເລັດແລ້ວ, ຍັງບໍ່ໄດ້ເປີດ"
 }
