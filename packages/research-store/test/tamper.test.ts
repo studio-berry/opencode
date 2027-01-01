@@ -14,6 +14,7 @@ import {
   overwriteBlob,
   project,
   quoted,
+  refusal,
   removeBlob,
   storedAs,
   storedBytes,
@@ -121,6 +122,18 @@ describe("a tampered commit row", () => {
     const record = recorded()
     tamper(record.directory, (db) => db.run("UPDATE meta SET value = 'project-2' WHERE key = 'project_id'"))
     expect(reasons(verify(record.directory))[0]).toEqual({ reason: "prev-mismatch", seq: 1 })
+  })
+
+  test("a record moved to another project takes no commits, whichever project opens it", () => {
+    const record = recorded()
+    tamper(record.directory, (db) => db.run("UPDATE meta SET value = 'project-2' WHERE key = 'project_id'"))
+    ;["project-1", "project-2"].forEach((projectId) => {
+      const store = track(Store.open(record.directory, { projectId }))
+      const { revisionId: _, ...preimage } = claim("claim-2", "Wage inequality rose.")
+      const added = ResearchRecord.create({ ...preimage, projectId: store.projectId })
+      expect(refusal(() => store.commit({ revisions: [added] })).code).toBe("store-corrupt")
+      expect(store.head()?.seq).toBe(5)
+    })
   })
 })
 
