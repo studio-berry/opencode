@@ -43,6 +43,23 @@ test("an existing record keeps its algorithm whatever the variable says", () => 
   expect(algorithmOf(at)).toBe("sha256")
 })
 
+test("handles on one directory share one record, whatever project id each was given", () => {
+  const at = directory()
+  const before = Record.handle(at, "project-1")
+  const after = Record.handle(at, "project-2")
+  try {
+    const store = before.get()
+    expect(after.get()).toBe(store)
+    expect(store?.projectId).toBe("project-1")
+    // The last holder closes it, so releasing one leaves the other's record open.
+    before.release()
+    expect(after.get()?.head()).toBeUndefined()
+  } finally {
+    before.release()
+    after.release()
+  }
+})
+
 test("an unknown algorithm is refused before anything is created", () => {
   const at = directory()
   process.env.OPENCODE_RESEARCH_HASH = "md5"

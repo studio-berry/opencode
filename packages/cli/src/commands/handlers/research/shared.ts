@@ -19,8 +19,8 @@ export const open = (directory: Option.Option<string>) =>
   )
 
 /**
- * Opens an existing record for writing under its own project id. It never creates one: the project id belongs to the
- * server's project, and a record made here under another id would refuse the research plugin.
+ * Opens an existing record for writing under its own project id. It never creates one: a record keeps the project id it
+ * is created with, and only the server knows the project's.
  */
 export const openWriter = (directory: Option.Option<string>) =>
   Effect.acquireRelease(
