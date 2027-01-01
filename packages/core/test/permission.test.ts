@@ -1782,7 +1782,7 @@ describe("Permission path rules", () => {
           Config.node.replace(config),
         ]),
         config,
-      ).pipe(Layer.provide(Layer.succeed(Flag.Overrides, opts.machines === false ? "-machines" : "machines"))),
+      ).pipe(Layer.provide(Layer.succeed(Flag.Overrides, opts.machines === false ? "-devices" : "devices"))),
     )
   }
   const posix = runner()

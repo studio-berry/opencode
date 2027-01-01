@@ -40,12 +40,6 @@ fn rank_and_group<'a>(prefs: &ModelPrefs, models: Vec<&'a Model>) -> Vec<(String
 /// order (`select-dialog.tsx:85-98`, `:496`): its popular ones first, then the rest by name, unless
 /// the person ordered them on Settings › Models.
 pub(super) fn model_items(pk: &Pickers, current: &str, in_drawer: bool) -> Vec<Item> {
-    // Rows are grouped by the provider's id; the header says its name as sent.
-    let item = |m: &Model, group: &str, heading: &str, note: bool| Item {
-        key: m.key.to_string(), label: m.name.to_string(), group: group.to_owned(), heading: heading.to_owned(),
-        note: if note { m.group.to_string() } else { String::new() }, free: m.free(), latest: m.latest(),
-        workspace: None,
-    };
     let current = &pk.standard_key(current);
     let provider_filter = pk.provider_filter.as_deref();
     let matches_provider = |m: &Model| provider_filter.is_none_or(|p| m.provider() == p);
@@ -121,6 +115,17 @@ pub(super) fn model_items(pk: &Pickers, current: &str, in_drawer: bool) -> Vec<I
         (favorites, recent, rank_and_group(prefs, rest))
     };
 
+    // Rows are grouped by the provider's id; the header says its name as sent.
+    let item = |m: &Model, group: &str, heading: &str, note: bool| Item {
+        key: m.key.to_string(), label: m.name.to_string(), group: group.to_owned(), heading: heading.to_owned(),
+        note: match (pk.catalog.models.shares_name(m), note) {
+            (true, true) => [m.id(), " · ", &m.group].concat(),
+            (true, false) => m.id().to_owned(),
+            (false, true) => m.group.to_string(),
+            (false, false) => String::new(),
+        },
+        free: m.free(), latest: m.latest(), workspace: None,
+    };
     let split = opencode_kit::model::split_free_models(raw_groups);
     let managed = pk.console_provider_ids();
     let first_managed = split.groups.iter().position(|g| managed.contains(&g.category));

@@ -1318,6 +1318,18 @@ declare module "opencode:plugin" {
     durationMs?: number | null
   }
 
+  export type BrowserTunnelTarget = {
+    host: string
+    port: number
+  }
+
+  export type BrowserTunnelToken = {
+    ticket: string
+    expiresIn: number
+    protocol: 1
+    path: "/api/experimental/browser/tunnel"
+  }
+
   export type CommandInfo = {
     name: string
     description?: string
@@ -1483,23 +1495,23 @@ declare module "opencode:plugin" {
       console_watches?: boolean
       model_promotions?: boolean
       model_speeds?: boolean
-      full_codemode?: boolean
       codemode_repl?: boolean
       codemode_agents?: boolean
-      machines?: boolean
+      devices?: boolean
       home_memory?: boolean
       project_overlay?: boolean
       sqlite_fts?: boolean
       portkey?: boolean
       bifrost?: boolean
-      browser_stream_tunnel?: boolean
       rich_media?: boolean
       research?: boolean
       live_delivery?: boolean
+      loop_mode?: boolean
       mcp_apps?: boolean
       sidebar_multi_select?: boolean
       side_threads?: boolean
       remote_gui_plugins?: boolean
+      full_codemode?: boolean | Record<string, boolean>
       video_generate?: boolean | {
         model?: ConfigModelShort | {
           providerID: string
@@ -1528,7 +1540,7 @@ declare module "opencode:plugin" {
       advisor_model?: string | false
       consult_model?: string | string[] | false
       location_idle_timeout?: string | false
-      machine_relays?: string[] | false
+      device_relays?: string[] | false
       policies?: Array<{
         action: "provider.use" | "tool.use" | "experimental.tool.auto" | "experimental.permission.save" | "experimental.server.pair" | "integration.connect" | "integration.use" | "mcp.use" | "skill.use" | "plugin.use" | "websearch.use"
         resource: string
@@ -1742,6 +1754,94 @@ declare module "opencode:plugin" {
   }>
 
   export type CredentialValue = CredentialOAuth | CredentialKey | CredentialExternal
+
+  export type DeviceAddResult = {
+    id: string
+    code: string
+    expires_in: number
+  }
+
+  export type DeviceFileEntry = {
+    path: string
+    type: "file" | "directory"
+  }
+
+  export type DeviceFileTicket = {
+    url: string
+    expires?: number | null
+  }
+
+  export type DeviceInfo = {
+    id: string
+    name?: string | null
+    role: string
+    kind: DeviceKind
+    platform?: string | null
+    pairedAt?: number | null
+    lastSeen?: number | null
+    current: boolean
+    status: DeviceStatus
+    runningProcesses?: number | null
+  }
+
+  export type DeviceKind = "worker" | "client" | "legacy"
+
+  export type DevicePairState = "pending" | "paired" | "cancelled" | "expired" | "guess_limit" | "policy"
+
+  export type DevicePairStatus = {
+    id: string
+    status: DevicePairState
+    device?: DeviceSummary | null
+  }
+
+  export type DeviceStatus = {
+    type: "unpaired"
+  } | {
+    type: "offline"
+  } | {
+    type: "online"
+    os?: string
+    arch?: string
+    version?: string
+    connection?: DeviceTransport
+  } | {
+    type: "incompatible"
+    reason: MachineRefusal
+  }
+
+  export type DeviceSummary = {
+    id: string
+    name?: string | null
+    role: string
+    kind: DeviceKind
+    platform?: string | null
+  }
+
+  export type DeviceTransport = {
+    type: "p2p"
+    route?: {
+      path: "direct" | "relayed"
+      rtt?: number | "Infinity" | "-Infinity" | "NaN"
+    }
+  } | {
+    type: "websocket"
+  } | {
+    type: "http"
+  } | {
+    type: "blood-p2p"
+    route?: {
+      path: "direct" | "relayed"
+      rtt: number | "Infinity" | "-Infinity" | "NaN"
+    }
+  }
+
+  export type DeviceUpdateResult = {
+    device: string
+    version: MachineVersion
+    state: MachineUpdateState
+    runningProcesses?: number
+    activeForwards?: number
+  }
 
   export type EventID = string
 
@@ -2481,36 +2581,6 @@ declare module "opencode:plugin" {
 
   export type LocationShutdown = _Event1<"location.shutdown", unknown>
 
-  export type MachineFileEntry = {
-    path: string
-    type: "file" | "directory"
-  }
-
-  export type MachineFileTicket = {
-    url: string
-    expires?: number | null
-  }
-
-  export type MachineInfo = {
-    id: string
-    status: MachineStatus
-  }
-
-  export type MachineInvite = {
-    name: string
-    join: string
-    expires: number
-    reach: Array<MachineReach | {
-      type: "iroh"
-      relays?: string[]
-    }>
-  }
-
-  export type MachineReach = {
-    type: "url"
-    url: string
-  }
-
   export type MachineRefusal = {
     type: "protocol-mismatch"
     worker: number
@@ -2519,40 +2589,7 @@ declare module "opencode:plugin" {
     type: "protocol-error"
   }
 
-  export type MachineStatus = {
-    type: "unpaired"
-  } | {
-    type: "offline"
-  } | {
-    type: "online"
-    os: string
-    arch: string
-    version?: string
-    connection?: MachineTransport
-  } | {
-    type: "incompatible"
-    reason: MachineRefusal
-  }
-
-  export type MachineTransport = {
-    type: "websocket"
-  } | {
-    type: "iroh"
-    route?: {
-      path: "direct" | "relayed"
-      rtt: number | "Infinity" | "-Infinity" | "NaN"
-    }
-  }
-
   export type MachineUpdateMode = "drain" | "force"
-
-  export type MachineUpdateResult = {
-    machine: string
-    version: MachineVersion
-    state: MachineUpdateState
-    runningProcesses?: number
-    activeForwards?: number
-  }
 
   export type MachineUpdateState = "downloading" | "draining" | "restarting" | "up-to-date"
 
@@ -2819,6 +2856,8 @@ declare module "opencode:plugin" {
   export type PairingCode = {
     code: string
     expires_in: number
+    id?: string | null
+    words?: boolean | null
   }
 
   export type PairingSession = {
@@ -3329,7 +3368,13 @@ declare module "opencode:plugin" {
     }
     capabilities?: {
       persistentPty?: boolean | null
+      devices?: {
+        management?: boolean | null
+        p2pPairing?: boolean | null
+        relays?: string[] | null
+      } | null
     } | null
+    relays?: string[] | null
   }
 
   export type SessionAgentSelected = _Event2<"session.agent.selected", {
@@ -5180,7 +5225,18 @@ declare module "opencode:plugin" {
         }) => Promise<BlobInfo>
       }
       browser: {
-        tunnel: (input?: {}) => Promise<boolean>
+        tunnel: {
+          grant: (input: {
+            connectionID: unknown
+            target: BrowserTunnelTarget
+            ports?: number[] | null
+          }) => Promise<void>
+          token: (input: {
+            "x-opencode-ticket"?: string
+            connectionID: unknown
+            protocol: 1
+          }) => Promise<BrowserTunnelToken>
+        }
       }
       config: {
         update: (input?: {
@@ -5193,6 +5249,32 @@ declare module "opencode:plugin" {
             remote_gui_plugins?: boolean | null
           }
         }) => Promise<void>
+      }
+      device: {
+        add: (input: {
+          name: string
+        }) => Promise<DeviceAddResult>
+        file: {
+          list: (input: {
+            path: string
+          }) => Promise<DeviceFileEntry[]>
+          read: (input: {
+            path: string
+            ticket?: string
+          }) => Promise<string>
+          ticket: (input: {
+            path: string
+          }) => Promise<DeviceFileTicket>
+        }
+        list: (input?: {}) => Promise<DeviceInfo[]>
+        remove: (input: {
+          id: string
+        }) => Promise<void>
+        update: (input: {
+          id: string
+          version?: string
+          mode?: MachineUpdateMode
+        }) => Promise<DeviceUpdateResult>
       }
       file: {
         unwatch: (input: {
@@ -5294,34 +5376,6 @@ declare module "opencode:plugin" {
           descendants?: boolean
         }) => Promise<JobInfo[]>
       }
-      machine: {
-        add: (input: {
-          name: string
-          reach: MachineReach[]
-          replace?: boolean | null
-        }) => Promise<MachineInvite>
-        file: {
-          list: (input: {
-            path: string
-          }) => Promise<MachineFileEntry[]>
-          read: (input: {
-            path: string
-            ticket?: string
-          }) => Promise<string>
-          ticket: (input: {
-            path: string
-          }) => Promise<MachineFileTicket>
-        }
-        list: (input?: {}) => Promise<MachineInfo[]>
-        remove: (input: {
-          name: string
-        }) => Promise<void>
-        update: (input: {
-          name: string
-          version?: string
-          mode?: MachineUpdateMode
-        }) => Promise<MachineUpdateResult>
-      }
       mcp: {
         add: (input: {
           server: string
@@ -5393,6 +5447,14 @@ declare module "opencode:plugin" {
             error: string
           }>
         }
+      }
+      pair: {
+        cancel: (input: {
+          id: string
+        }) => Promise<void>
+        status: (input: {
+          id: string
+        }) => Promise<DevicePairStatus>
       }
       persistentPty: {
         connectToken: (input: {
@@ -6005,6 +6067,7 @@ declare module "opencode:plugin" {
     server: {
       connect: (input: {
         code: string
+        name?: string
       }) => Promise<PairingSession>
       info: (input?: {}) => Promise<ServerInfo>
       pair: (input?: {}) => Promise<PairingCode>
