@@ -71,6 +71,7 @@ const SCHEMA = [
  */
 export function openWriter(
   file: string,
+  /** The project id of a record created by this call; an existing record keeps its own, which is returned. */
   projectId: string,
   busyTimeoutMs: number,
   algorithm?: Canonical.Algorithm,
@@ -82,7 +83,7 @@ export function openWriter(
   const db = new Database(file, { create: true, strict: true })
   const ready = () => {
     db.run(`PRAGMA busy_timeout = ${busyTimeoutMs}`)
-    return db
+    return { db, projectId: projectIdOf(db, file), algorithm: algorithmOf(db) }
   }
   try {
     db.run("PRAGMA busy_timeout = 0")
@@ -97,7 +98,7 @@ export function openWriter(
     // Processes opening a new record at once find it empty; one creates it, and the rest find its schema with a read
     // instead of queueing for the write lock behind its first commits.
     if (existing || retry(() => hasMeta(db), deadline)) {
-      retry(() => assertMatches(db, projectId, algorithm), deadline)
+      retry(() => assertMatches(db, file, algorithm), deadline)
       const version = retry(() => Number(meta(db, "schema_version")), deadline)
       if (version === 1) retry(() => upgrade(db), deadline)
       return ready()
@@ -106,7 +107,7 @@ export function openWriter(
       () =>
         db
           .transaction(() => {
-            if (hasMeta(db)) return assertMatches(db, projectId, algorithm)
+            if (hasMeta(db)) return assertMatches(db, file, algorithm)
             SCHEMA.forEach((statement) => db.run(statement))
             db.query("INSERT INTO meta(key, value) VALUES (?, ?), (?, ?), (?, ?)").run(
               "schema_version",
@@ -137,14 +138,20 @@ export function openReader(file: string, busyTimeoutMs: number) {
   try {
     db.run(`PRAGMA busy_timeout = ${busyTimeoutMs}`)
     if (!hasMeta(db)) throw new StoreError("store-mismatch", `${file} is not a research record`)
-    const projectId = meta(db, "project_id")
-    if (projectId === undefined) throw new StoreError("store-mismatch", `${file} names no project`)
+    const projectId = projectIdOf(db, file)
     assertSchema(db)
     return { db, projectId, algorithm: algorithmOf(db) }
   } catch (error) {
     db.close()
     throw notARecord(error, file)
   }
+}
+
+/** The project id the record was created with. Its refs and its chain are hashed with it, so it never changes. */
+function projectIdOf(db: Database, file: string) {
+  const projectId = meta(db, "project_id")
+  if (projectId === undefined) throw new StoreError("store-mismatch", `${file} names no project`)
+  return projectId
 }
 
 /**
@@ -236,10 +243,8 @@ function hasMeta(db: Database) {
   return db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").get() !== null
 }
 
-function assertMatches(db: Database, projectId: string, algorithm: Canonical.Algorithm | undefined) {
-  const stored = meta(db, "project_id")
-  if (stored !== projectId)
-    throw new StoreError("store-mismatch", `the record belongs to project ${stored ?? "none"}, not ${projectId}`)
+function assertMatches(db: Database, file: string, algorithm: Canonical.Algorithm | undefined) {
+  projectIdOf(db, file)
   assertSchema(db)
   const found = algorithmOf(db)
   // An existing record keeps the algorithm it was created with; asking for another is refused, never converted.
