@@ -6040,6 +6040,12 @@ pub struct ModelDefaultOutput {
     pub data: Option<ModelInfo>,
 }
 
+/// Input of `Client::model_refresh`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ModelRefreshInput {
+    pub location: Option<LocationQueryInput>,
+}
+
 /// Input of `Client::experimental_generate_text`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalGenerateTextInput {

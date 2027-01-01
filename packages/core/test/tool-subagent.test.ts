@@ -135,6 +135,7 @@ const subagentPluginSupervisor = makeLocationNode({
     Model.node,
     Permission.node,
     Session.node,
+    SessionStore.node,
     Job.node,
     SubagentJob.node,
     Tool.node,
@@ -952,6 +953,68 @@ describe("SubagentTool", () => {
           })
           const child = yield* sessions.get(outputSessionID(spawned.metadata))
           expect(child.model).toMatchObject({ id: Model.ID.make("plain"), providerID: Provider.ID.make("test") })
+        }),
+      ),
+    ),
+  )
+
+  it.live("runs subagents on the parent's model at medium effort unless the task asks for another", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+          const sessions = yield* Session.Service
+          const ref = (providerID: string, id: string) =>
+            Model.Ref.make({ providerID: Provider.ID.make(providerID), id: Model.ID.make(id) })
+          const local = ref("lmstudio", "qwen")
+          const haiku = ref("anthropic", "claude-haiku-5-5")
+          yield* withSubagent(location)
+          const locations = yield* LocationServiceMap.Service
+          yield* Provider.Service.use((providers) =>
+            providers.transform((editor) =>
+              [local, haiku].forEach((model) => {
+                editor.update(model.providerID, (provider) => void (provider.activation = "enabled"))
+                editor.models.update(model.providerID, model.id, (info) => {
+                  if (model === haiku)
+                    info.variants = ["low", "medium", "high"].map((id) => ({ id: Model.VariantID.make(id) }))
+                })
+              }),
+            ),
+          ).pipe(Effect.provide(locations.get(location)))
+          yield* Agent.Service.use((agents) =>
+            agents.transform((editor) =>
+              editor.update(Agent.ID.make("general"), (agent) => void (agent.mode = "subagent")),
+            ),
+          ).pipe(Effect.provide(locations.get(location)))
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(location)))
+          const spawn = Effect.fnUntraced(function* (from: Model.Ref, options: { model?: string; effort?: string } = {}) {
+            const parent = yield* sessions.create({ location, model: from })
+            return yield* executeTool(registry, {
+              sessionID: parent.id,
+              ...toolIdentity,
+              call: {
+                type: "tool-call" as const,
+                id: `call-${from.id}-${JSON.stringify(options)}`,
+                name: SubagentTool.name,
+                input: { agent: "general", description: "work", prompt: "do this", sessionID: "", model: "", ...options },
+              },
+            })
+          })
+          const child = (spawned: { metadata?: unknown }) =>
+            sessions.get(outputSessionID(spawned.metadata as never)).pipe(Effect.map((session) => session.model))
+
+          expect(yield* child(yield* spawn(local))).toMatchObject(local)
+          // Another connected cloud provider takes no work, and the parent's own effort stays with the parent.
+          expect(yield* child(yield* spawn(parentModel))).toMatchObject(parentModel)
+          const high = Model.Ref.make({ ...haiku, variant: Model.VariantID.make("high") })
+          expect(yield* child(yield* spawn(high))).toEqual({ ...high, variant: Model.VariantID.make("medium") })
+          expect(yield* child(yield* spawn(haiku, { effort: "low" }))).toEqual({
+            ...haiku,
+            variant: Model.VariantID.make("low"),
+          })
+          // The agent's own choice of a cloud model isn't the user's.
+          const refused = yield* spawn(local, { model: "anthropic/claude-haiku-5-5" })
+          expect(JSON.stringify(refused)).toContain("This session runs on a local model")
         }),
       ),
     ),

@@ -22,7 +22,7 @@ export interface ModelEditor {
   }
 }
 
-export interface ModelDomain extends ModelApi<unknown> {
+export interface ModelDomain extends Pick<ModelApi<unknown>, "list" | "default"> {
   readonly transform: Transform<ModelEditor>
   readonly reload: () => Effect.Effect<void>
 }

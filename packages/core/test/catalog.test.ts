@@ -631,7 +631,7 @@ describe("Provider and Model", () => {
     }),
   )
 
-  it.effect("falls back to newest available model when no default is configured", () =>
+  it.effect("starts on no cloud model until one is selected, and on a local one by itself", () =>
     Effect.gen(function* () {
       const providers = yield* Provider.Service
       const models = yield* Model.Service
@@ -656,11 +656,20 @@ describe("Provider and Model", () => {
         })
       })
 
-      expect((yield* models.default())?.id).toMatch("new")
+      expect(yield* models.default()).toBeUndefined()
+
+      yield* providers.transform((editor) => {
+        const ollama = Provider.ID.make("ollama")
+        editor.update(ollama, () => {})
+        // Ollama serves this one from its own cloud.
+        editor.models.update(ollama, Model.ID.make("big:120b-cloud"), (model) => void (model.time.released = 9000))
+        editor.models.update(ollama, Model.ID.make("qwen"), () => {})
+      })
+      expect(yield* models.default()).toMatchObject({ providerID: "ollama", id: "qwen" })
     }),
   )
 
-  it.effect("defaults to big-pickle when only free OpenCode models are available", () =>
+  it.effect("lists big-pickle first when only free OpenCode models are available", () =>
     Effect.gen(function* () {
       const providers = yield* Provider.Service
       const models = yield* Model.Service
@@ -682,11 +691,10 @@ describe("Provider and Model", () => {
         Model.ID.make("muse-spark-1.3-contributor-free"),
         Model.ID.make("new-free"),
       ])
-      expect((yield* models.default())?.id).toBe(Model.ID.make("big-pickle"))
     }),
   )
 
-  it.effect("keeps the newest default when a paid or unpriced model is available", () =>
+  it.effect("lists the newest first when a paid or unpriced model is available", () =>
     Effect.gen(function* () {
       const providers = yield* Provider.Service
       const models = yield* Model.Service
@@ -702,7 +710,7 @@ describe("Provider and Model", () => {
         })
       })
 
-      expect((yield* models.default())?.id).toBe(Model.ID.make("unpriced"))
+      expect((yield* models.available())[0]?.id).toBe(Model.ID.make("unpriced"))
 
       yield* providers.transform((editor) => {
         editor.models.update(Provider.ID.opencode, Model.ID.make("paid"), (model) => {
@@ -717,11 +725,11 @@ describe("Provider and Model", () => {
         })
       })
 
-      expect((yield* models.default())?.id).toBe(Model.ID.make("paid"))
+      expect((yield* models.available())[0]?.id).toBe(Model.ID.make("paid"))
     }),
   )
 
-  it.effect("defaults to the first preferred OpenCode Go model still offered", () =>
+  it.effect("lists the preferred OpenCode Go models still offered first", () =>
     Effect.gen(function* () {
       const providers = yield* Provider.Service
       const models = yield* Model.Service
@@ -750,13 +758,14 @@ describe("Provider and Model", () => {
         "other/muse-ember-1.1",
         "opencode-go/newest",
       ])
-      expect(yield* models.default()).toMatchObject({ providerID: go, id: "muse-ember-1.1" })
+      // Connecting a key selects nothing.
+      expect(yield* models.default()).toBeUndefined()
 
       yield* models.transform((editor) => {
         editor.update(go, Model.ID.make("muse-ember-1.1"), (model) => void (model.status = "deprecated"))
         editor.update(go, Model.ID.make("deepseek-v4.1-flash"), (model) => void (model.enabled = false))
       })
-      expect(yield* models.default()).toMatchObject({ providerID: go, id: "hy4-flash" })
+      expect((yield* ids())[0]).toBe("opencode-go/hy4-flash")
 
       yield* models.transform((editor) => editor.default.set(other, Model.ID.make("muse-ember-1.1")))
       expect(yield* models.default()).toMatchObject({ providerID: other, id: "muse-ember-1.1" })
@@ -788,7 +797,7 @@ describe("Provider and Model", () => {
 
       configured = false
       yield* models.reload()
-      expect((yield* models.default())?.id).toBe(newest)
+      expect(yield* models.default()).toBeUndefined()
     }),
   )
 
@@ -800,12 +809,13 @@ describe("Provider and Model", () => {
       const enabledProvider = Provider.ID.make("enabled")
       const disabledModel = Model.ID.make("configured")
       const fallbackModel = Model.ID.make("fallback")
+      const local = { settings: { baseURL: "http://127.0.0.1:8080/v1" } }
       yield* providers.transform((editor) => {
         editor.update(disabledProvider, (provider) => {
           provider.activation = "disabled"
         })
         editor.models.update(disabledProvider, disabledModel, () => {})
-        editor.update(enabledProvider, () => {})
+        editor.update(enabledProvider, (provider) => void Object.assign(provider, local))
         editor.models.update(enabledProvider, fallbackModel, () => {})
       })
       yield* models.transform((editor) => editor.default.set(disabledProvider, disabledModel))
@@ -860,10 +870,50 @@ describe("Provider and Model", () => {
       expect((yield* models.default())?.id).toBe(Model.ID.make("middle"))
 
       yield* session("ses_unavailable", 30, "removed/model")
-      expect((yield* models.default())?.id).toBe(Model.ID.make("new"))
+      expect(yield* models.default()).toBeUndefined()
 
       yield* models.transform((editor) => editor.default.set(providerID, Model.ID.make("old")))
       expect((yield* models.default())?.id).toBe(Model.ID.make("old"))
+
+      // A configured local model whose app is closed doesn't give way to the cloud model used last.
+      yield* session("ses_cloud", 40, "test/middle")
+      yield* models.transform((editor) => editor.default.set(Provider.ID.make("lmstudio"), Model.ID.make("closed")))
+      expect(yield* models.default()).toBeUndefined()
+    }),
+  )
+
+  it.effect("tells local models from cloud ones by address, then by app", () =>
+    Effect.sync(() => {
+      const at = (baseURL?: string, providerID = "custom", id = "m") =>
+        Model.isLocal({
+          providerID: Provider.ID.make(providerID),
+          id: Model.ID.make(id),
+          ...(baseURL === undefined ? {} : { settings: { baseURL } }),
+        })
+      for (const url of [
+        "http://localhost:1234/v1",
+        "http://127.0.0.1:11434",
+        "http://[::1]:8080/v1",
+        "http://192.168.1.20:8000",
+        "http://172.16.0.4",
+        "http://gpu-box:8000",
+        "http://gpu.local",
+      ])
+        expect(at(url)).toBe(true)
+      for (const url of [
+        "https://api.openai.com/v1",
+        "http://172.32.0.1",
+        "https://10.example.com",
+        "https://ollama.com",
+      ])
+        expect(at(url, "ollama")).toBe(false)
+      expect([at(undefined, "lmstudio"), at(undefined, "ollama"), at(undefined, "anthropic"), at()]).toEqual([
+        true,
+        true,
+        false,
+        false,
+      ])
+      expect(at("http://127.0.0.1:11434/v1", "ollama", "kimi:cloud")).toBe(false)
     }),
   )
 

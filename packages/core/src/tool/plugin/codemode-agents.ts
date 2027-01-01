@@ -380,10 +380,15 @@ export const Plugin = {
 
     type Execution = Parameters<CodeModeAgents.Implementation["llm"]>[1]
 
+    /** The session's model, or the one its last step ran on when it never named one. */
+    const modelOf = (session: SessionSchema.Info) =>
+      session.model || !store ? Effect.succeed(session.model) : store.lastModel(session.id)
+
     const prepareChild = (
       input: {
         readonly agent?: string
         readonly model?: string
+        readonly effort?: CodeModeAgents.Effort
       },
       execution: Execution,
     ) =>
@@ -403,14 +408,17 @@ export const Plugin = {
           save: [info.id],
           ...Permission.invocation(execution),
         })
-        const model =
+        const from = yield* modelOf(parent)
+        const available = yield* models.available()
+        const named =
           input.model === undefined
-            ? (OrchestratorPlugin.startModel(
-                info.model,
-                yield* models.available(),
-                Config.latest(yield* config.entries(), "experimental"),
-              ) ?? parent.model)
-            : yield* resolveModelRef(models, input.model)
+            ? OrchestratorPlugin.startModel({
+                agent: info,
+                available,
+                experimental: Config.latest(yield* config.entries(), "experimental"),
+              })
+            : yield* resolveModelRef(models, input.model, from)
+        const model = OrchestratorPlugin.subagentModel({ named, parent: from, available, effort: input.effort })
         return { parent, info, model }
       })
 
@@ -762,7 +770,7 @@ export const Plugin = {
       const parent = yield* sessions.get(execution.sessionID)
       const model = yield* lowVariant(
         models,
-        input.model === undefined ? parent.model : yield* resolveModelRef(models, input.model),
+        input.model === undefined ? parent.model : yield* resolveModelRef(models, input.model, yield* modelOf(parent)),
       )
       const agent = parent.agent ?? Agent.defaultID
       const selected = yield* context.resolveModel(model === undefined ? parent : { ...parent, model }, {

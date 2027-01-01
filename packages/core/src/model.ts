@@ -107,8 +107,12 @@ export class ResolveRefError extends Schema.TaggedError<ResolveRefError>()("Mode
   }
 }
 
-/** A model a caller named as "providerID/modelID" or "providerID/modelID#variant", checked to be an available chat model. */
-export const resolveRef = Effect.fn("Model.resolveRef")(function* (models: Interface, input: string) {
+/**
+ * A model a caller named as "providerID/modelID" or "providerID/modelID#variant", checked to be an available chat model.
+ * Fork-only: `from` is the model of the agent that names it. One on a local model can't name a cloud model, because only
+ * a person's selection moves work off this machine.
+ */
+export const resolveRef = Effect.fn("Model.resolveRef")(function* (models: Interface, input: string, from?: Ref) {
   const ref = yield* Effect.try({
     try: () => Ref.parse(input),
     catch: () =>
@@ -134,6 +138,8 @@ export const resolveRef = Effect.fn("Model.resolveRef")(function* (models: Inter
           ? `Model "${ref.providerID}/${ref.id}" has no variants. Omit the variant.`
           : `Variant "${ref.variant}" is not available for "${ref.providerID}/${ref.id}". Available: ${model.variants.map((variant) => variant.id).join(", ")}.`,
     })
+  if (from !== undefined && !isLocal(model) && (yield* runsLocally(models, from)))
+    return yield* new ResolveRefError({ reason: staysLocal(ref) })
   return ref
 })
 
@@ -390,8 +396,17 @@ const layer = Layer.effect(
             selected && value.byProvider.get(Provider.ID.make(selected.providerID))?.get(ID.make(selected.modelID))
           return model?.enabled ? model : undefined
         }
+        // Fork-only. Selecting a cloud model is the consent to use it, so nothing below picks one nobody selected: the
+        // default is the configured model, else the one used last, else a local one. A selected local model that is
+        // gone, such as when its app is closed, gives way to another local model and never to a cloud one.
+        const local = () => value.available.find((model) => supportsText(model) && isLocal(model))
         const configured = enabled(value.data.defaultModel)
         if (configured) return configured
+        if (
+          value.data.defaultModel &&
+          isLocal({ providerID: value.data.defaultModel.providerID, id: value.data.defaultModel.modelID })
+        )
+          return local()
         // Without a configured default, follow the last unarchived top-level Session, across all projects.
         const recent = yield* db
           .select({ model: SessionTable.model })
@@ -403,7 +418,7 @@ const layer = Layer.effect(
           .pipe(Effect.orDie)
         return (
           enabled(recent?.model ? { providerID: recent.model.providerID, modelID: recent.model.id } : undefined) ??
-          value.available.find(supportsText)
+          local()
         )
       }),
       small: Effect.fn("Model.small")(function* (providerID) {
@@ -429,8 +444,8 @@ export const node = makeLocationNode({
   deps: [Provider.node, Bus.node, Location.node, Database.node],
 })
 
-// Signed out, only free OpenCode models are enabled. Clients default to the first available model, so keep
-// these free models ahead of each new free launch instead of letting release order pick the default.
+// Signed out, only free OpenCode models are enabled. Keep these free models ahead of each new free launch instead of
+// letting release order pick what a client lists first.
 const PREFERRED_FREE = ["big-pickle", "deepseek-v4.1-flash-free", "muse-spark-1.3-contributor-free"]
 
 function preferFree(models: Info[]) {
@@ -440,8 +455,8 @@ function preferFree(models: Info[]) {
   return [...picks, ...models.filter((model) => !picks.includes(model))]
 }
 
-// Fork-only. With OpenCode Go connected, these lead the list, so a user who has not picked or configured a model starts
-// on the first one Go still offers. The ids are Go's: `hy4-flash` is Hy4.1 flash.
+// Fork-only. With OpenCode Go connected, these lead the list, so the first one Go still offers is what the key setup
+// selects ahead of time. Nothing runs on it until the user selects it. The ids are Go's: `hy4-flash` is Hy4.1 flash.
 const PREFERRED_GO = ["muse-ember-1.1", "deepseek-v4.1-flash", "hy4-flash", "mimo-v2.6-flash"]
 
 function preferGo(models: Info[]) {
@@ -449,6 +464,39 @@ function preferGo(models: Info[]) {
   const picks = PREFERRED_GO.flatMap((id) => go.find((model) => model.id === id) ?? [])
   if (picks.length === 0) return models
   return [...picks, ...models.filter((model) => !picks.includes(model))]
+}
+
+// Fork-only. The apps whose models run on the user's own machine.
+const LOCAL_APPS = new Set(["lmstudio", "ollama"])
+
+/**
+ * Fork-only. Whether the model runs on the user's own machine or network. A provider's address decides when it is known,
+ * so a self-hosted server counts and a local app pointed at a hosted one does not. Ollama also lists models it runs in
+ * its own cloud, which end in "-cloud" or ":cloud".
+ */
+export function isLocal(model: Pick<Ref, "providerID" | "id"> & { readonly settings?: Info["settings"] }) {
+  if (model.providerID === "ollama" && /[:-]cloud$/.test(model.id)) return false
+  const baseURL = model.settings?.baseURL
+  if (typeof baseURL === "string" && URL.canParse(baseURL)) return isLocalHost(new URL(baseURL).hostname)
+  return LOCAL_APPS.has(model.providerID)
+}
+
+function isLocalHost(hostname: string) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "")
+  if (host === "::1" || /^f[cd][0-9a-f]{2}:/.test(host) || host.startsWith("fe80:")) return true
+  // A name without a dot, or under these suffixes, resolves only on this machine or its network.
+  if (!host.includes(":") && !host.includes(".")) return true
+  if (/\.(localhost|local|internal|lan)$/.test(host)) return true
+  return /^(127|10)\.\d+\.\d+\.\d+$|^0\.0\.0\.0$|^192\.168\.\d+\.\d+$|^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(host)
+}
+
+/** Fork-only. `isLocal` for a reference, read from the catalog while the model is listed. */
+export const runsLocally = (models: Pick<Interface, "get">, ref: Ref) =>
+  models.get(ref.providerID, ref.id).pipe(Effect.map((info) => isLocal(info ?? ref)))
+
+/** Fork-only. Why an agent on a local model can't send work to `ref`. */
+export function staysLocal(ref: Pick<Ref, "providerID" | "id">) {
+  return `This session runs on a local model, so it can't send work to the cloud model "${ref.providerID}/${ref.id}". Omit the model to stay local. To use that model, the user can select it for the session or set it in config.`
 }
 
 /** True only when the model has explicit per-token pricing and every tier has zero input cost. */

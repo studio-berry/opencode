@@ -1592,9 +1592,14 @@ export type ModelDefaultInput = { readonly location?: { readonly directory?: str
 export type ModelDefaultOutput = { readonly location: Location.PublicRef; readonly data: Model.Info | undefined }
 export type ModelDefaultOperation<E = never> = (input?: ModelDefaultInput) => Effect.Effect<ModelDefaultOutput, E>
 
+export type ModelRefreshInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
+export type ModelRefreshOutput = void
+export type ModelRefreshOperation<E = never> = (input?: ModelRefreshInput) => Effect.Effect<ModelRefreshOutput, E>
+
 export interface ModelApi<E = never> {
   readonly list: ModelListOperation<E>
   readonly default: ModelDefaultOperation<E>
+  readonly refresh: ModelRefreshOperation<E>
 }
 
 export type ExperimentalGenerateTextInput = { readonly prompt: string; readonly model?: Model.Ref | undefined }
