@@ -17,7 +17,9 @@ interface Configured {
 interface ResolveOptions<E, CE> {
   readonly kind: Kind
   readonly configured?: Effect.Effect<Configured | undefined, CE>
-  readonly providerID: Effect.Effect<string | undefined, E>
+  readonly models: Pick<Model.Interface, "get">
+  /** The model of the session that asks. */
+  readonly session: Effect.Effect<Model.Ref | undefined, E>
   readonly images?: boolean
   readonly fallbackNote?: boolean
 }
@@ -27,6 +29,9 @@ export const resolveModel = Effect.fnUntraced(function* <E, CE>(
   available: readonly Model.Info[],
   options: ResolveOptions<E, CE>,
 ) {
+  const session = yield* options.session
+  // Fork-only: a session on a local model reaches a cloud model only through the user's config.
+  const local = session !== undefined && (yield* Model.runsLocally(options.models, session))
   if (!input) {
     const configured = options.configured ? yield* options.configured : undefined
     const preferred = configured
@@ -39,8 +44,8 @@ export const resolveModel = Effect.fnUntraced(function* <E, CE>(
     if (preferred && !variantMissing && (!options.images || acceptsImages(preferred)))
       return { model: preferred, variant: configured?.variant }
 
-    const model = defaultModel(available, {
-      providerID: yield* options.providerID,
+    const model = defaultModel(local ? available.filter(Model.isLocal) : available, {
+      providerID: session?.providerID,
       images: options.images === true,
     })
     if (!model)
@@ -48,7 +53,9 @@ export const resolveModel = Effect.fnUntraced(function* <E, CE>(
         message:
           options.kind === "image" && options.images
             ? "None of the available image models accept input images."
-            : `No ${options.kind} model is available.`,
+            : local
+              ? `No local ${options.kind} model is available, and this session runs on a local model. To use a cloud one, the user can select a cloud model for the session.`
+              : `No ${options.kind} model is available.`,
       })
     if (!configured || !options.fallbackNote) return { model }
     const ref = `${configured.providerID}/${configured.model}${configured.variant ? `#${configured.variant}` : ""}`
@@ -75,6 +82,7 @@ export const resolveModel = Effect.fnUntraced(function* <E, CE>(
     return yield* new ToolFailure({
       message: `Model "${ref.providerID}/${ref.id}" is not an available ${options.kind} model. Use the models tool with type: "${options.kind}" to see what is available.`,
     })
+  if (local && !Model.isLocal(model)) return yield* new ToolFailure({ message: Model.staysLocal(ref) })
   if (options.kind === "decision") return { model }
   if (ref.variant !== undefined && !model.variants.some((variant) => variant.id === ref.variant))
     return yield* new ToolFailure({

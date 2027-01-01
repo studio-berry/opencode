@@ -3171,7 +3171,6 @@ describe("OpencodePlugin with a Console config", () => {
       yield* ConfigProviderPlugin.Plugin.effect(host)
       return {
         selected: yield* models.default(),
-        fallback: (yield* models.available()).find(Model.supportsText),
         console: yield* models.get(Provider.ID.make("console-chat"), Model.ID.make("chat")),
       }
     })
@@ -3190,12 +3189,11 @@ describe("OpencodePlugin with a Console config", () => {
     }),
   )
 
-  it.effect("falls back as usual when Console's model is one the client doesn't offer", () =>
+  it.effect("selects no cloud model when Console's model is one the client doesn't offer", () =>
     Effect.gen(function* () {
       const result = yield* consoleDefault("console-chat/removed")
       expect(result.console).toBeDefined()
-      expect(result.selected).toBeDefined()
-      expect(result.selected).toEqual(result.fallback)
+      expect(result.selected).toBeUndefined()
     }),
   )
 
@@ -3203,7 +3201,7 @@ describe("OpencodePlugin with a Console config", () => {
     Effect.gen(function* () {
       const result = yield* consoleDefault("no-provider")
       expect(result.console).toBeDefined()
-      expect(result.selected).toEqual(result.fallback)
+      expect(result.selected).toBeUndefined()
     }),
   )
 
@@ -3384,7 +3382,7 @@ for (const key of [undefined, "secret"]) {
           expect((yield* catalog.available()).map((provider) => provider.id)).toContain(Provider.ID.opencode)
           expect(available.map((model) => model.id)).toEqual([Model.ID.make("paid")])
           expect(yield* models.all()).toEqual(available)
-          expect((yield* models.default())?.id).toBe(Model.ID.make("paid"))
+          expect(yield* models.default()).toBeUndefined()
           expect(yield* models.get(Provider.ID.opencode, Model.ID.make("free"))).toBeUndefined()
         }).pipe(Effect.provide(PluginTestLayer)),
       ),

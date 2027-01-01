@@ -79,6 +79,13 @@ describe("command subagents", () => {
       agent: "reviewer",
       model: "child",
     },
+    {
+      name: "a tier default no provider serves on the parent's model",
+      format: "json",
+      command: { agent: "general" },
+      agent: "general",
+      model: "parent",
+    },
   ] as const) {
     it.live(`runs ${fixture.name} in the background without switching the parent`, () =>
       Effect.gen(function* () {
@@ -153,8 +160,9 @@ function project(
         path.join(tmp.path, "opencode.json"),
         JSON.stringify({
           agents: { reviewer: { mode: "subagent", model: "test/child" } },
-          // Fork-only: Build runs on the lead model tier, so the lead is the parent's model here.
-          experimental: { model_tiers: ["test/parent"] },
+          // Fork-only: Build runs on the lead model tier, so the lead is the parent's model here. The subagent tier
+          // names a provider that is not connected.
+          experimental: { model_tiers: ["test/parent", "unconnected/missing"] },
           ...(format === "markdown" ? {} : { commands: { review: definition } }),
         }),
       ),

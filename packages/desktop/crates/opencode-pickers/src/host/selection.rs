@@ -71,10 +71,7 @@ fn apply_ops(host: &mut dyn ops::HostOps, kind: Kind, key: &str) -> bool {
                 None => {
                     let pk_ref: &crate::Pickers = pk;
                     if let Some(m) = pk_ref
-                        .catalog
-                        .agent_models
-                        .get(key)
-                        .filter(|m| !pk_ref.models_loaded() || pk_ref.is_model_available(m))
+                        .agent_model(key)
                         .cloned()
                         .map(|m| pk_ref.with_remembered_speed(m))
                         .or(fallback)

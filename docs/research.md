@@ -373,8 +373,8 @@ computation that replayed) or `adopted` (you adopted this exact claim revision a
 
 ## Independent review
 
-After the answer, the lead sends the `reviewer` (on the `small` tier, a different model family from the writer by
-default). The program writes its brief: the answer and an optional focus (`general`, `method`, `statistics`,
+After the answer, the lead sends the `reviewer`. It runs on the lead's model unless config sets another; set
+`experimental.small_model` to a different model family for a reading that doesn't share the writer's blind spots. The program writes its brief: the answer and an optional focus (`general`, `method`, `statistics`,
 `citations`), never the lead's reasoning. The reviewer reads the numbered sentences with `research_view`, checks them
 against the claims, and records one `review` judgment with `research_review`: each finding names a sentence, the issue,
 the claim, evidence or fragment it rests on, and the change it asks for. It may also record that the answer held up.

@@ -403,5 +403,8 @@
   "rune.sections.addTo": "سیکشن میں شامل کریں",
   "rune.sidebar.unsentDraft": "نہ بھیجا گیا مسودہ",
   "rune.settings.appearance.row.screenReader.title": "اسکرین ریڈر",
-  "rune.settings.appearance.row.screenReader.description": "چیٹ کی حیثیت کا اعلان کریں اور اسکرین ریڈر سپورٹ فعال کریں، یا خودکار طور پر شناخت کریں"
+  "rune.settings.appearance.row.screenReader.description": "چیٹ کی حیثیت کا اعلان کریں اور اسکرین ریڈر سپورٹ فعال کریں، یا خودکار طور پر شناخت کریں",
+  "rune.overview.review": "جائزے کے لیے تیار",
+  "rune.overview.artifacts": "حالیہ نتائج",
+  "rune.overview.finished": "مکمل، ابھی کھولا نہیں گیا"
 }

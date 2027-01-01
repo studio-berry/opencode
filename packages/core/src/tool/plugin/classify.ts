@@ -14,10 +14,10 @@ import {
   ScoreAnswer,
   ScoreQuestion,
 } from "@opencode/schema/generate"
-import { Model } from "@opencode/schema/model"
 import { Effect, Schema, SchemaGetter, Struct } from "effect"
 import { toolFailure, withoutDescriptions } from "../runtime.js"
 import { SessionSchema } from "../../session/schema.js"
+import { Model } from "../../model.js"
 import { MediaModel } from "./media-model.js"
 
 export const name = "classify"
@@ -99,16 +99,17 @@ export const Output = Schema.Record(
 export const Plugin = {
   id: "opencode.tool.classify",
   effect: Effect.fn("ClassifyTool.Plugin")(function* (ctx: Context) {
+    const models = yield* Model.Service
     const available = ctx.model.list({ types: ["decision"] }).pipe(Effect.map((response) => response.data))
 
     const resolveModel = Effect.fn("ClassifyTool.resolveModel")(function* (
       input: string | undefined,
       sessionID: SessionSchema.ID,
     ) {
-      const models = yield* available
-      return yield* MediaModel.resolveModel(input, models, {
+      return yield* MediaModel.resolveModel(input, yield* available, {
         kind: "decision",
-        providerID: ctx.session.get({ sessionID }).pipe(Effect.map((session) => session.model?.providerID)),
+        models,
+        session: ctx.session.get({ sessionID }).pipe(Effect.map((session) => session.model)),
       })
     })
 

@@ -127,6 +127,8 @@ import type {
   ModelListOutput,
   ModelDefaultInput,
   ModelDefaultOutput,
+  ModelRefreshInput,
+  ModelRefreshOutput,
   ExperimentalGenerateTextInput,
   ExperimentalGenerateTextOutput,
   ExperimentalGenerateImageInput,
@@ -1090,9 +1092,15 @@ const EndpointModelDefault = (raw: RawClient["server.model"]) => (input?: ModelD
     raw["model.default"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
   )
 
+const EndpointModelRefresh = (raw: RawClient["server.model"]) => (input?: ModelRefreshInput) =>
+  preserveEffect<ModelRefreshOutput>()(
+    raw["model.refresh"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+  )
+
 const adaptGroupModel = (raw: RawClient["server.model"]) => ({
   list: EndpointModelList(raw),
   default: EndpointModelDefault(raw),
+  refresh: EndpointModelRefresh(raw),
 })
 
 const EndpointExperimentalGenerateText =

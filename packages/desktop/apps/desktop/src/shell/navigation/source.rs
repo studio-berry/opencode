@@ -770,6 +770,7 @@ pub fn collect_input(s: &App) -> ViewInput {
             Rc::make_mut(row).title = next.into_boxed_str();
         }
     }
+    let pinned_projects = super::view_model::projects::pinned(s, &projects);
     ViewInput {
         sessions: SharedSlice::from(sessions),
         drafts: SharedSlice::from(drafts),
@@ -787,5 +788,6 @@ pub fn collect_input(s: &App) -> ViewInput {
             .map(|x| UserSection { id: x.id.clone(), name: x.name.clone(), members: x.members.clone() })
             .collect(),
         group_order: crate::tabs::sections::state(s).group_order.iter().cloned().collect(),
+        pinned_projects,
     }
 }
