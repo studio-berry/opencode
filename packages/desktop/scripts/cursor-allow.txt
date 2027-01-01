@@ -74,6 +74,7 @@ features/settings/src/pages/providers/view.rs | Default | 1 | View all providers
 
 # Text links (`.link`)
 crates/opencode-ui/src/style.rs | link | 1 | not a text link: the Markdown style's link ink
+crates/opencode-ui/src/style/ink.rs | link | 1 | not a text link: the Markdown style's link ink, from the theme
 crates/session-view/src/timeline/parts.rs | link | 1 | a link in a user message: packages/session-ui/src/components/message-part.css:200 [data-slot=user-message-link] pointer
 crates/session-view/src/tools/plain.rs | link | 1 | a URL in a tool's text: official's linked-text-link is a plain <a>, the arrow (packages/ui/src/styles/base.css:84): link_cursor(Cursor::Default) follows it
 crates/session-view/src/turn_errors.rs | link | 1 | Switch model or Go next-step/upgrade link, with the arrow (see its Default above)
