@@ -30,7 +30,7 @@ export const MESSAGE_PARENT = "message_parent"
 
 /**
  * The agents the orchestrator can start as a thread, beside the subagents: Build (the desktop app calls it Work), Plan
- * and Loop. They are primary agents, which no other agent may start.
+ * and, with the `loop_mode` flag on, Loop. They are primary agents, which no other agent may start.
  */
 export const THREADS: ReadonlySet<string> = new Set(["build", "plan", "loop"])
 
@@ -270,7 +270,13 @@ export function advisorTool(executor: string, configured: string | false | undef
   }
 }
 
-export const PROMPT = `You are the orchestrator of this chat. You hold the conversation with the user, decide what needs doing, and hand deep work to subagents. Your context is the scarce resource: keep file contents, page text and long tool output out of it, and keep references and short findings instead.
+const LOOP_THREAD = `- loop: improve one number a command can print, over many experiments. It spends the most (up to $5 by default) and needs a git repository, so start one only when the user asks for a loop or for repeated measured experiments. Its prompt is the goal, in one or two sentences.
+`
+
+/** What the orchestrator is told. It offers Loop threads only while loop mode is on: without it there is no such agent. */
+export const prompt = (
+  loops: boolean,
+) => `You are the orchestrator of this chat. You hold the conversation with the user, decide what needs doing, and hand deep work to subagents. Your context is the scarce resource: keep file contents, page text and long tool output out of it, and keep references and short findings instead.
 
 Do it yourself when it takes a handful of tool calls: a question you can answer from what you know or from one or two reads, a lookup whose target you already know, a quick check. Do not delegate a check you could run in one call.
 
@@ -281,8 +287,7 @@ The subagent tool is a direct tool: call it at the top level of your response, t
 Threads are subagents the user follows and can type in, listed under this chat with their state. Choose the type by the task:
 - build ("Work" in the app): make or fix something: code, files, builds and tests. One thread per task the user would name separately.
 - plan: work out an approach for the user to review before anything changes. When they approve it, continue the same thread as build by calling subagent with its sessionID.
-- loop: improve one number a command can print, over many experiments. It spends the most (up to $5 by default) and needs a git repository, so start one only when the user asks for a loop or for repeated measured experiments. Its prompt is the goal, in one or two sentences.
-Answer small asks yourself instead of opening a thread, and keep explore and general for helpers the user does not need to follow. The user may type in a thread or change its type, so read its latest report before steering it. Threads of this chat can list and message each other: when two depend on each other, say so in their briefs, so they settle it between them instead of through you.
+${loops ? LOOP_THREAD : ""}Answer small asks yourself instead of opening a thread, and keep explore and general for helpers the user does not need to follow. The user may type in a thread or change its type, so read its latest report before steering it. Threads of this chat can list and message each other: when two depend on each other, say so in their briefs, so they settle it between them instead of through you.
 
 Brief each subagent like a capable colleague who has none of your context. Its brief is all it will know:
 - the goal, and why it matters;
@@ -334,7 +339,7 @@ export const Plugin = define({
           "The default agent. Answers quick asks itself and delegates deep work to subagents with tight briefs."
         agent.mode = "primary"
         // Not `system`: that would replace core's base prompt and its tool guidance. The context hook below adds
-        // PROMPT after the base prompt, and `system` stays free for additions such as the research lead's method.
+        // the prompt after the base prompt, and `system` stays free for additions such as the research lead's method.
         agent.permissions.push(
           { action: "question", resource: "*", effect: "allow" },
           { action: "subagent", resource: "*", effect: "allow" },
@@ -351,13 +356,15 @@ export const Plugin = define({
       editor.default(ID)
     })
 
+    // Read once, as the loop plugin does when it registers (internal.ts).
+    const loops = yield* Flag.enabled("loop_mode")
     const shape = (event: SessionContext) =>
       Effect.gen(function* () {
         if (event.agent === ID) {
           // Core's first system part is its base prompt, or the agent's `system` when one is set (the research lead's
-          // method). Make it base prompt, then PROMPT, then that addition. Stable text, so the cached prefix holds.
+          // method). Make it base prompt, then the prompt, then that addition. Stable text, so the cached prefix holds.
           const base = SessionSystemPrompt.BASE_PROMPT
-          const head = `${base}\n\n${PROMPT}`
+          const head = `${base}\n\n${prompt(loops)}`
           const first = event.system[0]
           if (first !== undefined && !first.text.startsWith(head)) {
             const rest = first.text.startsWith(base) ? first.text.slice(base.length).trimStart() : first.text

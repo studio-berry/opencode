@@ -501,7 +501,7 @@ describe("LocationServiceMap", () => {
           const media = ["generate_image", "generate_video"]
           const builtIn = (name: string) => name !== "execute" && !media.includes(name)
           const blockedTools = blockedState.tools.map((tool) => tool.name)
-          // Fork-only: the advisor (consult plugin), loop mode's tools and the orchestrator's message_parent.
+          // Fork-only: the advisor (consult plugin) and the orchestrator's message_parent.
           const expectedBuiltIns = [
             "advisor",
             "cancel",
@@ -510,15 +510,6 @@ describe("LocationServiceMap", () => {
             "handoff",
             // Fork-only: messaging between the threads of a chat (the threads plugin).
             "list_threads",
-            // Fork-only: loop mode's tools (the loop plugin is not flag-gated).
-            "loop_contract",
-            "loop_judge",
-            "loop_move",
-            "loop_node",
-            "loop_propose_skill",
-            "loop_review",
-            "loop_run",
-            "loop_status",
             "message_parent",
             "message_thread",
             "question",

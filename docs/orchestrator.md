@@ -35,6 +35,9 @@ A thread is a child session led by one of three primary agents. The orchestrator
 Only the orchestrator can start these; other agents still cannot start a primary agent. Threads run on the
 chat's model, as other subagents do, or on the lead tier when config sets [model tiers](#model-tiers).
 
+Loop threads need the opt-in `loop_mode` flag (see [loop-mode.md](loop-mode.md)). With it off, the orchestrator is not
+told about them and the desktop app does not offer Loop.
+
 In the desktop app:
 
 - Threads are listed under their chat, with their state, in the sidebar and in the project overview.

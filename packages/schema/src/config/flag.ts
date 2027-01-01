@@ -43,6 +43,8 @@ export const registry = {
   research: "Enable the research harness, a built-in plugin for answers cited to their sources.",
   live_delivery:
     "Enable experimental live delivery: the agent ships a working first version, then publishes checked versions until a time budget runs out, taking feedback as it goes.",
+  loop_mode:
+    "Enable experimental loop mode: /loop runs an experiment loop on a metric command, and /goal starts an objective loop in place of the built-in goal reviewer. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=loop_mode or experimental.loop_mode: true.",
   mcp_apps:
     "Show MCP Apps (the io.modelcontextprotocol/ui extension) in the desktop app: the interactive view an MCP server attaches to a tool draws in a sandboxed frame under the call, and can call that server's tools with the session's permissions. Tools the server shows only to its app are hidden from the model.",
   sidebar_multi_select:
@@ -67,7 +69,7 @@ export const ui: readonly Key[] = [
 /** Flags that default to on in every build, including releases. */
 export const defaultOn: ReadonlySet<Key> = new Set(["full_codemode"])
 
-export const optInOnly: ReadonlySet<Key> = new Set(["todo", "model_speeds", "remote_gui_plugins"])
+export const optInOnly: ReadonlySet<Key> = new Set(["todo", "model_speeds", "remote_gui_plugins", "loop_mode"])
 
 /** Flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say. */
 export const localOnly: ReadonlySet<Key> = new Set()

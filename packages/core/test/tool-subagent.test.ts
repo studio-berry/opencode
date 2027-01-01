@@ -756,6 +756,9 @@ describe("SubagentTool", () => {
             ["-c", "user.name=t", "-c", "user.email=t@test", "commit", "-qm", "base", "--allow-empty"],
           ])
             execFileSync("git", args, { cwd: dir.path })
+          yield* Effect.promise(() =>
+            Bun.write(path.join(dir.path, "opencode.json"), JSON.stringify({ experimental: { loop_mode: true } })),
+          )
           const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
           const sessions = yield* Session.Service
           const orchestrator = Agent.ID.make("orchestrator")
@@ -988,7 +991,10 @@ describe("SubagentTool", () => {
             ),
           ).pipe(Effect.provide(locations.get(location)))
           const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(location)))
-          const spawn = Effect.fnUntraced(function* (from: Model.Ref, options: { model?: string; effort?: string } = {}) {
+          const spawn = Effect.fnUntraced(function* (
+            from: Model.Ref,
+            options: { model?: string; effort?: string } = {},
+          ) {
             const parent = yield* sessions.create({ location, model: from })
             return yield* executeTool(registry, {
               sessionID: parent.id,
@@ -997,7 +1003,14 @@ describe("SubagentTool", () => {
                 type: "tool-call" as const,
                 id: `call-${from.id}-${JSON.stringify(options)}`,
                 name: SubagentTool.name,
-                input: { agent: "general", description: "work", prompt: "do this", sessionID: "", model: "", ...options },
+                input: {
+                  agent: "general",
+                  description: "work",
+                  prompt: "do this",
+                  sessionID: "",
+                  model: "",
+                  ...options,
+                },
               },
             })
           })
