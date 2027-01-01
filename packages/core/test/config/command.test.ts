@@ -8,6 +8,7 @@ import { Model } from "@opencode/core/model"
 import { Session } from "@opencode/core/session"
 import { SessionExecution } from "@opencode/core/session/execution"
 import { Job } from "@opencode/core/job"
+import { SessionStore } from "@opencode/core/session/store"
 import { SubagentJob } from "@opencode/core/session/subagent-job"
 import { Agent } from "@opencode/core/agent"
 import { SessionInbox } from "@opencode/schema/session-inbox"
@@ -60,6 +61,7 @@ const it = testEffect(
       SubagentJob.node,
       Agent.node,
       Model.node,
+      SessionStore.node,
     ]),
     [
       Mcp.node.replace(emptyMcpLayer),

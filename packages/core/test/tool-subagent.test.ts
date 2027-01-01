@@ -134,6 +134,7 @@ const subagentPluginSupervisor = makeLocationNode({
     Model.node,
     Permission.node,
     Session.node,
+    SessionStore.node,
     Job.node,
     SubagentJob.node,
     Tool.node,
@@ -890,6 +891,58 @@ describe("SubagentTool", () => {
           })
           const child = yield* sessions.get(outputSessionID(spawned.metadata))
           expect(child.model).toMatchObject({ id: Model.ID.make("plain"), providerID: Provider.ID.make("test") })
+        }),
+      ),
+    ),
+  )
+
+  it.live("keeps the subagents of a local session local, and gives a cloud session's their tier", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+          const sessions = yield* Session.Service
+          const ref = (providerID: string, id: string) =>
+            Model.Ref.make({ providerID: Provider.ID.make(providerID), id: Model.ID.make(id) })
+          const local = ref("lmstudio", "qwen")
+          const haiku = ref("anthropic", "claude-haiku-5-5")
+          yield* withSubagent(location)
+          const locations = yield* LocationServiceMap.Service
+          yield* Provider.Service.use((providers) =>
+            providers.transform((editor) =>
+              [local, haiku].forEach((model) => {
+                editor.update(model.providerID, (provider) => void (provider.activation = "enabled"))
+                editor.models.update(model.providerID, model.id, () => {})
+              }),
+            ),
+          ).pipe(Effect.provide(locations.get(location)))
+          yield* Agent.Service.use((agents) =>
+            agents.transform((editor) =>
+              editor.update(Agent.ID.make("general"), (agent) => void (agent.mode = "subagent")),
+            ),
+          ).pipe(Effect.provide(locations.get(location)))
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(location)))
+          const spawn = Effect.fnUntraced(function* (from: Model.Ref, model = "") {
+            const parent = yield* sessions.create({ location, model: from })
+            return yield* executeTool(registry, {
+              sessionID: parent.id,
+              ...toolIdentity,
+              call: {
+                type: "tool-call" as const,
+                id: `call-${from.id}-${model}`,
+                name: SubagentTool.name,
+                input: { agent: "general", description: "work", prompt: "do this", sessionID: "", model },
+              },
+            })
+          })
+          const child = (spawned: { metadata?: unknown }) =>
+            sessions.get(outputSessionID(spawned.metadata as never)).pipe(Effect.map((session) => session.model))
+
+          expect(yield* child(yield* spawn(local))).toMatchObject(local)
+          expect(yield* child(yield* spawn(parentModel))).toMatchObject(haiku)
+          // The agent's own choice of a cloud model isn't the user's.
+          const refused = yield* spawn(local, "anthropic/claude-haiku-5-5")
+          expect(JSON.stringify(refused)).toContain("This session runs on a local model")
         }),
       ),
     ),

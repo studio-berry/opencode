@@ -139,14 +139,14 @@ describe("OrchestratorPlugin", () => {
     )
   })
 
-  it.effect("defaults to Sonnet leading and Haiku for subagents", () =>
+  it.effect("sets no agent's model without config, so the user's selection decides", () =>
     Effect.gen(function* () {
       const { agent } = yield* install()
       expect(yield* models(agent)).toEqual({
-        orchestrator: ref("claude-sonnet-5-5"),
-        build: ref("claude-sonnet-5-5"),
-        general: ref("claude-haiku-5-5"),
-        explore: ref("claude-haiku-5-5"),
+        orchestrator: undefined,
+        build: undefined,
+        general: undefined,
+        explore: undefined,
       })
       // Plan's plugin is not installed here; it is on the lead tier with Build.
       expect(OrchestratorPlugin.TIER_OF.plan).toBe(0)
@@ -197,19 +197,60 @@ describe("OrchestratorPlugin", () => {
     }),
   )
 
-  it.effect("gives a tier's default way to the parent's model when only OpenCode Go is connected", () =>
+  const sonnet = ref("claude-sonnet-5-5")
+  const haiku = ref("claude-haiku-5-5")
+  const qwen = { id: Model.ID.make("qwen"), providerID: Provider.ID.make("lmstudio") }
+  const all = [sonnet, haiku, go("mimo-v2.6-flash"), go("muse-ember-1.1"), qwen]
+  const start = (id: string, from: Model.Ref | undefined, available: readonly Model.Ref[] = all, model?: Model.Ref) =>
+    OrchestratorPlugin.startModel({ agent: { id, model }, from, available, experimental: undefined })
+
+  it.effect("gives the subagents of a cloud session their tier's default, and the lead's agents none", () =>
     Effect.sync(() => {
-      const connected = [{ providerID: "opencode-go", id: "muse-ember-1.1" }, go("mimo-v2.6-flash")]
-      const tiered = OrchestratorPlugin.models(undefined)
-      expect(OrchestratorPlugin.startModel(tiered[0], connected, undefined)).toBeUndefined()
-      expect(OrchestratorPlugin.startModel(tiered[1], connected, undefined)).toBeUndefined()
-      expect(OrchestratorPlugin.startModel(tiered[2], connected, undefined)).toBeUndefined()
-      expect(OrchestratorPlugin.startModel(tiered.small, connected, undefined)).toEqual(go("mimo-v2.6-flash"))
-      // A connected tier keeps its model, and a small tier Go does not serve takes the deep subagent tier.
-      expect(OrchestratorPlugin.startModel(tiered[2], [tiered[2]], undefined)).toEqual(tiered[2])
-      expect(OrchestratorPlugin.startModel(tiered.small, [tiered[1]], undefined)).toEqual(tiered[1])
+      expect(start("general", sonnet)).toEqual(haiku)
+      expect(start("explore", sonnet)).toEqual(haiku)
+      expect(start("critic", sonnet)).toEqual(go("mimo-v2.6-flash"))
+      expect(start("loop-critic", sonnet)).toBeUndefined()
+      expect(start("custom", sonnet)).toBeUndefined()
+      // With only OpenCode Go connected, the parent's model takes over; a small tier Go does not serve takes tier 1.
+      expect(start("general", go("muse-ember-1.1"), [go("muse-ember-1.1"), go("mimo-v2.6-flash")])).toBeUndefined()
+      expect(start("critic", sonnet, [sonnet, haiku])).toEqual(haiku)
       // A model the user set on the agent is kept, so an unavailable one still fails by name.
-      expect(OrchestratorPlugin.startModel(go("gone"), connected, undefined)).toEqual(go("gone"))
+      expect(start("general", sonnet, all, go("gone"))).toEqual(go("gone"))
+    }),
+  )
+
+  it.effect("keeps the subagents of a local session local unless config names a model", () =>
+    Effect.sync(() => {
+      const own = (id: string, experimental?: Parameters<typeof OrchestratorPlugin.ownModel>[0]["experimental"]) =>
+        OrchestratorPlugin.ownModel({ agent: { id }, from: qwen, available: all, experimental })
+      for (const id of ["general", "explore", "critic", "reviewer"]) {
+        expect(start(id, qwen)).toBeUndefined()
+        expect(own(id)).toBeUndefined()
+        // A session whose model is not known could be local.
+        expect(start(id, undefined)).toBeUndefined()
+      }
+      expect(start("general", qwen, all, haiku)).toEqual(haiku)
+      // The configured small model is gone: tier 1 stands in only when config names it too.
+      const gone = { id: "critic", model: go("gone") }
+      const configured = { small_model: "opencode-go/gone" }
+      const critic = { agent: gone, from: qwen, available: all }
+      expect(OrchestratorPlugin.ownModel({ ...critic, experimental: configured })).toBeUndefined()
+      expect(
+        OrchestratorPlugin.ownModel({
+          ...critic,
+          experimental: { ...configured, model_tiers: ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"] },
+        }),
+      ).toEqual(haiku)
+      // A local model set on the agent whose app is closed fails by name instead of taking a cloud parent's model.
+      const closed = { id: Model.ID.make("closed"), providerID: Provider.ID.make("ollama") }
+      expect(
+        OrchestratorPlugin.ownModel({
+          agent: { id: "general", model: closed },
+          from: sonnet,
+          available: all,
+          experimental: undefined,
+        }),
+      ).toEqual(closed)
     }),
   )
 
@@ -220,8 +261,8 @@ describe("OrchestratorPlugin", () => {
         agent_tiers: { explore: "small", general: 0 },
       })
       expect(yield* models(agent)).toEqual({
-        orchestrator: ref("claude-sonnet-5-5"),
-        build: ref("claude-sonnet-5-5"),
+        orchestrator: undefined,
+        build: undefined,
         general: ref("claude-sonnet-5-5"),
         explore: go("deepseek-v4.1-flash"),
       })

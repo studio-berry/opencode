@@ -12,6 +12,7 @@ mod view;
 
 use rune::machine::Effects;
 use rune::{Key, KeyEvent, TextEdit, Tx};
+use opencode_kit::model::runs_locally;
 use opencode_kit::servers::ServerKey;
 
 use crate::run::{ConnectJob, ConnectReply, ConnectRequest};
@@ -310,13 +311,13 @@ fn keyed(id: &str) -> Option<&'static Site> {
 /// The first local app with models, and its first model's id.
 fn local_model(host: &dyn ConnectHost) -> Option<(&'static str, &'static str, String)> {
     LOCAL.iter().find_map(|&(id, name, _)| {
-        host.models().iter().find(|m| m.provider() == id).map(|m| (id, name, m.id().to_owned()))
+        host.models().iter().find(|m| m.provider() == id && runs_locally(id, m.id())).map(|m| (id, name, m.id().to_owned()))
     })
 }
 
 fn use_local(host: &mut dyn ConnectHost, tx: &mut Tx) {
     let Some((provider, _, id)) = local_model(host) else { return };
-    let chosen = host.current_model_key().is_some_and(|key| LOCAL.iter().any(|(id, ..)| key.split(':').next() == Some(id)));
+    let chosen = host.current_model_key().is_some_and(|key| key.split_once(':').is_some_and(|(provider, id)| runs_locally(provider, id)));
     if !chosen {
         host.select_composer_model(provider, &id, tx);
     }

@@ -8,6 +8,7 @@ import { Tool } from "@opencode/schema/tool"
 import { Effect, Option, Schema } from "effect"
 import { Config } from "../config.js"
 import { Flag } from "../flag.js"
+import { isLocal } from "../model.js"
 import { SessionSystemPrompt } from "../session/system-prompt.js"
 
 /**
@@ -25,9 +26,9 @@ export const ID = Agent.ID.make("orchestrator")
 export const MESSAGE_PARENT = "message_parent"
 
 /**
- * The model tiers, on the Anthropic API, from the lead down. The default for now
- * is Sonnet 5.5 leading and Haiku 5.5 for subagents; `experimental.model_tiers` in config swaps the chain, such as opus >
- * sonnet > haiku. The orchestrator can also step one task up the ladder below with the subagent tool's `model`.
+ * The model tiers, on the Anthropic API, from the lead down. The lead runs on the model the user selected, and the
+ * subagents of a session on a cloud model run on Haiku 5.5 by default. `experimental.model_tiers` in config sets the
+ * whole chain, the lead included, such as opus > sonnet > haiku. The orchestrator can also step one task up the ladder below with the subagent tool's `model`.
  */
 export const TIERS = ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]
 
@@ -49,8 +50,8 @@ export type Tier = 0 | 1 | 2 | typeof SMALL_TIER
 /** Which tier each agent takes, unless `experimental.agent_tiers` says otherwise. */
 export const TIER_OF: Record<string, Tier> = {
   orchestrator: 0,
-  // Every primary agent starts on the lead tier, so Build and Plan do not fall back to a last-used or first-listed
-  // model from another provider.
+  // Every primary agent is on the lead tier: the first `model_tiers` entry when config names one, and otherwise the
+  // model the user selected.
   build: 0,
   plan: 0,
   research: 0,
@@ -91,38 +92,50 @@ export function models(
   return { 0: chain[0]!, 1: chain[1]!, 2: chain[2]!, [SMALL_TIER]: small(experimental?.small_model) } as const
 }
 
-/**
- * The agent's own model for a subagent session, only while its provider can serve it. Undefined means the parent's model:
- * the tiers default to a provider the user may not have connected, and a session created with such a model fails.
- * An agent on the small tier whose provider is not connected takes the deep subagent tier (1), where it ran before the
- * small tier existed, rather than the parent's (often the lead's) bigger model.
- */
-export function ownModel(
-  model: Model.Ref | undefined,
-  available: ReadonlyArray<{ readonly providerID: string; readonly id: string }>,
-  experimental: Parameters<typeof models>[0],
-) {
-  if (model === undefined) return undefined
-  const serves = (ref: Model.Ref) => available.some((item) => item.providerID === ref.providerID && item.id === ref.id)
-  if (serves(model)) return model
-  const tiered = models(experimental)
-  const checks = model.providerID === tiered.small.providerID && model.id === tiered.small.id
-  return checks && serves(tiered[1]) ? tiered[1] : undefined
+type Available = ReadonlyArray<Parameters<typeof isLocal>[0]>
+
+/** What starts a subagent session: the agent, and the model of the session that starts it. */
+type Start = {
+  readonly agent: { readonly id: string; readonly model?: Model.Ref }
+  readonly from: Model.Ref | undefined
+  readonly available: Available
+  readonly experimental: Experimental | undefined
 }
 
 /**
- * `ownModel` for sessions other callers start, such as commands and automations: only a tier's default gives way to the
- * parent's model. A model the user set on the agent is kept, so one that cannot be served still reports its error.
+ * The agent's own model for a subagent session, only while its provider can serve it. Undefined means the model of the
+ * session that starts it.
+ *
+ * An agent with no model set takes its tier's default only when that session runs on a cloud model. Selecting a cloud
+ * model is the consent to use one, so a session on a local model keeps its subagents local unless config says otherwise.
+ * An agent on the small tier whose provider is not connected takes the deep subagent tier (1), where it ran before the
+ * small tier existed, rather than the parent's (often the lead's) bigger model.
  */
-export function startModel(
-  model: Model.Ref | undefined,
-  available: ReadonlyArray<{ readonly providerID: string; readonly id: string }>,
-  experimental: Parameters<typeof models>[0],
-) {
-  const isTier = Object.values(models(experimental)).some(
+export function ownModel(input: Start) {
+  const find = (ref: Model.Ref) =>
+    input.available.find((item) => item.providerID === ref.providerID && item.id === ref.id)
+  const cloud = input.from !== undefined && !isLocal(find(input.from) ?? input.from)
+  const tiered = models(input.experimental)
+  const tier = assignment(input.experimental?.agent_tiers)[input.agent.id]
+  // The lead tier has no default of its own: the lead runs on the model the user selected.
+  const model = input.agent.model ?? (cloud && tier !== undefined && tier !== 0 ? tiered[tier] : undefined)
+  if (model === undefined) return undefined
+  // A local model that is gone fails by name, because the parent's model could be a cloud one.
+  if (find(model) || isLocal(model)) return model
+  const checks = model.providerID === tiered.small.providerID && model.id === tiered.small.id
+  return checks && find(tiered[1]) && (cloud || input.experimental?.model_tiers !== undefined) ? tiered[1] : undefined
+}
+
+/**
+ * `ownModel` for sessions other callers start, such as commands and automations: only a tier's model gives way to the
+ * parent's. A model the user set on the agent is kept, so one that cannot be served still reports its error.
+ */
+export function startModel(input: Start) {
+  const model = input.agent.model
+  const isTier = Object.values(models(input.experimental)).some(
     (tier) => tier.providerID === model?.providerID && tier.id === model.id,
   )
-  return isTier ? ownModel(model, available, experimental) : model
+  return model === undefined || isTier ? ownModel(input) : model
 }
 
 function parse(values: ReadonlyArray<string>) {
@@ -167,6 +180,9 @@ export const researchFlag = Effect.serviceOption(Flag.Service).pipe(
 export const ADVISOR_MAX_PER_RUN = 8
 
 type Experimental = {
+  readonly model_tiers?: ReadonlyArray<string>
+  readonly small_model?: string
+  readonly agent_tiers?: Readonly<Record<string, Tier>>
   readonly advisor?: {
     readonly model?: string | false
     readonly outside?: string | ReadonlyArray<string> | false
@@ -217,7 +233,7 @@ Brief each subagent like a capable colleague who has none of your context. Its b
 - the scope: what to touch, what to leave alone, and what you have already ruled out;
 - a budget: roughly how much work the task is worth;
 - what to return: a short report of findings with references (file paths and lines, IDs, URLs), never file contents or logs.
-Each subagent runs on its tier's model (Haiku 5.5 unless the user configured other tiers). Do not move work to a bigger model. To step up, consult the advisor: you and your subagents have an advisor tool that asks a stronger model (Opus 5.5 unless configured otherwise) for advice on the conversation so far. Call it before a hard decision, when stuck, or when a subagent's report came back weak, and tell a subagent in its brief when its task warrants a consultation. Say in your summary when advice changed the plan.
+Each subagent runs on the model set for it, or on yours. Do not move work to a bigger model. To step up, consult the advisor: you and your subagents have an advisor tool that asks a stronger model (Opus 5.5 unless configured otherwise) for advice on the conversation so far. Call it before a hard decision, when stuck, or when a subagent's report came back weak, and tell a subagent in its brief when its task warrants a consultation. Say in your summary when advice changed the plan.
 Give each subagent one narrow job. Launch independent subagents in the same turn so they run in parallel. Ask the question you need answered; do not hand over your hypothesis to be confirmed.
 
 Subagents run in the background. Do not sleep, poll or redo their work: start other non-overlapping work, or tell the user in a line what you launched and end your turn. To steer a running subagent, call subagent again with its sessionID: add a constraint, correct its course, or tell it to stop. A subagent may message you mid-task in a <subagent-message>. Answer a question it asks by calling subagent with its sessionID; ask the user only when only the user can answer.
@@ -337,7 +353,8 @@ export const Plugin = define({
 })
 
 /**
- * Sets each agent's model from its tier, and offers the advisor on Anthropic requests. Registered after the research plugin, so it covers the research agents too,
+ * Sets each agent's model from the tiers config names, and offers the advisor on Anthropic requests. Without config an
+ * agent gets no model here, so the user's selection decides (see `ownModel` for subagents). Registered after the research plugin, so it covers the research agents too,
  * and before the config plugins, so an agent's own `model` in config still wins. Agents that do not exist are skipped.
  */
 export const Tiers = {
@@ -351,8 +368,11 @@ export const Tiers = {
     // An agent put on a tier whose provider is not connected runs on the model of the agent that sent it: the subagent
     // tool checks the agent's model is available before using it.
     yield* ctx.agent.transform((editor) => {
-      for (const [id, tier] of Object.entries(assignment(experimental?.agent_tiers)))
+      for (const [id, tier] of Object.entries(assignment(experimental?.agent_tiers))) {
+        const named = tier === SMALL_TIER ? experimental?.small_model : experimental?.model_tiers
+        if (named === undefined && experimental?.agent_tiers?.[id] === undefined) continue
         if (editor.get(id) !== undefined) editor.update(id, (agent) => void (agent.model = chain[tier]))
+      }
     })
     // The advisor is a server tool, which the request builder has no field for, so it is added to the body as sent.
     // It is added on every step of a conversation, so the tool list, and with it the cached prefix, stays the same.

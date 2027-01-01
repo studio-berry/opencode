@@ -352,10 +352,7 @@ impl App {
             return f(agent, &model.provider, &model.id, variant);
         }
         let (provider, id, raw_variant) = pk
-            .catalog
-            .agent_models
-            .get(agent)
-            .filter(|m| !pk.models_loaded() || pk.is_model_available(m))
+            .agent_model(agent)
             .map(|m| {
                 let (p, i) = pk.remembered_speed_parts(&m.provider, &m.id);
                 (p, i, m.variant.as_str())

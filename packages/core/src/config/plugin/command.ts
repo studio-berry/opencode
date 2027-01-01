@@ -14,6 +14,7 @@ import { Location } from "../../location.js"
 import { Model } from "../../model.js"
 import { OrchestratorPlugin } from "../../plugin/orchestrator.js"
 import { Session } from "../../session.js"
+import { SessionStore } from "../../session/store.js"
 import { SubagentJob } from "../../session/subagent-job.js"
 import { ShellSelect } from "../../shell/select.js"
 import { FSUtil } from "@opencode/util/fs-util"
@@ -38,6 +39,7 @@ export const Plugin = define({
     const processes = yield* AppProcess.Service
     const shell = yield* ShellSelect.Service
     const sessions = yield* Session.Service
+    const store = yield* SessionStore.Service
     const agents = yield* Agent.Service
     const models = yield* Model.Service
     const subagents = yield* SubagentJob.Service
@@ -62,11 +64,14 @@ export const Plugin = define({
               Effect.gen(function* () {
                 const agent = command.agent === undefined ? undefined : Agent.ID.make(command.agent)
                 const commandAgent = agent === undefined ? undefined : (yield* ctx.agent.get({ agentID: agent })).data
-                const available = yield* models.available()
-                const experimental = Config.latest(yield* config.entries(), "experimental")
+                const start = {
+                  available: yield* models.available(),
+                  experimental: Config.latest(yield* config.entries(), "experimental"),
+                }
+                // In the same session, only a model set for the agent moves the session off the user's selection.
                 const model =
                   command.model === undefined
-                    ? OrchestratorPlugin.startModel(commandAgent?.model, available, experimental)
+                    ? commandAgent && OrchestratorPlugin.startModel({ ...start, agent: commandAgent, from: undefined })
                     : {
                         id: command.model.model,
                         providerID: command.model.providerID,
@@ -80,14 +85,15 @@ export const Plugin = define({
                 if (subagent ?? commandAgent?.mode === "subagent") {
                   const parent = yield* sessions.get(input.sessionID)
                   const selected = yield* agents.select(agent ?? parent.agent)
+                  const from = parent.model ?? (yield* store.lastModel(parent.id))
                   const child = yield* sessions.create({
                     parentID: parent.id,
                     title: command.description ?? name,
                     agent: selected.id,
                     model:
                       model ??
-                      OrchestratorPlugin.startModel(selected.info?.model, available, experimental) ??
-                      parent.model,
+                      (selected.info && OrchestratorPlugin.startModel({ ...start, agent: selected.info, from })) ??
+                      from,
                   })
                   yield* sessions.prompt({
                     ...input.prompt,
@@ -219,7 +225,8 @@ function evaluateTemplate(
                       (result.output ?? Buffer.concat([result.stdout, result.stderr])).toString("utf8"),
                     ),
                     Effect.mapError(
-                      (error) => new Error(`Shell interpolation failed for ${JSON.stringify(source)}: ${error.message}`),
+                      (error) =>
+                        new Error(`Shell interpolation failed for ${JSON.stringify(source)}: ${error.message}`),
                     ),
                   ),
               { concurrency: 2 },

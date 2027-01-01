@@ -2,8 +2,6 @@ export * as Agents from "./agents.js"
 
 import type { AgentEditor } from "@opencode/plugin/effect/agent"
 import { Agent } from "@opencode/schema/agent"
-import { Model } from "@opencode/schema/model"
-import { Provider } from "@opencode/schema/provider"
 import type { Permission } from "@opencode/schema/permission"
 import { Arm } from "./arm.js"
 import { method, optional } from "./skills.js"
@@ -104,23 +102,6 @@ export function rules(directory: string): Permission.Rule[] {
 }
 
 /**
- * The default models, on the Anthropic API: Sonnet 5.5 for the lead, which plans and checks, Haiku 5.5 for the
- * subagents, which read and write, and the small tier for the critic and reviewer. Core's orchestrator tiers
- * (`experimental.model_tiers`) replace these
- * when it loads, and an agent's `model` in a config file overrides both.
- */
-export const MODELS = {
-  lead: { id: Model.ID.make("claude-sonnet-5-5"), providerID: Provider.ID.make("anthropic") },
-  subagent: { id: Model.ID.make("claude-haiku-5-5"), providerID: Provider.ID.make("anthropic") },
-  /**
-   * Core's small tier (`experimental.small_model`, MiMo 2.6 Flash by default): another family than the Claude tiers, for
-   * the agents that check their work, the critic and the reviewer. While its provider is not
-   * connected, the subagent tool runs them on the lead's model instead, and the record's model receipts show which.
-   */
-  small: { id: Model.ID.make("mimo-v2.6-flash"), providerID: Provider.ID.make("opencode-go") },
-}
-
-/**
  * The orchestrator (core's fork-only default agent) is the lead researcher: a research question in any
  * chat runs this team. The `research` agent stays for a session that should do nothing else.
  */
@@ -152,6 +133,11 @@ export function instructions(
   return full + method(agent)
 }
 
+/**
+ * No agent gets a model here. The lead runs on the model the user selected, and core's orchestrator tiers pick the
+ * team's: the critic and the reviewer take the small tier, another family than the writer's, when the lead runs on a
+ * cloud model. `experimental.model_tiers` and an agent's `model` in config set them by hand.
+ */
 export function install(editor: AgentEditor, directory: string, arm: Arm.Name = Arm.current()) {
   const allowed = rules(directory)
   const lean = arm === "lean"
@@ -171,7 +157,6 @@ export function install(editor: AgentEditor, directory: string, arm: Arm.Name = 
     agent.description =
       "Plans a research question, runs readers over the library, checks gaps and has the writer compose a cited answer."
     agent.mode = "primary"
-    agent.model = MODELS.lead
     agent.system = instructions("research", arm)
     // The team only: a blanket allow also let the lead send the user's own agents, which may run on another provider.
     agent.permissions.push(...allowed, START_RUN, ...TEAM, ...(lean ? optional("research") : []))
@@ -181,7 +166,6 @@ export function install(editor: AgentEditor, directory: string, arm: Arm.Name = 
     agent.description =
       "The pro reader: answers one sub-question, or surveys all of them, from stored sources: searches, adds, reads, quotes and claims."
     agent.mode = "subagent"
-    agent.model = MODELS.subagent
     agent.system = instructions("reader", arm)
     agent.permissions.push(
       ...allowed,
@@ -195,7 +179,6 @@ export function install(editor: AgentEditor, directory: string, arm: Arm.Name = 
     agent.description =
       "The anti reader: tries to break the claims on one or more sub-questions and finds the detractors the answer must recognize."
     agent.mode = "subagent"
-    agent.model = MODELS.small
     agent.system = instructions("critic", arm)
     agent.permissions.push(
       ...allowed,
@@ -208,7 +191,6 @@ export function install(editor: AgentEditor, directory: string, arm: Arm.Name = 
     agent.name = Agent.Name.make("Writer")
     agent.description = "Composes the answer from claims. Cannot search or read documents."
     agent.mode = "subagent"
-    agent.model = MODELS.subagent
     agent.system = instructions("writer", arm)
     agent.permissions.push(...WRITER_RULES, ...(lean ? optional("writer") : []))
   })
@@ -217,7 +199,6 @@ export function install(editor: AgentEditor, directory: string, arm: Arm.Name = 
     agent.description =
       "Reviews a composed answer as an outside referee, on another model family: findings on sentences, each resting on the record. Advisory."
     agent.mode = "subagent"
-    agent.model = MODELS.small
     agent.system = instructions("reviewer", arm)
     // The writer's rules: the research tools only, sealed after config like the writer's (Team.seal).
     agent.permissions.push(...WRITER_RULES, ...(lean ? optional("reviewer") : []))

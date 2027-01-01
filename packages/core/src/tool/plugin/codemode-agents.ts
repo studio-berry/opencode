@@ -380,6 +380,10 @@ export const Plugin = {
 
     type Execution = Parameters<CodeModeAgents.Implementation["llm"]>[1]
 
+    /** The session's model, or the one its last step ran on when it never named one. */
+    const modelOf = (session: SessionSchema.Info) =>
+      session.model || !store ? Effect.succeed(session.model) : store.lastModel(session.id)
+
     const prepareChild = (
       input: {
         readonly agent?: string
@@ -403,14 +407,16 @@ export const Plugin = {
           save: [info.id],
           ...Permission.invocation(execution),
         })
+        const from = yield* modelOf(parent)
         const model =
           input.model === undefined
-            ? (OrchestratorPlugin.startModel(
-                info.model,
-                yield* models.available(),
-                Config.latest(yield* config.entries(), "experimental"),
-              ) ?? parent.model)
-            : yield* resolveModelRef(models, input.model)
+            ? (OrchestratorPlugin.startModel({
+                agent: info,
+                from,
+                available: yield* models.available(),
+                experimental: Config.latest(yield* config.entries(), "experimental"),
+              }) ?? from)
+            : yield* resolveModelRef(models, input.model, from)
         return { parent, info, model }
       })
 
@@ -762,7 +768,7 @@ export const Plugin = {
       const parent = yield* sessions.get(execution.sessionID)
       const model = yield* lowVariant(
         models,
-        input.model === undefined ? parent.model : yield* resolveModelRef(models, input.model),
+        input.model === undefined ? parent.model : yield* resolveModelRef(models, input.model, yield* modelOf(parent)),
       )
       const agent = parent.agent ?? Agent.defaultID
       const selected = yield* context.resolveModel(model === undefined ? parent : { ...parent, model }, {

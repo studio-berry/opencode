@@ -17,6 +17,7 @@ mod chrome;
 pub mod dialog;
 pub mod drawer;
 pub mod effort;
+mod fallback;
 pub mod flyout;
 pub mod go_badge;
 pub mod go_meter;
@@ -490,55 +491,6 @@ impl Pickers {
         }
         cat.provider_order.iter().any(|id| id != "opencode")
             || cat.models.has_non_free_for_provider("opencode")
-    }
-
-    /// Desktop's model when neither the session nor its agent names one (`selection.tsx:366-404`):
-    /// the configured model, else the most recent pick, else OpenCode Go's first model (the server
-    /// lists the preferred ones first), else the first model of the first connected provider
-    /// (preferring non-speed entries), each only while a connected provider lists it, with its
-    /// remembered speed applied.
-    pub fn fallback_model(&self) -> Option<ModelRef> {
-        self.fallback_model_ref().map(|(provider, id, variant)| ModelRef {
-            id: id.to_owned(),
-            provider: provider.to_owned(),
-            variant: variant.to_owned(),
-        })
-    }
-
-    /// Borrowed `(provider, id, variant)` form of [`Self::fallback_model`] (zero-allocation when
-    /// `"{provider}:{id}"` is `<= 128` bytes; falls back to a heap `String` via `with_model_key`
-    /// for longer keys).
-    pub fn fallback_model_ref(&self) -> Option<(&str, &str, &str)> {
-        fn pick(m: &Model) -> (&str, &str, &str) {
-            (m.provider(), m.id(), "")
-        }
-        let cat = &*self.catalog;
-        let connected = |provider: &str| cat.provider_order.is_empty() || cat.provider_order.iter().any(|p| p == provider);
-        let configured = cat
-            .configured
-            .as_ref()
-            .filter(|c| connected(&c.provider) && cat.models.find_first_ref(&c.provider, &c.id).is_some())
-            .map(|c| (c.provider.as_str(), c.id.as_str(), c.variant.as_str()));
-        configured
-            .or_else(|| {
-                self.prefs
-                    .recent
-                    .iter()
-                    .find_map(|k| {
-                        let std_key = self.standard_key_ref(k);
-                        cat.models.find_key(std_key).filter(|m| connected(m.provider()))
-                    })
-                    .map(pick)
-            })
-            .or_else(|| cat.models.first_for_provider("opencode-go").filter(|m| connected(m.provider())).map(pick))
-            .or_else(|| match cat.provider_order.is_empty() {
-                true => cat.models.iter().find(|m| !m.is_speed()).or_else(|| cat.models.first()).map(pick),
-                false => cat.provider_order.iter().find_map(|p| cat.models.first_for_provider(p.as_str())).map(pick),
-            })
-            .map(|(provider, id, variant)| {
-                let (provider, id) = self.remembered_speed_parts(provider, id);
-                (provider, id, variant)
-            })
     }
 
     /// Lights the row `key` (Desktop's `list.setActive`).

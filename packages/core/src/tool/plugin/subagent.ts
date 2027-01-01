@@ -13,6 +13,7 @@ import { Permission } from "../../permission.js"
 import { OrchestratorPlugin } from "../../plugin/orchestrator.js"
 import { Session } from "../../session.js"
 import { SessionSchema } from "../../session/schema.js"
+import { SessionStore } from "../../session/store.js"
 import { SubagentDepth } from "../../session/subagent-depth.js"
 import { SubagentJob } from "../../session/subagent-job.js"
 
@@ -62,6 +63,7 @@ export const Plugin = {
   id: "opencode.tool.subagent",
   effect: Effect.fn("SubagentTool.Plugin")(function* (ctx: Context) {
     const sessions = yield* Session.Service
+    const store = yield* SessionStore.Service
     const jobs = yield* Job.Service
     const agents = yield* Agent.Service
     const config = yield* Config.Service
@@ -70,13 +72,15 @@ export const Plugin = {
     const subagents = yield* SubagentJob.Service
 
     // Fork-only: "small" names the small tier (`experimental.small_model`), as `experimental.agent_tiers` does.
-    const resolveModel = (input: string) =>
+    const resolveModel = (input: string, from: Model.Ref | undefined) =>
       input === OrchestratorPlugin.SMALL_TIER
         ? Effect.flatMap(config.entries(), (entries) => {
-            const ref = OrchestratorPlugin.small(Config.latest(entries, "experimental")?.small_model)
-            return resolveModelRef(models, `${ref.providerID}/${ref.id}`)
+            const configured = Config.latest(entries, "experimental")?.small_model
+            const ref = OrchestratorPlugin.small(configured)
+            // A small model the user set in config is their selection, whatever the session runs on.
+            return resolveModelRef(models, `${ref.providerID}/${ref.id}`, configured === undefined ? from : undefined)
           })
-        : resolveModelRef(models, input)
+        : resolveModelRef(models, input, from)
 
     yield* ctx.tool
       .transform((editor) =>
@@ -142,12 +146,15 @@ export const Plugin = {
                 return yield* new ToolFailure({
                   message: `Session ${existing.id} is a closed Code Mode agent() child and can't be continued. Start a new subagent instead (omit sessionID).`,
                 })
-              const override = input.model === undefined ? undefined : yield* resolveModel(input.model)
-              const own = OrchestratorPlugin.ownModel(
-                agent.model,
-                yield* models.available(),
-                Config.latest(yield* config.entries(), "experimental"),
-              )
+              // A session that never named a model keeps its subagents on the one its last step ran on.
+              const from = parent.model ?? (yield* store.lastModel(parent.id))
+              const override = input.model === undefined ? undefined : yield* resolveModel(input.model, from)
+              const own = OrchestratorPlugin.ownModel({
+                agent,
+                from,
+                available: yield* models.available(),
+                experimental: Config.latest(yield* config.entries(), "experimental"),
+              })
               // Continuing with a different agent switches the child, mirroring create semantics
               // where an explicit model wins over the agent's configured model, which wins over the inherited one.
               if (existing !== undefined) {
@@ -165,9 +172,7 @@ export const Plugin = {
 
               // A subagent is an independent conversation; don't implicitly inherit persistent reasoning.
               const inherited =
-                parent.model?.variant === "persistent"
-                  ? Model.Ref.make({ id: parent.model.id, providerID: parent.model.providerID })
-                  : parent.model
+                from?.variant === "persistent" ? Model.Ref.make({ id: from.id, providerID: from.providerID }) : from
               const model = override ?? own ?? inherited
               const child =
                 existing ??
@@ -279,8 +284,9 @@ export const Plugin = {
 export const resolveModelRef = Effect.fn("SubagentTool.resolveModel")(function* (
   models: Model.Interface,
   input: string,
+  from?: Model.Ref,
 ) {
-  return yield* Model.resolveRef(models, input).pipe(
+  return yield* Model.resolveRef(models, input, from).pipe(
     Effect.mapError((error) => new ToolFailure({ message: error.reason })),
   )
 })

@@ -22,25 +22,45 @@ as for Plan.
 With the `research` flag on, the orchestrator is also the lead researcher: a research question in any chat runs the
 reader, critic and writer team (see [research.md](research.md)).
 
+## Which model runs
+
+Selecting a cloud model is the consent to use it, so there is no extra prompt per run, and nothing moves a session from
+a local model to a cloud one by itself. Connecting a key selects nothing. A chat starts on the first of these:
+
+1. The model picked for the chat.
+2. The `model` set in config, on the agent or for everything.
+3. The model used last, local or cloud.
+4. A local model, when one is available.
+
+With none of them, the chat asks for a model. A selected local model that is gone, such as when its app is closed, never
+gives way to a cloud model: another local model takes over, or the chat asks. A session that already runs on a local
+model fails by name instead.
+
+LM Studio and Ollama models count as local, and so does any provider whose address is on this machine or a private
+network. The models Ollama runs in its own cloud do not (`isLocal` in `packages/core/src/model.ts`).
+
+An agent on a local model can't name a cloud model for a subagent, a script, a new session, an automation, or a
+generated image or video. Setting that model in config is a selection, so it still works.
+
 ## Model tiers
 
-Agents get their model by tier, from the lead down:
+Agents are grouped in tiers, from the lead down. The defaults of the subagent tiers apply only in a session that runs on
+a cloud model; in a session on a local model, subagents run on the session's model:
 
 | Tier                | Agents                                                             | Default                                  |
 | ------------------- | ------------------------------------------------------------------ | ---------------------------------------- |
-| 0, lead             | `orchestrator`, `build`, `plan`, `research`, `loop`, `loop-critic` | `anthropic/claude-sonnet-5-5`            |
+| 0, lead             | `orchestrator`, `build`, `plan`, `research`, `loop`, `loop-critic` | the model selected for the session       |
 | 1, deep subagents   | `general`, `writer`                                                | `anthropic/claude-haiku-5-5`             |
 | 2, narrow subagents | `explore`, `reader`                                                | the tier-1 model unless a third is given |
 | `small`             | `critic`, `reviewer`                                               | `opencode-go/mimo-v2.6-flash`            |
 
-Swap the chain with `experimental.model_tiers`, lead first. A missing tier takes the one above it, and entries that are
+Set the chain with `experimental.model_tiers`, lead first. It then applies to every session, local ones included. A missing tier takes the one above it, and entries that are
 not `providerID/modelID` are skipped. An agent's own `model` in config still wins.
 
 ### With an OpenCode Go key
 
-While no tier model's provider is connected, a chat runs on the default model instead: the configured `model`, else the
-model used last, else the first one available. With OpenCode Go connected, these come first, and the first one Go still
-offers is the default (`PREFERRED_GO` in `packages/core/src/model.ts`):
+With OpenCode Go connected, these models lead the list, and the desktop app's key setup selects the first one Go still
+offers ahead of time (`PREFERRED_GO` in `packages/core/src/model.ts`). Starting from that setup selects it:
 
 | Order | Model                    | Id                                |
 | ----- | ------------------------ | --------------------------------- |
@@ -54,7 +74,7 @@ the subagent tool, a Code Mode script, a command or an automation starts it. The
 small tier, which is a Go model. A `model` set on an agent in config is kept by scripts, commands and automations, so a
 missing one still fails by name.
 
-This picks the starting model only. A chat does not move to the next one when a request fails or a usage limit is hit.
+This is the starting model only. A chat does not move to the next one when a request fails or a usage limit is hit.
 
 ### The small tier
 

@@ -294,10 +294,7 @@ pub trait PickerHost: Sized + 'static {
             return self.with_inherited(Selection { model, agent, effort: Effort::Chosen });
         }
         let model = pk
-            .catalog
-            .agent_models
-            .get(&agent)
-            .filter(|m| !pk.models_loaded() || pk.is_model_available(m))
+            .agent_model(&agent)
             .cloned()
             .map(|m| pk.with_remembered_speed(m))
             .or_else(|| self.picker_fallback_model())

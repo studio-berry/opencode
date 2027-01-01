@@ -249,7 +249,8 @@ export const Plugin = {
         configured: config
           .entries()
           .pipe(Effect.map((entries) => MediaModel.configuredModel(videoGenerate(entries)))),
-        providerID: ctx.session.get({ sessionID }).pipe(Effect.map((session) => session.model?.providerID)),
+        models,
+        session: ctx.session.get({ sessionID }).pipe(Effect.map((session) => session.model)),
       })
     })
 
