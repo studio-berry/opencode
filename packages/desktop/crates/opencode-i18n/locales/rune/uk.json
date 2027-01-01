@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "Оголошувати стан чату та вмикати підтримку програми читання з екрана або визначати автоматично",
   "rune.overview.review": "Готово до перевірки",
   "rune.overview.artifacts": "Останні артефакти",
-  "rune.overview.finished": "Завершено, ще не відкрито"
+  "rune.overview.finished": "Завершено, ще не відкрито",
+  "rune.thread.work": "Робота",
+  "rune.composer.loop": "Цикл",
+  "rune.thread.messaged": "Повідомлення для",
+  "rune.thread.from": "Від",
+  "rune.thread.view": "Переглянути гілку",
+  "rune.thread.viewChat": "Переглянути чат"
 }

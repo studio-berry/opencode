@@ -43,7 +43,7 @@ fn pick_model(s: &mut App, scope: String, key: &str, provider: String, id: Strin
     } else if let Some(pick) = s.composer_ext.pickers.selections.get(&scope).cloned() {
         s.with_inherited(pick)
     } else {
-        let agent = s.composer_ext.pickers.effective_agent(session.map_or("", |i| i.agent.as_str()), s.settings.show_agent).to_owned();
+        let agent = s.composer_ext.pickers.effective_agent(session.map_or("", |i| i.agent.as_str()), s.agent_enabled_for(&scope)).to_owned();
         let effort = if session.and_then(|i| i.model.as_deref()).is_some_and(|m| !m.id.is_empty()) {
             opencode_pickers::Effort::Chosen
         } else {
@@ -446,6 +446,7 @@ impl App {
         }
         split::close_mcp_for_server(self, key, permanent, tx);
         crate::session::media::forget_server(self, key, permanent);
+        crate::session::checklist::reconnected(self);
         crate::automations::source::forget_server(self, key, permanent);
         self.forget_server_queues(key);
         self.forget_server_jobs(key);

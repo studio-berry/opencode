@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "Umumkan status obrolan dan aktifkan dukungan pembaca layar, atau deteksi secara otomatis",
   "rune.overview.review": "Siap ditinjau",
   "rune.overview.artifacts": "Artefak terbaru",
-  "rune.overview.finished": "Selesai, belum dibuka"
+  "rune.overview.finished": "Selesai, belum dibuka",
+  "rune.thread.work": "Kerja",
+  "rune.composer.loop": "Loop",
+  "rune.thread.messaged": "Pesan ke",
+  "rune.thread.from": "Dari",
+  "rune.thread.view": "Lihat utas",
+  "rune.thread.viewChat": "Lihat obrolan"
 }

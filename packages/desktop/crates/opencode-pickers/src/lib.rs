@@ -357,17 +357,16 @@ impl Pickers {
     /// through the same default (`packages/app/src/providers/models/selection.tsx:425-430`,
     /// `packages/app/src/providers/models/agent.ts:5-7`). The server puts the configured
     /// `default_agent` first in `/api/agent` (`packages/core/src/agent.ts:53-70`), falling back
-    /// to `build` and then the first selectable primary agent; when agent switching is disabled,
-    /// `build` is preferred when available.
+    /// to `build` and then the first selectable primary agent. Where agents can't be switched
+    /// (`agent_enabled` false: every chat that isn't a thread) that first one runs whatever a
+    /// listed agent the session or a saved pick names, except a loop already going in the chat.
     pub fn effective_agent<'a>(&'a self, agent: &'a str, agent_enabled: bool) -> &'a str {
-        if !agent.is_empty() {
-            return agent;
+        let agents = &self.catalog.agents;
+        let default = agents.first().map_or("build", String::as_str);
+        if agent.is_empty() || (!agent_enabled && agent != "loop" && agents.iter().any(|a| a == agent)) {
+            return default;
         }
-        let cat = &*self.catalog;
-        if !agent_enabled && cat.agents.iter().any(|a| a == "build") {
-            return "build";
-        }
-        cat.agents.first().map_or("build", String::as_str)
+        agent
     }
 
     pub(crate) fn manage_search_mut(&mut self) -> Option<&mut TextEdit> {

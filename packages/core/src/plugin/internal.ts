@@ -114,9 +114,11 @@ import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
 import { BrowsePlugin } from "./browse.js"
+import { ChecklistPlugin } from "./checklist.js"
 import { CommandPlugin } from "./command.js"
 import { IdentityPlugin } from "./identity.js"
 import { OrchestratorPlugin } from "./orchestrator.js"
+import { ThreadsPlugin } from "./threads.js"
 import { LoopPlugin } from "./loop.js"
 import { GoalPlugin } from "./goal.js"
 import { ForkNoticePlugin } from "./fork-notice.js"
@@ -348,8 +350,12 @@ const pre = [
   ShellTool.Plugin,
   SkillTool.Plugin,
   SubagentTool.Plugin,
+  // Fork-only: threads of one chat list and message each other.
+  ThreadsPlugin.Plugin,
   CodeModeAgentsPlugin.Plugin,
   TodoTool.Plugin,
+  // Fork-only: the task checklist clients show. After TodoTool, whose tool it replaces.
+  ChecklistPlugin.Plugin,
   WebSearchTool.Plugin,
   WriteTool.Plugin,
   Research,

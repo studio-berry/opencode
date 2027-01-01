@@ -200,6 +200,7 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             }
             s.windows_forgotten();
             crate::session::media::invalidate(s, None);
+            crate::session::checklist::reconnected(s);
             crate::start_location::ask_on_connect(s);
             crate::location_missing::reconnected(s, tx);
             s.sidebar_inbox.branches.reconnected(&active_server);

@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "الإعلان عن حالة المحادثة وتفعيل دعم قارئ الشاشة، أو الاكتشاف تلقائيًا",
   "rune.overview.review": "جاهز للمراجعة",
   "rune.overview.artifacts": "أحدث المخرجات",
-  "rune.overview.finished": "اكتمل، ولم يُفتح بعد"
+  "rune.overview.finished": "اكتمل، ولم يُفتح بعد",
+  "rune.thread.work": "عمل",
+  "rune.composer.loop": "حلقة",
+  "rune.thread.messaged": "رسالة إلى",
+  "rune.thread.from": "من",
+  "rune.thread.view": "عرض سلسلة المحادثة",
+  "rune.thread.viewChat": "عرض المحادثة"
 }

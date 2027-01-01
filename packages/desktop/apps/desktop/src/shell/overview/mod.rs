@@ -38,6 +38,9 @@ struct Overview {
 /// Idle sessions listed at first, and added by each Show more.
 const IDLE_PAGE: usize = 30;
 
+/// Chats whose threads are read when the overview opens.
+const CHATS_WITH_THREADS: usize = 8;
+
 enum Event<'a> {
     ShowAll,
     ShowProject(&'a ServerKey, &'a str),
@@ -104,6 +107,23 @@ pub(crate) fn home_active(s: &App) -> bool {
 pub(crate) fn open(s: &mut App, server: &ServerKey, project: &str, tx: &mut Tx) {
     s.open_home(tx);
     s.kernel.slots.get_mut(&HOME_SHOWS).step(Event::ShowProject(server, project));
+    list_threads(s, server, project);
+}
+
+/// Asks for the threads of the project's latest chats: the session list at launch holds chats only.
+fn list_threads(s: &mut App, server: &ServerKey, project: &str) {
+    let (input, _) = crate::shell::navigation::cached_view(s);
+    let mut chats: Vec<_> = input
+        .sessions
+        .iter()
+        .filter(|n| n.server == *server && n.parent_id.is_none() && !n.archived && n.project_id.as_deref() == Some(project))
+        .collect();
+    chats.sort_by_key(|n| std::cmp::Reverse(n.activity));
+    crate::servers::runtime::with_server_no_snap(s, server, |s| {
+        for chat in chats.iter().take(CHATS_WITH_THREADS) {
+            s.list_children(&chat.id);
+        }
+    });
 }
 
 impl App {

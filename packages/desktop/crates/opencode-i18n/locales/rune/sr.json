@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "Објављуј статус ћаскања и укључи подршку за читач екрана или откриј аутоматски",
   "rune.overview.review": "Спремно за преглед",
   "rune.overview.artifacts": "Недавни артефакти",
-  "rune.overview.finished": "Завршено, још није отворено"
+  "rune.overview.finished": "Завршено, још није отворено",
+  "rune.thread.work": "Рад",
+  "rune.composer.loop": "Петља",
+  "rune.thread.messaged": "Порука за",
+  "rune.thread.from": "Од",
+  "rune.thread.view": "Прикажи нит",
+  "rune.thread.viewChat": "Прикажи ћаскање"
 }

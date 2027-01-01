@@ -343,12 +343,15 @@ describe("OrchestratorPlugin", () => {
     Effect.gen(function* () {
       const { hooks } = yield* install()
       const base = SessionSystemPrompt.BASE_PROMPT
-      const head = `${base}\n\n${OrchestratorPlugin.PROMPT}`
+      const head = `${base}\n\n${OrchestratorPlugin.prompt(false)}`
       const plain = request(parentID, OrchestratorPlugin.ID, base)
       yield* Effect.forEach(hooks, (hook) => hook(plain))
       expect(plain.system[0]!.text).toBe(head)
       // Code Mode's catalog never lists subagent; the model must still know it can call it (live test A3).
-      expect(OrchestratorPlugin.PROMPT).toContain("never from inside an execute script")
+      expect(head).toContain("never from inside an execute script")
+      // Loop mode is off here, so the model must not hear of a thread it cannot start.
+      expect(head).not.toContain("- loop:")
+      expect(OrchestratorPlugin.prompt(true)).toContain("- loop:")
       // A request whose system is reused must not get the prompt twice.
       yield* Effect.forEach(hooks, (hook) => hook(plain))
       expect(plain.system[0]!.text).toBe(head)

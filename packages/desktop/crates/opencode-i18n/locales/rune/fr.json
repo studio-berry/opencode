@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "Annoncer l’état du chat et activer la prise en charge du lecteur d’écran, ou détecter automatiquement",
   "rune.overview.review": "Prêt à relire",
   "rune.overview.artifacts": "Artefacts récents",
-  "rune.overview.finished": "Terminé, pas encore ouvert"
+  "rune.overview.finished": "Terminé, pas encore ouvert",
+  "rune.thread.work": "Travail",
+  "rune.composer.loop": "Boucle",
+  "rune.thread.messaged": "Message à",
+  "rune.thread.from": "De",
+  "rune.thread.view": "Voir le fil",
+  "rune.thread.viewChat": "Voir le chat"
 }

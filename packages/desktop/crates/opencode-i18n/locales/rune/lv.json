@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "Paziņot tērzēšanas statusu un iespējot ekrāna lasītāja atbalstu vai noteikt automātiski",
   "rune.overview.review": "Gatavs pārskatīšanai",
   "rune.overview.artifacts": "Jaunākie rezultāti",
-  "rune.overview.finished": "Pabeigts, vēl nav atvērts"
+  "rune.overview.finished": "Pabeigts, vēl nav atvērts",
+  "rune.thread.work": "Darbs",
+  "rune.composer.loop": "Cikls",
+  "rune.thread.messaged": "Ziņojuma saņēmējs",
+  "rune.thread.from": "No",
+  "rune.thread.view": "Skatīt pavedienu",
+  "rune.thread.viewChat": "Skatīt tērzēšanu"
 }

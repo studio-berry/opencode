@@ -17,6 +17,7 @@ pub(crate) const ORDER: &[&str] = &[
     "Composer/Activity capsule, rapid shells",
     "Composer/Activity list, long rows",
     "Composer/Todo pill",
+    "Composer/Task checklist",
     "Composer/Location unavailable",
     "Composer/New session",
     "Question dock/Question",

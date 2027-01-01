@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "කතාබස් තත්ත්වය නිවේදනය කර තිර කියවන සහාය සබල කරන්න, නැතහොත් ස්වයංක්‍රීයව හඳුනාගන්න",
   "rune.overview.review": "සමාලෝචනයට සූදානම්",
   "rune.overview.artifacts": "මෑත ප්‍රතිඵල",
-  "rune.overview.finished": "අවසන්, තවම විවෘත කර නැත"
+  "rune.overview.finished": "අවසන්, තවම විවෘත කර නැත",
+  "rune.thread.work": "වැඩ",
+  "rune.composer.loop": "ලූපය",
+  "rune.thread.messaged": "පණිවිඩය ලබන්නා",
+  "rune.thread.from": "එවූයේ",
+  "rune.thread.view": "නූල බලන්න",
+  "rune.thread.viewChat": "කතාබස් බලන්න"
 }

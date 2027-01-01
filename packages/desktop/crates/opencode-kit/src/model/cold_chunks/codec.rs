@@ -13,7 +13,7 @@ use crate::model::preview::{
 };
 use crate::model::{
     Assistant, AssistantCold, Compaction, CompactionStatus, Finished, Message, Notice, NoticeKind,
-    OptTimestamp, Outcome, PackedTokens, Part, Parts, ProseText, ReasoningText, Retry, ShellFinished, StepError, TextPhase,
+    OptTimestamp, Outcome, PackedTokens, Part, Parts, ProseText, ReasoningText, Retry, SessionMessage, ShellFinished, StepError, TextPhase,
     ToolPart, ToolPayload, ToolStatus, intern_agent, intern_tool_name,
 };
 
@@ -319,6 +319,11 @@ pub(in crate::model) fn write_notice_core(w: &mut W, Notice { id, kind }: &Notic
             }
         }
         NoticeKind::Text(t) => { w.push(6); w.s(t); }
+        NoticeKind::Message(m) => {
+            let SessionMessage { session, title, agent, body } = m.as_ref();
+            let end = if lossless_cold { body.len() } else { body.floor_char_boundary(body.len().min(INLINE_MAX)) };
+            w.push(15); w.s(session); w.s(title); w.s(agent); w.s(&body[..end]);
+        }
         NoticeKind::Idle(None) => w.push(7),
         NoticeKind::Idle(Some(pair)) => { w.push(13); write_step_error(w, &pair.0); w.i(pair.1); }
         NoticeKind::Job { id, description, script, required, body } if lossless_cold => {
@@ -373,6 +378,9 @@ pub(in crate::model) fn read_notice_core(r: &mut R<'_>, lossless_cold: bool) -> 
             NoticeKind::Finished(Finished { agent, subagent, outcome, data, required, shell, child, shell_result })
         }
         6 => NoticeKind::Text(r.s()?),
+        15 => NoticeKind::Message(Box::new(SessionMessage {
+            session: r.str_slice()?.into(), title: r.str_slice()?.into(), agent: r.str_slice()?.into(), body: r.str_slice()?.into(),
+        })),
         7 => NoticeKind::Idle(None),
         13 => NoticeKind::Idle(Some(Box::new((read_step_error(r, !lossless_cold)?, r.i()?)))),
         8 if lossless_cold => {

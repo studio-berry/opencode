@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "Boða frá kjattstøðu og virkja stuðul til skíggjalesara, ella finn sjálvvirkandi",
   "rune.overview.review": "Klárt til eftirkannan",
   "rune.overview.artifacts": "Nýggj úrslit",
-  "rune.overview.finished": "Liðugt, ikki latið upp enn"
+  "rune.overview.finished": "Liðugt, ikki latið upp enn",
+  "rune.thread.work": "Arbeiði",
+  "rune.composer.loop": "Loop",
+  "rune.thread.messaged": "Boð til",
+  "rune.thread.from": "Frá",
+  "rune.thread.view": "Vís tráð",
+  "rune.thread.viewChat": "Vís kjak"
 }

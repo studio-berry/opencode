@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "A csevegés állapotának felolvasása és a képernyőolvasó támogatásának bekapcsolása, vagy automatikus felismerés",
   "rune.overview.review": "Áttekintésre kész",
   "rune.overview.artifacts": "Legutóbbi eredmények",
-  "rune.overview.finished": "Kész, még nincs megnyitva"
+  "rune.overview.finished": "Kész, még nincs megnyitva",
+  "rune.thread.work": "Munka",
+  "rune.composer.loop": "Ciklus",
+  "rune.thread.messaged": "Üzenet címzettje",
+  "rune.thread.from": "Feladó",
+  "rune.thread.view": "Szál megtekintése",
+  "rune.thread.viewChat": "Csevegés megtekintése"
 }

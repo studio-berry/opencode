@@ -243,7 +243,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
     let must_show = family::must_show(input, &requests, &children);
     let listed_below = |idx: usize| -> bool {
         let s = &input.sessions[idx];
-        must_show[idx] || status_of(idx, s) == Status::Working || s.running_children > 0
+        must_show[idx] || s.thread.is_some() || status_of(idx, s) == Status::Working || s.running_children > 0
     };
 
     let flatten = FlattenCtx { input, children: &children, must_show: &must_show, listed_below: &listed_below, cmp_recent: &cmp_recent };

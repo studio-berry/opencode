@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "ປະກາດສະຖານະການສົນທະນາ ແລະ ເປີດໃຊ້ການຮອງຮັບໂປຣແກຣມອ່ານໜ້າຈໍ, ຫຼື ກວດຈັບອັດຕະໂນມັດ",
   "rune.overview.review": "ພ້ອມສຳລັບການກວດ",
   "rune.overview.artifacts": "ຜົນງານຫຼ້າສຸດ",
-  "rune.overview.finished": "ສຳເລັດແລ້ວ, ຍັງບໍ່ໄດ້ເປີດ"
+  "rune.overview.finished": "ສຳເລັດແລ້ວ, ຍັງບໍ່ໄດ້ເປີດ",
+  "rune.thread.work": "ວຽກ",
+  "rune.composer.loop": "ລູບ",
+  "rune.thread.messaged": "ຂໍ້ຄວາມເຖິງ",
+  "rune.thread.from": "ຈາກ",
+  "rune.thread.view": "ເບິ່ງເທຣດ",
+  "rune.thread.viewChat": "ເບິ່ງແຊັດ"
 }

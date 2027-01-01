@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "הכרזת מצב הצ׳אט והפעלת תמיכה בקורא מסך, או זיהוי אוטומטי",
   "rune.overview.review": "מוכן לסקירה",
   "rune.overview.artifacts": "תוצרים אחרונים",
-  "rune.overview.finished": "הסתיים, עדיין לא נפתח"
+  "rune.overview.finished": "הסתיים, עדיין לא נפתח",
+  "rune.thread.work": "עבודה",
+  "rune.composer.loop": "לולאה",
+  "rune.thread.messaged": "הודעה אל",
+  "rune.thread.from": "מאת",
+  "rune.thread.view": "הצגת השרשור",
+  "rune.thread.viewChat": "הצגת הצ׳אט"
 }

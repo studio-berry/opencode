@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "Najavljaj stanje klepeta in omogoči podporo za bralnik zaslona ali zaznaj samodejno",
   "rune.overview.review": "Pripravljeno za pregled",
   "rune.overview.artifacts": "Nedavni izdelki",
-  "rune.overview.finished": "Končano, še ni odprto"
+  "rune.overview.finished": "Končano, še ni odprto",
+  "rune.thread.work": "Delo",
+  "rune.composer.loop": "Zanka",
+  "rune.thread.messaged": "Sporočilo za",
+  "rune.thread.from": "Od",
+  "rune.thread.view": "Prikaži nit",
+  "rune.thread.viewChat": "Prikaži klepet"
 }

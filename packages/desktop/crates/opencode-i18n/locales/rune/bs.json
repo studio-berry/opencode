@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "Najavi status razgovora i uključi podršku za čitač ekrana ili otkrij automatski",
   "rune.overview.review": "Spremno za pregled",
   "rune.overview.artifacts": "Nedavni artefakti",
-  "rune.overview.finished": "Završeno, još nije otvoreno"
+  "rune.overview.finished": "Završeno, još nije otvoreno",
+  "rune.thread.work": "Rad",
+  "rune.composer.loop": "Petlja",
+  "rune.thread.messaged": "Poruka za",
+  "rune.thread.from": "Od",
+  "rune.thread.view": "Prikaži nit",
+  "rune.thread.viewChat": "Prikaži razgovor"
 }

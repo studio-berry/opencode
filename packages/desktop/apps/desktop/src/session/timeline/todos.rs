@@ -126,6 +126,9 @@ pub fn sync(s: &mut App, now: f64, tx: &mut Tx) -> bool {
 }
 
 pub fn pill(s: &App, p: &Pal, id: &str) -> Option<El> {
+    if crate::session::checklist::shows(s, id) {
+        return None;
+    }
     split::todos_pill(s, p, id)
 }
 
@@ -142,6 +145,7 @@ impl Feature<App> for TimelineExtrasFeature {
     }
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
+        crate::session::checklist::register(builder);
         // `use-session-commands.tsx:711-722`: its title says what it will do.
         builder.add_command(
             CommandEntry::<App>::from_key(

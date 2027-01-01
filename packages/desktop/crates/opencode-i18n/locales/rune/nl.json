@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "Chatstatus aankondigen en ondersteuning voor schermlezers inschakelen, of automatisch detecteren",
   "rune.overview.review": "Klaar voor beoordeling",
   "rune.overview.artifacts": "Recente artefacten",
-  "rune.overview.finished": "Klaar, nog niet geopend"
+  "rune.overview.finished": "Klaar, nog niet geopend",
+  "rune.thread.work": "Werk",
+  "rune.composer.loop": "Loop",
+  "rune.thread.messaged": "Bericht aan",
+  "rune.thread.from": "Van",
+  "rune.thread.view": "Thread bekijken",
+  "rune.thread.viewChat": "Chat bekijken"
 }

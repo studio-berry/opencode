@@ -106,7 +106,7 @@ const activate = Effect.gen(function* () {
 })
 
 describe("PluginInternal flags", () => {
-  it.live("turns flagged built-in tools on for a dev-channel server with no config while keeping todo off", () =>
+  it.live("turns flagged built-in tools on for a dev-channel server with no config, with the checklist's todo tool", () =>
     Effect.gen(function* () {
       const directory = yield* tmpdirScoped()
       const locations = yield* LocationServiceMap.Service
@@ -126,7 +126,8 @@ describe("PluginInternal flags", () => {
       expect(registered).toContain("opencode_artifact_create")
       expect(registered).toContain("shell")
       expect(registered).toContain("opencode_session_interrupt")
-      expect(registered).not.toContain(TodoTool.name)
+      // Fork-only: the checklist plugin is on by default and brings its own version, whatever the `todo` flag says.
+      expect(registered).toContain(TodoTool.name)
       expect(direct).not.toContain("shell")
     }).pipe(Effect.provideService(Flag.Overrides, undefined)),
   )

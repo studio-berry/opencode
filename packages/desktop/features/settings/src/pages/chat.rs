@@ -86,19 +86,8 @@ pub(crate) const DEFAULT_PREFERENCES: &[PreferenceRow] = &[
     .keywords("permissions approve allow auto accept default"),
 ];
 
-/// Composer controls: agent picker, follow-up delivery, and background activity placement.
+/// Composer controls: follow-up delivery, and background activity placement.
 pub(crate) const COMPOSER_PREFERENCES: &[PreferenceRow] = &[
-    PreferenceRow::switch(
-        PreferencePage::Chat,
-        PreferenceKey::new("settings-show-custom-agents", "show-agent"),
-        key!("settings.general.row.showCustomAgents.title"),
-        key!("settings.general.row.showCustomAgents.description"),
-        |s| s.show_agent,
-        |x, on| x.show_agent = on,
-    )
-    .section(COMPOSER)
-    .keywords("show agent picker switcher build plan")
-    .omit_search_description(),
     PreferenceRow::choice::<FollowUp>(
         PreferencePage::Chat,
         PreferenceKey::new("settings-follow-up-behavior", "settings-follow-up-behavior-select"),

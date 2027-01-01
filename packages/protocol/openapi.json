@@ -22972,6 +22972,9 @@
                 "minimum": 0,
                 "maximum": 9007199254740991
               },
+              "checklist": {
+                "type": "boolean"
+              },
               "model_tiers": {
                 "type": "array",
                 "items": {

@@ -130,7 +130,8 @@ pub struct NavigationSettings {
     pub show_count: bool,
     pub row_actions: Vec<RowAction>,
     pub hide_action: HideAction,
-    /// Always off: the menu doesn't offer subagents, so a saved value is ignored.
+    /// Always on: a chat's threads list under it. The menu doesn't offer this, so a saved value is
+    /// ignored.
     pub subagents: bool,
     /// Always off: the menu doesn't offer archived sessions, so a saved value is ignored.
     pub archived: bool,
@@ -156,7 +157,7 @@ impl Default for NavigationSettings {
             show_count: true,
             row_actions: Vec::new(),
             hide_action: HideAction::Ask,
-            subagents: false,
+            subagents: true,
             archived: false,
             running_at_bottom: false,
         }
@@ -263,7 +264,7 @@ impl NavigationSettings {
             row_layout: RowLayout::from_json(&v["rowLayout"]),
             row_actions: actions,
             hide_action: HideAction::parse(v["hideAction"].as_str()),
-            subagents: false,
+            subagents: true,
             archived: false,
             running_at_bottom: v["runningAtBottom"].as_bool().unwrap_or(d.running_at_bottom),
         }

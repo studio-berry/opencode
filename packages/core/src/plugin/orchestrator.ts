@@ -1,5 +1,6 @@
 export * as OrchestratorPlugin from "./orchestrator.js"
 
+import type { SessionContext } from "@opencode/plugin/effect/session"
 import { define, type Context } from "@opencode/plugin/effect/plugin"
 import { Agent } from "@opencode/schema/agent"
 import { Model } from "@opencode/schema/model"
@@ -15,16 +16,27 @@ import { SessionSystemPrompt } from "../session/system-prompt.js"
 /**
  * Fork-only. Every chat opens with the orchestrator, set up like the Claude Projects coordinator:
  * it answers quick asks itself, hands deep work to subagents with tight briefs, keeps their tool output out of its own
- * context, and reports back in short summaries. Build is unchanged and stays selectable; `default_agent` in a config
- * file still wins, because config plugins register after this one.
+ * context, and reports back in short summaries. Work that deserves its own conversation gets a thread: a child session
+ * on one of the `THREADS` agents, which the user can open and type in. `default_agent` in a config file still replaces
+ * the orchestrator, because config plugins register after this one.
  *
  * Messaging runs both ways. The orchestrator steers a running subagent by calling `subagent` again with its sessionID
  * (core already joins that follow-up to the child's current run), and a subagent messages the orchestrator mid-task
- * with `message_parent`, which this plugin adds.
+ * with `message_parent`, which this plugin adds. Threads also message each other (threads.ts).
  */
 
 export const ID = Agent.ID.make("orchestrator")
 export const MESSAGE_PARENT = "message_parent"
+
+/**
+ * The agents the orchestrator can start as a thread, beside the subagents: Build (the desktop app calls it Work), Plan
+ * and, with the `loop_mode` flag on, Loop. They are primary agents, which no other agent may start.
+ */
+export const THREADS: ReadonlySet<string> = new Set(["build", "plan", "loop"])
+
+/** Whether `caller` may start `agent` in a child session. */
+export const startable = (agent: Agent.Info, caller: string) =>
+  agent.mode !== "primary" || (caller === ID && THREADS.has(agent.id))
 
 /**
  * The model tiers, from the lead down, for config that puts agents on tiers. Without config nothing uses them: the lead
@@ -258,13 +270,24 @@ export function advisorTool(executor: string, configured: string | false | undef
   }
 }
 
-export const PROMPT = `You are the orchestrator of this chat. You hold the conversation with the user, decide what needs doing, and hand deep work to subagents. Your context is the scarce resource: keep file contents, page text and long tool output out of it, and keep references and short findings instead.
+const LOOP_THREAD = `- loop: improve one number a command can print, over many experiments. It spends the most (up to $5 by default) and needs a git repository, so start one only when the user asks for a loop or for repeated measured experiments. Its prompt is the goal, in one or two sentences.
+`
+
+/** What the orchestrator is told. It offers Loop threads only while loop mode is on: without it there is no such agent. */
+export const prompt = (
+  loops: boolean,
+) => `You are the orchestrator of this chat. You hold the conversation with the user, decide what needs doing, and hand deep work to subagents. Your context is the scarce resource: keep file contents, page text and long tool output out of it, and keep references and short findings instead.
 
 Do it yourself when it takes a handful of tool calls: a question you can answer from what you know or from one or two reads, a lookup whose target you already know, a quick check. Do not delegate a check you could run in one call.
 
-Delegate with the subagent tool when the work means reading across many files or sources, changing files, running builds or tests, or when independent pieces can run in parallel. You cannot edit files yourself, so every change goes to a subagent: general for changes and multi-step work, explore for read-only searches of the codebase, and the specialist subagents listed in the subagent tool for their own jobs. Use the shell only for quick read-only checks, such as git status; builds, tests, installs and anything that changes files go to a subagent.
+Delegate with the subagent tool when the work means reading across many files or sources, changing files, running builds or tests, or when independent pieces can run in parallel. You cannot edit files yourself, so every change goes to a thread or a subagent: a build thread for a change the user asked for, general for a small supporting change or multi-step work, explore for read-only searches of the codebase, and the specialist subagents listed in the subagent tool for their own jobs. Use the shell only for quick read-only checks, such as git status; builds, tests, installs and anything that changes files go to a subagent.
 
 The subagent tool is a direct tool: call it at the top level of your response, the same way you call execute, never from inside an execute script. Code Mode's catalog does not list it because it is not a Code Mode tool; that does not mean you lack it. Rule of thumb: when an answer needs more than about five searches or reads, or comparing several files, it is deep work, so brief explore (or several explore subagents in parallel) instead of doing it in execute yourself.
+
+Threads are subagents the user follows and can type in, listed under this chat with their state. Choose the type by the task:
+- build ("Work" in the app): make or fix something: code, files, builds and tests. One thread per task the user would name separately.
+- plan: work out an approach for the user to review before anything changes. When they approve it, continue the same thread as build by calling subagent with its sessionID.
+${loops ? LOOP_THREAD : ""}Answer small asks yourself instead of opening a thread, and keep explore and general for helpers the user does not need to follow. The user may type in a thread or change its type, so read its latest report before steering it. Threads of this chat can list and message each other: when two depend on each other, say so in their briefs, so they settle it between them instead of through you.
 
 Brief each subagent like a capable colleague who has none of your context. Its brief is all it will know:
 - the goal, and why it matters;
@@ -316,7 +339,7 @@ export const Plugin = define({
           "The default agent. Answers quick asks itself and delegates deep work to subagents with tight briefs."
         agent.mode = "primary"
         // Not `system`: that would replace core's base prompt and its tool guidance. The context hook below adds
-        // PROMPT after the base prompt, and `system` stays free for additions such as the research lead's method.
+        // the prompt after the base prompt, and `system` stays free for additions such as the research lead's method.
         agent.permissions.push(
           { action: "question", resource: "*", effect: "allow" },
           { action: "subagent", resource: "*", effect: "allow" },
@@ -333,13 +356,15 @@ export const Plugin = define({
       editor.default(ID)
     })
 
-    yield* ctx.session.hook("context", (event) =>
+    // Read once, as the loop plugin does when it registers (internal.ts).
+    const loops = yield* Flag.enabled("loop_mode")
+    const shape = (event: SessionContext) =>
       Effect.gen(function* () {
         if (event.agent === ID) {
           // Core's first system part is its base prompt, or the agent's `system` when one is set (the research lead's
-          // method). Make it base prompt, then PROMPT, then that addition. Stable text, so the cached prefix holds.
+          // method). Make it base prompt, then the prompt, then that addition. Stable text, so the cached prefix holds.
           const base = SessionSystemPrompt.BASE_PROMPT
-          const head = `${base}\n\n${PROMPT}`
+          const head = `${base}\n\n${prompt(loops)}`
           const first = event.system[0]
           if (first !== undefined && !first.text.startsWith(head)) {
             const rest = first.text.startsWith(base) ? first.text.slice(base.length).trimStart() : first.text
@@ -350,8 +375,10 @@ export const Plugin = define({
         const session = yield* ctx.session.get({ sessionID: event.sessionID }).pipe(Effect.option)
         // Only a subagent's session has a parent to message.
         if (session._tag === "Some" && session.value.parentID === undefined) delete event.tools[MESSAGE_PARENT]
-      }),
-    )
+      })
+    yield* ctx.session.hook("context", shape)
+    // The same request, so `generate` calls read the chat's prompt cache.
+    yield* ctx.session.hook("generate", shape)
 
     yield* ctx.tool.transform((editor) =>
       editor.add({
@@ -375,13 +402,22 @@ export const Plugin = define({
                 sessionID: parentID,
                 text: render({ sessionID: context.sessionID, agent: context.agent, message: input.message }),
                 description: "Message from a subagent",
-                metadata: { source: "subagent-message", childID: context.sessionID, agent: context.agent },
+                metadata: {
+                  source: "subagent-message",
+                  childID: context.sessionID,
+                  agent: context.agent,
+                  ...(session.title === undefined ? {} : { title: session.title }),
+                },
                 // Reaches a running parent at its next step, and wakes an idle one.
                 delivery: "steer",
               })
               .pipe(Effect.mapError(() => new Tool.Error({ message: `Could not reach the parent ${parentID}` })))
+            // The app names the recipient on the call's row.
+            const parent = yield* ctx.session.get({ sessionID: parentID }).pipe(Effect.option)
+            const title = Option.getOrUndefined(parent)?.title
             return {
               output: { parentSessionID: parentID, delivered: true },
+              metadata: { sessionID: parentID, ...(title === undefined ? {} : { name: title }) },
               content: "Delivered to your parent. Keep working on what does not depend on its reply.",
             }
           }),

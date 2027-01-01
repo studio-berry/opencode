@@ -287,7 +287,7 @@ impl<'a, 'd> GroupAccum<'a, 'd> {
         }
         match placement {
             Placement::Hidden => {}
-            Placement::Grouped if rule.layout != rules::Layout::Event || !failed => {
+            Placement::Grouped if !rule.own_row() && (rule.layout != rules::Layout::Event || !failed) => {
                 if self.key.is_none() {
                     self.key = Some(group_id.map_or_else(|| prefixed_step_key("c-", t.id, self.scope, loc), |gid| ["c-", gid].concat()));
                 }
@@ -582,7 +582,7 @@ pub(crate) fn fold_turn<'a>(
                     if rule.hidden { continue; }
                     if rules::stopped_summary(status, sum) && sum.input.empty_input {
                         // Reserve the original slot even when its first call no longer paints.
-                        if acc.key.is_none() && !rule.alone && rule.category != Category::Subagents
+                        if acc.key.is_none() && !rule.alone && !rule.own_row() && rule.category != Category::Subagents
                             && detail.placement(rule.category) == Placement::Grouped
                         {
                             acc.key = Some(prefixed_step_key("c-", id, scope, Loc { entry: mi as u32, part: pi as u32, kind: LocKind::Direct }));

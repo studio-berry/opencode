@@ -298,7 +298,9 @@ impl App {
         let sub_mode = match mode { SubmitMode::Default => "default", SubmitMode::Alternate => "alternate", SubmitMode::InPlace => "in-place", SubmitMode::QueueFirst => "queue-first" };
         let sub_sid = self.active_session_id().map(str::to_owned);
         let sub_dir = self.composer_directory();
-        let command = self.slash_command(&wire.text);
+        let command = self
+            .slash_command(&wire.text)
+            .or_else(|| self.starts_loop().then(|| ("loop".to_owned(), crate::slash::loop_goal(&wire.text))));
         // Match official `packages/app/src/composer/submit.ts`: block live non-slash, non-shell
         // prompts when no available model is selected so the composer stays intact and no empty
         // session starts.

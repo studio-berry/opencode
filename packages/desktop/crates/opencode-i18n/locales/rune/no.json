@@ -406,5 +406,11 @@
   "rune.settings.appearance.row.screenReader.description": "Kunngjør chatstatus og aktiver støtte for skjermleser, eller oppdag automatisk",
   "rune.overview.review": "Klar til gjennomgang",
   "rune.overview.artifacts": "Nylige artefakter",
-  "rune.overview.finished": "Ferdig, ikke åpnet ennå"
+  "rune.overview.finished": "Ferdig, ikke åpnet ennå",
+  "rune.thread.work": "Arbeid",
+  "rune.composer.loop": "Loop",
+  "rune.thread.messaged": "Melding til",
+  "rune.thread.from": "Fra",
+  "rune.thread.view": "Vis tråd",
+  "rune.thread.viewChat": "Vis chat"
 }

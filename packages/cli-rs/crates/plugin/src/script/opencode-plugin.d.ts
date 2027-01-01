@@ -1529,6 +1529,7 @@ declare module "opencode:plugin" {
         }
       }
       subagent_depth?: number
+      checklist?: boolean
       model_tiers?: string[]
       advisor?: {
         model?: string | false

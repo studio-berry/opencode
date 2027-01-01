@@ -617,5 +617,11 @@
   "rune.settings.appearance.row.screenReader.description": "播报聊天状态并启用屏幕阅读器支持，或自动检测",
   "rune.overview.review": "待查看",
   "rune.overview.artifacts": "最近的成果",
-  "rune.overview.finished": "已完成，尚未打开"
+  "rune.overview.finished": "已完成，尚未打开",
+  "rune.thread.work": "执行",
+  "rune.composer.loop": "循环",
+  "rune.thread.messaged": "已发消息给",
+  "rune.thread.from": "来自",
+  "rune.thread.view": "查看线程",
+  "rune.thread.viewChat": "查看对话"
 }

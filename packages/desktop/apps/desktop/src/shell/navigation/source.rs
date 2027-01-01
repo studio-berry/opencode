@@ -442,6 +442,7 @@ fn collect_server<'a>(
             }
             if c.nav.title == info.title
                 && c.nav.parent_id == info.parent
+                && c.nav.thread == info.thread_agent()
                 && c.nav.branch.as_deref() == branch_str
                 && c.nav.detached == detached
                 && c.nav.running_children == running_children
@@ -459,7 +460,7 @@ fn collect_server<'a>(
             let branch = if c.nav.branch.as_deref() == branch_str { c.nav.branch.clone() } else { branch_str.map(Rc::from) };
             let updated = Rc::new(NavSession {
                 key: Rc::clone(&c.nav.key), uid: Rc::clone(&c.nav.uid), server: snap.server.clone(),
-                id: c.nav.id.clone(), parent_id: info.parent.clone(), title: info.title.clone(),
+                id: c.nav.id.clone(), parent_id: info.parent.clone(), thread: info.thread_agent(), title: info.title.clone(),
                 directory: c.nav.directory.share(), project_id: c.nav.project_id.clone(),
                 project_name: Rc::clone(&c.nav.project_name), branch, detached, worktree: c.nav.worktree.clone(),
                 running_children, status: st, request_since, run_since, activity, archived, hidden, hidden_at,
@@ -510,6 +511,7 @@ fn collect_server<'a>(
             server: snap.server.clone(),
             id: info.id.clone(),
             parent_id: info.parent.clone(),
+            thread: info.thread_agent(),
             title: info.title.clone(),
             directory: info.directory.share(),
             project_id, project_name, branch: branch_str.map(Rc::from), detached, worktree,

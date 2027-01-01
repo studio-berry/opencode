@@ -247,6 +247,33 @@ fn webfetch_link<S: TimelineHost>(p: &Pal, url: &str) -> El {
     link_menu::<S>(webfetch_link_face(p, url).on_press(move |s: &mut S, tx: &mut Tx| { tx.instant(); s.open_link(&to, tx); }), menu)
 }
 
+/// The session a message went to and its title, from the metadata of a delivered call.
+pub(super) fn recipient<'a>(c: &Call<'a>) -> Option<(&'a str, &'a str)> {
+    let sum = c.summary();
+    sum.meta_session_id().zip(sum.meta_name()).filter(|(id, title)| !id.is_empty() && !title.trim().is_empty())
+}
+
+/// A message to another session: "Messaged" and the recipient's title, which opens it. The
+/// recipient's own row shows the message itself.
+pub(super) fn message<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
+    let d = Display::of(s, cx, c, false);
+    let (link, subtitle) = match recipient(c) {
+        Some((id, title)) if s.can_open_session() => {
+            let id = id.to_owned();
+            let link = webfetch_link_face(p, title).on_press(move |s: &mut S, tx: &mut Tx| {
+                if crate::plain_click(tx) {
+                    tx.instant();
+                    s.open_session(&id, tx);
+                }
+            });
+            (Some(link.key("subtitle")), None)
+        }
+        other => (None, other.map(|(_, title)| title.to_owned())),
+    };
+    let t = Trigger { title: opencode_i18n::t!("rune.thread.messaged").into(), link, subtitle, ..Default::default() };
+    still(trigger(s, p, cx, c, d, t, Press::None, None))
+}
+
 #[inline(never)]
 fn search_link_face(p: &Pal, url: &Rc<str>) -> El {
     let raw: &str = url;
