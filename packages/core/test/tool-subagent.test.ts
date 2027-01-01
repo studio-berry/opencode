@@ -799,7 +799,8 @@ describe("SubagentTool", () => {
           yield* sessions.command({ sessionID: parent.id, command: "loop", text: "Cut the build time" })
           expect(yield* sessions.get(parent.id)).toMatchObject({ agent: "orchestrator" })
           const threads = (yield* sessions.list({ parentID: parent.id })).data
-          expect(threads.map((thread) => thread.title)).toContain("Cut the build time")
+          // It runs on the chat's model, as a loop the orchestrator starts does.
+          expect(threads.find((thread) => thread.title === "Cut the build time")).toMatchObject({ model: parentModel })
           expect(threads).toHaveLength(3)
           yield* sessions.command({ sessionID: parent.id, command: "loop", text: "watch the deploy" })
           expect((yield* sessions.list({ parentID: parent.id })).data).toHaveLength(3)

@@ -7,6 +7,7 @@ import { Agent as Agents } from "../../agent.js"
 import { Config } from "../../config.js"
 import { Model } from "../../model.js"
 import { Session } from "../../session.js"
+import { SessionStore } from "../../session/store.js"
 import { SubagentJob } from "../../session/subagent-job.js"
 import { OrchestratorPlugin } from "../orchestrator.js"
 import { LoopModel } from "./model.js"
@@ -19,6 +20,7 @@ const LOOP = Agent.ID.make("loop")
  */
 export const make = Effect.gen(function* () {
   const sessions = yield* Session.Service
+  const store = yield* SessionStore.Service
   const agents = yield* Agents.Service
   const models = yield* Model.Service
   const config = yield* Config.Service
@@ -38,13 +40,22 @@ export const make = Effect.gen(function* () {
       prepare: (thread: SessionSchema.ID) => Effect.Effect<void> = () => Effect.void,
     ) {
       const parent = yield* sessions.get(sessionID)
-      const model = OrchestratorPlugin.ownModel(
-        (yield* agents.resolve(LOOP))?.model,
-        yield* models.available(),
-        Config.latest(yield* config.entries(), "experimental"),
-      )
+      const available = yield* models.available()
+      const agent = yield* agents.resolve(LOOP)
+      const own =
+        agent &&
+        OrchestratorPlugin.startModel({
+          agent,
+          available,
+          experimental: Config.latest(yield* config.entries(), "experimental"),
+        })
+      const model = OrchestratorPlugin.subagentModel({
+        named: own,
+        parent: parent.model ?? (yield* store.lastModel(parent.id)),
+        available,
+      })
       const title = goal.length > 60 ? `${goal.slice(0, 59).trimEnd()}…` : goal
-      const child = yield* sessions.create({ parentID: parent.id, title, agent: LOOP, model: model ?? parent.model })
+      const child = yield* sessions.create({ parentID: parent.id, title, agent: LOOP, model })
       yield* prepare(child.id)
       yield* sessions
         .command({ sessionID: child.id, command: "loop", text: LoopModel.goalText(goal) })

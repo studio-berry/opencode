@@ -18,6 +18,7 @@ import { LoopPlugin } from "@opencode/core/plugin/loop"
 import { LoopModel } from "@opencode/core/plugin/loop/model"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
+import { SessionStore } from "@opencode/core/session/store"
 import { SubagentJob } from "@opencode/core/session/subagent-job"
 import { ShellSelect } from "@opencode/core/shell/select"
 import { Project } from "@opencode/core/project"
@@ -33,6 +34,7 @@ import { agentHost, host } from "./host"
 const threads = Layer.mergeAll(
   Layer.mock(Session.Service, { get: (id) => Effect.succeed({ id, agent: "build" } as never), revert: {} as never }),
   Layer.mock(Model.Service, {}),
+  Layer.mock(SessionStore.Service, {}),
   Layer.mock(SubagentJob.Service, {}),
   Config.testLayer(),
 )
