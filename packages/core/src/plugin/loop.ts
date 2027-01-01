@@ -941,7 +941,7 @@ export const Plugin = define({
     yield* ctx.session.hook("context", (event) =>
       Effect.sync(() => {
         if (event.agent === ID) {
-          const base = SessionSystemPrompt.make(Object.keys(event.tools))
+          const base = SessionSystemPrompt.BASE_PROMPT
           const head = `${base}\n\n${PROMPT}`
           const first = event.system[0]
           if (first !== undefined && !first.text.startsWith(head)) {
