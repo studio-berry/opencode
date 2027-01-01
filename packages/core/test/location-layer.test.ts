@@ -501,21 +501,13 @@ describe("LocationServiceMap", () => {
           const media = ["generate_image", "generate_video"]
           const builtIn = (name: string) => name !== "execute" && !media.includes(name)
           const blockedTools = blockedState.tools.map((tool) => tool.name)
-          // Fork-only: the advisor (consult plugin), loop mode's tools and the orchestrator's message_parent.
+          // Fork-only: the advisor (consult plugin) and the orchestrator's message_parent.
           const expectedBuiltIns = [
             "advisor",
             "cancel",
             "glob",
             "grep",
             "handoff",
-            "loop_contract",
-            "loop_judge",
-            "loop_move",
-            "loop_node",
-            "loop_propose_skill",
-            "loop_review",
-            "loop_run",
-            "loop_status",
             "message_parent",
             "question",
             "skill",

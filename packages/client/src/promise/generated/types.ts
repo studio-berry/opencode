@@ -3245,6 +3245,7 @@ export type ConfigEntry =
           rich_media?: boolean
           research?: boolean
           live_delivery?: boolean
+          loop_mode?: boolean
           mcp_apps?: boolean
           sidebar_multi_select?: boolean
           side_threads?: boolean
