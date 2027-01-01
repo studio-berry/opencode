@@ -1,7 +1,7 @@
 import { describe, expect } from "bun:test"
 import fs from "node:fs/promises"
 import path from "node:path"
-import { TestLLM } from "@opencode/ai/testing"
+import { TestLLM } from "../../../ai/test/lib/testing"
 import { Agent } from "@opencode/core/agent"
 import { Bus } from "@opencode/core/bus"
 import { Model } from "@opencode/core/model"

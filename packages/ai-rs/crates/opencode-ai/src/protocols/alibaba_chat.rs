@@ -17,7 +17,7 @@ use crate::schema::events::EventStream;
 use crate::schema::options::{
     CacheTarget, Capabilities, Compatibility, ExplicitCacheCapability, MaxTokensField,
 };
-use crate::schema::request::Request;
+use crate::schema::request::TextRequest;
 use crate::transport::ExecutedResponse;
 
 const ADAPTER: &str = "alibaba-chat";
@@ -135,8 +135,8 @@ impl LanguageProtocol for AlibabaChatProtocol {
         "/chat/completions"
     }
 
-    fn encode_request(&self, request: &Request) -> Result<Map<String, Value>> {
-        let opts = AlibabaChatOptions::parse(&request.native)?;
+    fn encode_request(&self, request: &TextRequest) -> Result<Map<String, Value>> {
+        let opts = AlibabaChatOptions::parse(&request.native_raw)?;
         let explicit_cache = request
             .model
             .id()
@@ -147,9 +147,13 @@ impl LanguageProtocol for AlibabaChatProtocol {
                 targets: Some(vec![CacheTarget::System, CacheTarget::Messages]),
             });
 
-        let mut body = openai_chat::encode_request_with(
+        let mut body = openai_chat::encode_request_with_hooks(
             request,
-            openai_chat::EncodeOptions { explicit_cache },
+            &openai_chat::LoweringHooks {
+                explicit_cache,
+                audio_data_url: true,
+                ..Default::default()
+            },
         )?;
 
         if let Some(v) = opts.enable_thinking {
@@ -222,7 +226,7 @@ impl LanguageProtocol for AlibabaChatProtocol {
         Ok(body)
     }
 
-    fn decode_stream(&self, request: &Request, response: ExecutedResponse) -> EventStream {
+    fn decode_stream(&self, request: &TextRequest, response: ExecutedResponse) -> EventStream {
         openai_chat::decode_stream(request, response)
     }
 }

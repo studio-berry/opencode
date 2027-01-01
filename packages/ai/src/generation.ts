@@ -16,6 +16,22 @@ export type Status<Error = AIError> =
       readonly status: "running"
       /** Normalized 0..1 when the provider reports progress. */
       readonly progress?: number
+      /** Provider-defined render window, when a result is produced in segments. */
+      readonly window?: number
+      readonly totalWindows?: number
+      readonly renderedSeconds?: number
+      readonly etaSeconds?: number
+      /** Provider-defined queue position and estimated queue wait time while queued. */
+      readonly queuePosition?: number
+      readonly queueWaitSeconds?: number
+      /** Provider-defined render phase (e.g. `"refining"`), step, and refinement step progress. */
+      readonly phase?: string
+      readonly step?: number
+      readonly totalSteps?: number
+      readonly refineStep?: number
+      readonly refineTotal?: number
+      /** Progressive previews safe to play while the final result is still rendering. */
+      readonly previewUrls?: readonly string[]
     }
   | { readonly status: "completed" }
   | { readonly status: "failed"; readonly error: Error }
@@ -46,7 +62,7 @@ export interface Started<Response> {
  * How a queued generation is polled. The Effect API takes any `Duration.Input`, where a number is milliseconds; the
  * Promise API takes milliseconds.
  */
-export interface Poll<Time = Duration.Input> {
+export interface PollOptions<Time = Duration.Input> {
   /** Between status reads; 5 seconds by default. */
   readonly interval?: Time
   /** For the whole wait; 10 minutes by default. */
@@ -54,10 +70,10 @@ export interface Poll<Time = Duration.Input> {
 }
 
 export interface AwaitOptions<Time = Duration.Input> {
-  readonly poll?: Poll<Time>
+  readonly poll?: PollOptions<Time>
 }
 
-/** `Poll` with its durations parsed and defaults applied. */
+/** `PollOptions` with its durations parsed and defaults applied. */
 export interface Polling {
   readonly interval: Duration.Duration
   readonly timeout: Duration.Duration
@@ -72,7 +88,7 @@ export const polling = (options?: AwaitOptions): Effect.Effect<Polling, AIError>
     timeout: duration("timeout", options?.poll?.timeout ?? DEFAULT_POLLING.timeout),
   })
 
-const duration = (name: keyof Poll, input: Duration.Input) =>
+const duration = (name: keyof PollOptions, input: Duration.Input) =>
   Option.match(Duration.fromInput(input), {
     onNone: () =>
       Effect.fail(
@@ -87,6 +103,14 @@ export const ProgressEvent = Schema.Struct({
   type: Schema.tag("generation-progress"),
   id: Schema.String,
   progress: Schema.optional(Schema.Number),
+  window: Schema.optional(Schema.Number),
+  totalWindows: Schema.optional(Schema.Number),
+  renderedSeconds: Schema.optional(Schema.Number),
+  etaSeconds: Schema.optional(Schema.Number),
+  phase: Schema.optional(Schema.String),
+  refineStep: Schema.optional(Schema.Number),
+  refineTotal: Schema.optional(Schema.Number),
+  previewUrls: Schema.optional(Schema.Array(Schema.String)),
 }).annotate({ identifier: "Generation.Event.Progress" })
 
 export type Observation = Schema.Schema.Type<typeof ProgressEvent>
@@ -164,7 +188,19 @@ export const resultEvents = <Response, A>(
           Stream.takeUntil(isTerminal),
           Stream.filter((status) => status.status === "running"),
           Stream.map(
-            (status): Observation => ({ type: "generation-progress", id: started.id, progress: status.progress }),
+            (status): Observation => ({
+              type: "generation-progress",
+              id: started.id,
+              progress: status.progress,
+              ...(status.window === undefined ? {} : { window: status.window }),
+              ...(status.totalWindows === undefined ? {} : { totalWindows: status.totalWindows }),
+              ...(status.renderedSeconds === undefined ? {} : { renderedSeconds: status.renderedSeconds }),
+              ...(status.etaSeconds === undefined ? {} : { etaSeconds: status.etaSeconds }),
+              ...(status.phase === undefined ? {} : { phase: status.phase }),
+              ...(status.refineStep === undefined ? {} : { refineStep: status.refineStep }),
+              ...(status.refineTotal === undefined ? {} : { refineTotal: status.refineTotal }),
+              ...(status.previewUrls === undefined ? {} : { previewUrls: status.previewUrls }),
+            }),
           ),
           Stream.concat(result),
         )

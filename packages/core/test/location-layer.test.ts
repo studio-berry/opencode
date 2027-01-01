@@ -504,9 +504,11 @@ describe("LocationServiceMap", () => {
           expect(blockedTools.filter(builtIn).sort()).toEqual([
             // Fork-only: the harness-run advisor (consult plugin), for research agents and providers other than Anthropic.
             "advisor",
+            "cancel",
             "edit",
             "glob",
             "grep",
+            "handoff",
             // Fork-only: loop mode's tools (the loop plugin is not flag-gated).
             "loop_contract",
             "loop_judge",
@@ -524,7 +526,6 @@ describe("LocationServiceMap", () => {
             "shell",
             "skill",
             "subagent",
-            "webfetch",
             "websearch",
             "write",
           ])
@@ -537,9 +538,11 @@ describe("LocationServiceMap", () => {
           expect(allowedTools.filter(builtIn).sort()).toEqual([
             // Fork-only: the harness-run advisor (consult plugin), for research agents and providers other than Anthropic.
             "advisor",
+            "cancel",
             "edit",
             "glob",
             "grep",
+            "handoff",
             // Fork-only: loop mode's tools (the loop plugin is not flag-gated).
             "loop_contract",
             "loop_judge",
@@ -557,7 +560,6 @@ describe("LocationServiceMap", () => {
             "shell",
             "skill",
             "subagent",
-            "webfetch",
             "websearch",
             "write",
           ])
