@@ -1,7 +1,7 @@
 {
   "$comment": "Frozen measuring instruments of the research library: what each frozen version computes, pinned. Changing a pin is a decision a reviewer must see: read FREEZE.md first. test/freeze/freeze.test.ts checks every value.",
   "authority-rubric": {
-    "current": 1,
+    "current": 2,
     "versions": {
       "1": {
         "frozen": "2026-12-11",
@@ -11,6 +11,15 @@
           "src/rating.ts": "sha256:b59dab881eaf31a847663886833a1a8c764d6f283e81583c3aea1daee3b4b1b4"
         },
         "cases": ["test/freeze/authority-rubric-v1.cards.jsonl", "test/freeze/authority-rubric-v1.ratings.json"]
+      },
+      "2": {
+        "frozen": "2026-12-14",
+        "digest": "sha256:e73df149cffb5f44ac9bf9241c0f72214480b2ae80b77d45be944613779b80e9",
+        "pin": "sha256:ff5db8be9e2073eb467803d70eb8a933f2d435613eaa13345d1b9aa554482821",
+        "sources": {
+          "src/rating.ts": "sha256:8ac97511f20b46b75e277028cb4636ab438816a50527c788d16e2eb018e87f57"
+        },
+        "cases": ["test/freeze/authority-rubric-v2.cards.jsonl", "test/freeze/authority-rubric-v2.ratings.json"]
       }
     }
   },

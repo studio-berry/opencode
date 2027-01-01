@@ -55,15 +55,71 @@ provider is not connected, the subagent runs on its sender's model, and the mode
 
 ## Advisor
 
-Work never moves to a bigger model by switching. Instead, agents consult a stronger model through Anthropic's advisor
-tool (beta `advisor-tool-2026-03-01`), which reads the conversation and returns advice. It is added to Anthropic
-requests by an `http.request` hook, at most 3 consultations per model call, and only when the advisor ranks above the
-model doing the work (Haiku 5.5 < Sonnet 5.5 < Opus 5.5 < Fable 5.2).
+Work never moves to a bigger model by switching. Instead, agents consult a stronger model, which reads the
+conversation and returns short advice. Two systems do this, and they never run on the same step:
 
-| Setting                             | Default                       | Effect                                                 |
-| ----------------------------------- | ----------------------------- | ------------------------------------------------------ |
-| `experimental.advisor_model`        | `"anthropic/claude-opus-5-5"` | The advisor, as `providerID/modelID` (Anthropic only). |
-| `experimental.advisor_model: false` |                               | No advisor.                                            |
+- **Native advisor.** Anthropic's advisor tool (beta `advisor-tool-2026-03-01`), added to Anthropic requests by an
+  `http.request` hook. It allows at most 3 consultations per model call, and is offered only when the advisor ranks above
+  the model doing the work (Haiku 5.5 < Sonnet 5.5 < Opus 5.5 < Fable 5.2). Every Anthropic step outside research uses
+  it.
+- **Harness-run advisor** (`packages/core/src/plugin/consult.ts`). The model doing the work sees an `advisor` tool
+  too. When it calls the tool, the harness asks the stronger model itself through `session.generate`, and the advice
+  comes back as the tool's result. It serves two kinds of step:
+  - **Research agents on Anthropic:** `research`, `reader` and `critic`, plus the orchestrator when the `research`
+    flag makes it the lead researcher. They use the same advisor model as the native tool. The native tool returns
+    Opus 5.5's advice encrypted, so the record could not keep it, and research needs the record to show what the
+    advisor said. The writer's tools are sealed, so it gets no advisor.
+  - **Providers other than Anthropic,** with the outside advisor set for that provider.
+
+Because the harness-run advisor goes through `session.generate`:
+
+- It reads the session's context up to the calling agent's previous step: system prompt, tools, earlier turns and tool
+  results. The step that calls it is not finished yet, so it is not included; anything from that step goes in `question`.
+- Its usage counts toward the session's totals, priced at the advisor's rates.
+- Its HTTP call passes the session's hooks, so a research run keeps the request and the advice on the record.
+
+The two systems are to merge once the native tool leaves beta or reaches more platforms, because its built-in advisor
+caching makes repeat consults much cheaper.
+
+### Settings
+
+One setting, `experimental.advisor`, covers both systems:
+
+| Setting                            | Default                       | Effect                                                                                                     |
+| ---------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `experimental.advisor.model`       | `"anthropic/claude-opus-5-5"` | The Anthropic advisor, for the native tool and for research agents on Anthropic. `false` turns it off.     |
+| `experimental.advisor.outside`     | off                           | The outside advisor, as `providerID/modelID`, or a list with one entry per provider. Anthropic is ignored. |
+| `experimental.advisor.max_per_run` | `8`                           | Harness-run consults per run: a root session and all its subagents together.                               |
+| `experimental.advisor_model`       |                               | Older alias of `advisor.model`. `advisor` wins where both are set.                                         |
+| `experimental.consult_model`       |                               | Older alias of `advisor.outside`.                                                                          |
+
+```jsonc
+{
+  "experimental": {
+    "advisor": {
+      "model": "anthropic/claude-opus-5-5",
+      "outside": ["mistral/mistral-large-4", "amazon-bedrock/us.anthropic.claude-opus-5-5"],
+      "max_per_run": 8,
+    },
+  },
+}
+```
+
+### Rules for the harness-run advisor
+
+- **Same provider only.** `session.generate` can swap the model only within the session's provider. So a Mistral step
+  consults the Mistral entry, and a Bedrock step consults the Bedrock entry. A provider with no entry gets no tool.
+  Consulting a model on another provider is not built yet.
+- **Rank.** The advisor must outrank the model doing the work. Claude models are ranked by name, including ids that
+  wrap one, such as Bedrock's. Any other configured model counts as stronger as long as it is a different model.
+- **Limits.** At most 3 consults per model step, and `max_per_run` (8) per run, shared by the lead and its subagents.
+  After that the tool stays defined, so the cached prefix holds, and answers that the advisor is unavailable.
+- **Output.** The advisor's output is capped at 2048 tokens per consult. Its prompt also asks it to keep to about
+  100 words. Advice that hits the cap ends with a note saying it was cut.
+- **Failures.** A failure never fails the step. A cap reached, a timeout (90 s), a transcript too long for the
+  advisor, a missing model or a provider error each come back as "Advisor unavailable (code). Continue without advice."
+
+Not built yet: nudges for small models that under-call it, and cross-provider consults.
 
 ## Compaction for research agents
 

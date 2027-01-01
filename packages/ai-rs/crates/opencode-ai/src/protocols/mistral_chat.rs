@@ -12,9 +12,10 @@ use serde_json::{Map, Value, json};
 use crate::api::{Api, LanguageProtocol};
 use crate::classify::{ProviderFailureInput, classify_provider_failure, reported_code};
 use crate::error::{AiError, AiErrorReason, ProviderProblem, Result};
+use crate::protocols::mistral_content;
 use crate::protocols::shared::{
-    flatten_tools, json_number_f64, sends_prompt_cache_key, subtract_tokens, sum_tokens,
-    tool_call_from_json_text, tool_result_text, wrapped_system_update,
+    can_finalize_tools, flatten_tools, json_number_f64, sends_prompt_cache_key, subtract_tokens,
+    sum_tokens, tool_call_from_json_text, wrapped_system_update,
 };
 use crate::schema::events::{
     EventStream, FinishEvent, RawEvent, ReasoningDeltaEvent, ReasoningEndEvent,
@@ -22,14 +23,10 @@ use crate::schema::events::{
     ToolInputDeltaEvent, ToolInputEndEvent, ToolInputStartEvent, Usage,
 };
 use crate::schema::finish::{FinishDetails, FinishReason};
-use crate::schema::media::MediaAsset;
-use crate::schema::messages::{
-    AssistantContentPart, AssistantMessage, MediaPart, Message, ToolCallPart, ToolMessage,
-    UserContentPart, UserMessage,
-};
+use crate::schema::messages::{AssistantContentPart, AssistantMessage, Message, ToolCallPart};
 use crate::schema::options::NativeMetadata;
-use crate::schema::request::Request;
-use crate::schema::tools::{ToolChoice, ToolResultContentPart, ToolResultValue};
+use crate::schema::request::TextRequest;
+use crate::schema::tools::ToolChoice;
 use crate::transport::ExecutedResponse;
 use crate::transport::sse::{SseOptions, SseStream};
 
@@ -54,8 +51,8 @@ impl LanguageProtocol for MistralChatProtocol {
         PATH
     }
 
-    fn encode_request(&self, request: &Request) -> Result<Map<String, Value>> {
-        let options = parse_options(&request.native)?;
+    fn encode_request(&self, request: &TextRequest) -> Result<Map<String, Value>> {
+        let options = parse_options(&request.native_raw)?;
         if options.reasoning_effort.is_some() && options.prompt_mode.is_some() {
             return Err(AiError::invalid_request(
                 "Mistral Chat reasoningEffort and promptMode provider options are mutually exclusive",
@@ -162,7 +159,7 @@ impl LanguageProtocol for MistralChatProtocol {
         Ok(body)
     }
 
-    fn decode_stream(&self, request: &Request, response: ExecutedResponse) -> EventStream {
+    fn decode_stream(&self, request: &TextRequest, response: ExecutedResponse) -> EventStream {
         let include_raw = request.include_raw;
         let state = MistralParserState::default();
         let sse = SseStream::new(
@@ -192,6 +189,7 @@ impl LanguageProtocol for MistralChatProtocol {
                     match sse.next().await {
                         Some(Ok(frame)) => {
                             if frame.data == "[DONE]" {
+                                sse.drain_in_background();
                                 finished = true;
                                 match state.finalize() {
                                     Ok(events) => pending.extend(events),
@@ -220,13 +218,15 @@ impl LanguageProtocol for MistralChatProtocol {
                                     ));
                                 }
                             };
-                            if include_raw {
-                                pending.push_back(StreamEvent::Raw(RawEvent {
-                                    data: raw_json.clone(),
-                                }));
-                            }
                             match state.step(&raw_json, &frame.data) {
-                                Ok(events) => pending.extend(events),
+                                Ok(events) => {
+                                    if include_raw {
+                                        pending.push_back(StreamEvent::Raw(RawEvent {
+                                            data: raw_json,
+                                        }));
+                                    }
+                                    pending.extend(events);
+                                }
                                 Err(err) => {
                                     finished = true;
                                     return Some((
@@ -351,46 +351,6 @@ fn is_mistral_thinking_content(val: &Value) -> bool {
             .is_some_and(|arr| arr.iter().all(Value::is_object))
 }
 
-fn lower_media(part: &MediaPart) -> Result<Value> {
-    let mime = part.media.media_type.to_ascii_lowercase();
-    let url = part.media.wire_url().ok_or_else(|| {
-        AiError::invalid_request("Mistral Chat requires inline media (bytes or base64) or a URL")
-    })?;
-    if mime.starts_with("image/") {
-        return Ok(json!({ "type": "image_url", "image_url": url }));
-    }
-    if mime == "application/pdf" {
-        return Ok(json!({ "type": "document_url", "document_url": url }));
-    }
-    Err(AiError::invalid_request(format!(
-        "Mistral Chat does not support media type {}",
-        part.media.media_type
-    )))
-}
-
-fn lower_user(user: &UserMessage) -> Result<Value> {
-    let mut content = Vec::with_capacity(user.content.len());
-    let mut all_text = true;
-    let mut text_buf = String::new();
-    for part in &user.content {
-        match part {
-            UserContentPart::Text(t) => {
-                text_buf.push_str(&t.text);
-                content.push(json!({ "type": "text", "text": t.text }));
-            }
-            UserContentPart::Media(m) => {
-                all_text = false;
-                content.push(lower_media(m)?);
-            }
-        }
-    }
-    if all_text {
-        Ok(json!({ "role": "user", "content": text_buf }))
-    } else {
-        Ok(json!({ "role": "user", "content": content }))
-    }
-}
-
 fn lower_assistant(
     assistant: &AssistantMessage,
     norm: &mut MistralIdNormalizer,
@@ -476,64 +436,7 @@ fn lower_tool_call(call: &ToolCallPart, norm: &mut MistralIdNormalizer) -> Value
     })
 }
 
-fn lower_tool_results(
-    tool_msg: &ToolMessage,
-    norm: &mut MistralIdNormalizer,
-) -> Result<Vec<Value>> {
-    let mut out = Vec::with_capacity(tool_msg.content.len());
-    for part in &tool_msg.content {
-        let id = norm.normalize(&part.id);
-        match &part.result {
-            ToolResultValue::Json { .. }
-            | ToolResultValue::Text { .. }
-            | ToolResultValue::Error { .. } => {
-                out.push(json!({
-                    "role": "tool",
-                    "tool_call_id": id,
-                    "name": part.name,
-                    "content": tool_result_text(part),
-                }));
-            }
-            ToolResultValue::Content { value } => {
-                let mut content = Vec::with_capacity(value.len());
-                let mut all_text = true;
-                let mut text_buf = String::new();
-                for item in value {
-                    match item {
-                        ToolResultContentPart::Text { text } => {
-                            text_buf.push_str(text);
-                            content.push(json!({ "type": "text", "text": text }));
-                        }
-                        ToolResultContentPart::File {
-                            uri,
-                            data,
-                            mime,
-                            filename,
-                        } => {
-                            all_text = false;
-                            if let Some(asset) =
-                                MediaAsset::from_tool_file(uri.as_deref(), data.as_deref(), mime)
-                            {
-                                let mut mp = MediaPart::new(asset);
-                                mp.filename = filename.clone();
-                                content.push(lower_media(&mp)?);
-                            }
-                        }
-                    }
-                }
-                out.push(json!({
-                    "role": "tool",
-                    "tool_call_id": id,
-                    "name": part.name,
-                    "content": if all_text { Value::String(text_buf) } else { Value::Array(content) },
-                }));
-            }
-        }
-    }
-    Ok(out)
-}
-
-fn lower_messages(request: &Request) -> Result<Vec<Value>> {
+fn lower_messages(request: &TextRequest) -> Result<Vec<Value>> {
     let mut norm = MistralIdNormalizer::from_messages(&request.messages);
     let mut messages = Vec::new();
     if !request.system.is_empty() {
@@ -558,7 +461,7 @@ fn lower_messages(request: &Request) -> Result<Vec<Value>> {
                 messages.push(json!({ "role": "user", "content": wrapped.text }));
             }
             Message::User(user) => {
-                messages.push(lower_user(user)?);
+                messages.push(mistral_content::user(user)?);
             }
             Message::Assistant(assistant) => {
                 if let Some(v) = lower_assistant(assistant, &mut norm)? {
@@ -566,7 +469,14 @@ fn lower_messages(request: &Request) -> Result<Vec<Value>> {
                 }
             }
             Message::Tool(tool_msg) => {
-                messages.extend(lower_tool_results(tool_msg, &mut norm)?);
+                for part in &tool_msg.content {
+                    messages.push(json!({
+                        "role": "tool",
+                        "tool_call_id": norm.normalize(&part.id),
+                        "name": part.name,
+                        "content": mistral_content::tool(part)?,
+                    }));
+                }
             }
         }
     }
@@ -849,7 +759,6 @@ impl MistralParserState {
                         name: active.name.clone(),
                         namespace: None,
                         text: delta_args,
-                        input: None,
                     }));
                 }
                 continue;
@@ -887,7 +796,6 @@ impl MistralParserState {
                     name: name.to_owned(),
                     namespace: None,
                     text: full_args.clone(),
-                    input: None,
                 }));
             }
             self.tools.insert(
@@ -911,7 +819,14 @@ impl MistralParserState {
             ));
         };
 
-        if let Some(err_obj) = obj.get("error").and_then(Value::as_object) {
+        if let Some(err_val) = obj.get("error").filter(|v| !v.is_null()) {
+            let Some(err_obj) = err_val.as_object() else {
+                return Err(AiError::invalid_output(
+                    ADAPTER,
+                    "Mistral Chat error field is not a JSON object",
+                    Some(raw_str.to_owned()),
+                ));
+            };
             let msg = err_obj
                 .get("message")
                 .and_then(Value::as_str)
@@ -974,6 +889,7 @@ impl MistralParserState {
         if let Some(raw_reason) = choice
             .and_then(|c| c.get("finish_reason"))
             .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
         {
             let reason = map_finish_reason(raw_reason);
             if reason == FinishReason::Error {
@@ -991,15 +907,15 @@ impl MistralParserState {
                 .with_body(Some(raw_str.to_owned()))
                 .with_code(reported_code(Some(raw_str), None)));
             }
-            let incomplete = matches!(reason, FinishReason::Length | FinishReason::ContentFilter);
-            if !incomplete && !self.pending_tools.is_empty() {
+            let finalize_tools = can_finalize_tools(reason);
+            if finalize_tools && !self.pending_tools.is_empty() {
                 return Err(AiError::invalid_output(
                     ADAPTER,
                     "Mistral Chat tool call delta is missing a name",
                     Some(raw_str.to_owned()),
                 ));
             }
-            if !incomplete && !self.tools.is_empty() {
+            if finalize_tools && !self.tools.is_empty() {
                 let tools = std::mem::take(&mut self.tools);
                 for (_, t) in tools {
                     self.completed_tools
@@ -1143,6 +1059,10 @@ fn map_usage(value: &Value) -> Option<Usage> {
         _ => None,
     };
     let output = obj.get("completion_tokens").and_then(Value::as_u64);
+    let reasoning = obj
+        .get("completion_tokens_details")
+        .and_then(|details| details.get("reasoning_tokens"))
+        .and_then(Value::as_u64);
     let non_cached = subtract_tokens(input, cached);
     let total = obj
         .get("total_tokens")
@@ -1157,7 +1077,7 @@ fn map_usage(value: &Value) -> Option<Usage> {
         non_cached_input_tokens: non_cached,
         cache_read_input_tokens: cached,
         cache_write_input_tokens: None,
-        reasoning_tokens: None,
+        reasoning_tokens: reasoning,
         total_tokens: total,
         native: Some(native),
         ..Usage::default()
@@ -1167,6 +1087,19 @@ fn map_usage(value: &Value) -> Option<Usage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_reasoning_within_completion_tokens() {
+        let usage = map_usage(&json!({
+            "prompt_tokens": 7,
+            "completion_tokens": 12,
+            "completion_tokens_details": { "reasoning_tokens": 9 }
+        }))
+        .unwrap();
+        assert_eq!(usage.output_tokens, Some(12));
+        assert_eq!(usage.reasoning_tokens, Some(9));
+        assert_eq!(usage.total_tokens, Some(19));
+    }
 
     #[test]
     fn mistral_tool_id_validation_and_hashing() {
@@ -1191,5 +1124,67 @@ mod tests {
             })
             .expect("tool call");
         assert_eq!(id, hash_mistral_tool_id("generated:0"));
+    }
+
+    #[test]
+    fn unrecognized_finish_reason_does_not_finalize_pending_tool_calls() {
+        let mut state = MistralParserState::default();
+        let delta = serde_json::json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"abc123456","function":{"name":"lookup","arguments":r#"{"q":"a"}"#}}]}}]});
+        let done = serde_json::json!({"choices":[{"index":0,"delta":{},"finish_reason":"paused"}]});
+        let mut events = state.step(&delta, &delta.to_string()).unwrap();
+        events.extend(state.step(&done, &done.to_string()).unwrap());
+        events.extend(state.finalize().unwrap());
+        assert!(!events.iter().any(|e| matches!(e, StreamEvent::ToolCall(_))));
+        assert!(matches!(
+            events.last(),
+            Some(StreamEvent::Finish(f))
+                if f.finish.reason == FinishReason::Unknown && f.finish.raw.as_deref() == Some("paused")
+        ));
+    }
+
+    #[test]
+    fn empty_finish_reason_is_ignored_and_does_not_drop_tool_calls() {
+        let mut state = MistralParserState::default();
+        let delta = serde_json::json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"abc123456","function":{"name":"lookup","arguments":r#"{"q":"a"}"#}}]},"finish_reason":""}]});
+        let done =
+            serde_json::json!({"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]});
+        let mut events = state.step(&delta, &delta.to_string()).unwrap();
+        events.extend(state.step(&done, &done.to_string()).unwrap());
+        events.extend(state.finalize().unwrap());
+        assert!(events.iter().any(|e| matches!(
+            e,
+            StreamEvent::ToolCall(tc) if tc.id == "abc123456" && tc.name == "lookup"
+        )));
+        assert!(matches!(
+            events.last(),
+            Some(StreamEvent::Finish(f))
+                if f.finish.reason == FinishReason::ToolCalls
+                    && f.finish.raw.as_deref() == Some("tool_calls")
+        ));
+    }
+
+    #[test]
+    fn non_object_error_frame_returns_invalid_output_while_null_is_ignored() {
+        let mut state = MistralParserState::default();
+        let bad = serde_json::json!({ "error": "upstream failure" });
+        let err = state.step(&bad, &bad.to_string()).unwrap_err();
+        assert!(
+            matches!(
+                err.reason(),
+                crate::error::AiErrorReason::InvalidOutput { .. }
+            ),
+            "expected InvalidOutput, got {err:?}"
+        );
+
+        let null_err = serde_json::json!({
+            "error": null,
+            "choices": [{ "index": 0, "delta": { "content": "ok" }, "finish_reason": "stop" }]
+        });
+        let events = state.step(&null_err, &null_err.to_string()).unwrap();
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, StreamEvent::TextDelta(d) if d.text == "ok"))
+        );
     }
 }

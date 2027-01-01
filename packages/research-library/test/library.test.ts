@@ -219,7 +219,7 @@ describe("adding an own file", () => {
     expect(lib.store.verify().ok).toBe(true)
   })
 
-  test("a work read from its start skips heading-only sections, as an arXiv PDF's license line and side stamp", async () => {
+  test("a read goes on through heading-only sections, such as an arXiv PDF's license line and side stamp", async () => {
     // The #56 live check: arXiv 1706.03762 extracts with section 1 a heading-only license line and the side stamp
     // "arXiv:1706.03762v7 [cs.CL] 2 Aug 2023" a heading-only section between the abstract and the introduction. Reading
     // the work by its short address came back empty, and a reader recorded the PDF as unreadable.
@@ -241,17 +241,20 @@ describe("adding an own file", () => {
     const outline = Find.outline(lib.store, added.source)
     expect(outline.sections.map((section) => section.sentences)).toEqual([0, 2, 0, 1])
     const start = Find.read(lib.store, { address: outline.short })
-    expect(start.sentences.map((sentence) => sentence.text)).toEqual([
+    expect(start.sentences.map((sentence) => sentence.address)).toEqual(
+      ["1/p0/s1", "2/p0/s1", "2/p1/s1", "2/p1/s2"].map((address) => `${outline.short}:${address}`),
+    )
+    expect(start.sentences.slice(-2).map((sentence) => sentence.text)).toEqual([
       "The dominant models are recurrent.",
       "We propose a simpler one.",
     ])
     // A read that stops at a section's end is not truncated, so the note says where the text goes on.
-    expect(start.note).toBe("section 2 ends here; the next with text is section 4")
+    expect(start.note).toBe("section 2 ends here; the next with text is section 3")
     const stamp = Find.read(lib.store, { address: `${outline.short}:3` })
-    expect(stamp.sentences.map((sentence) => sentence.address)).toEqual([`${outline.short}:4/p1/s1`])
-    expect(stamp.note).toBe(
-      "section 3 holds a heading only, so this reads on from section 4; this is the end of the work's text",
+    expect(stamp.sentences.map((sentence) => sentence.address)).toEqual(
+      ["3/p0/s1", "4/p0/s1", "4/p1/s1"].map((address) => `${outline.short}:${address}`),
     )
+    expect(stamp.note).toBe("this is the end of the work's text")
     // An address that names a paragraph is read where it points, even when nothing is there.
     const empty = Find.read(lib.store, { address: `${outline.short}:3/p1` })
     expect(empty.sentences).toEqual([])
@@ -263,7 +266,8 @@ describe("adding an own file", () => {
       agent(),
     )
     const last = Find.read(lib.store, { address: `${Find.outline(lib.store, tail.source).short}:2` })
-    expect(last.note).toBe("section 2 holds a heading only, and no later section has text")
+    expect(last.sentences.map((sentence) => sentence.text)).toEqual(["arXiv:2401.00001v1 [cs.CL]"])
+    expect(last.note).toBe("this is the end of the work's text")
     // A limit below one still reads a sentence.
     expect(Find.read(lib.store, { address: outline.short, limit: 0 }).sentences).toHaveLength(1)
   })
@@ -276,7 +280,7 @@ describe("adding an own file", () => {
     const bytes = Workspace.text(lib.store, located)
     const representationDigest = Canonical.blobDigest(bytes)
     const sentences = located.tree.nodes.filter((node) => node.kind === "sentence")
-    expect(sentences[0].text).toContain("façade naïveté ✓")
+    expect(sentences[1].text).toContain("façade naïveté ✓")
     sentences.forEach((node) =>
       Fragment.verify({
         representationDigest,
@@ -1038,6 +1042,6 @@ describe("searching a warmed library", () => {
     expect(new Set(shorts).size).toBe(2)
     const grep = Find.grep(lib.store, { pattern: "union", limit: 1 })
     expect({ hits: grep.hits.length, truncated: grep.truncated }).toEqual({ hits: 1, truncated: true })
-    expect(Find.grep(lib.store, { pattern: "union", limit: 200 }).hits.length).toBe(4)
+    expect(Find.grep(lib.store, { pattern: "union", limit: 200 }).hits.length).toBe(5)
   })
 })

@@ -28,7 +28,7 @@ describe("the lean-prompt arm", () => {
       const text = instructions(role, "lean")
       expect(text.startsWith(Arm.RUNTIME)).toBe(true)
       expect(text.split(/\s+/).length).toBeLessThanOrEqual(260)
-      for (const skill of of(role)) expect(text).not.toContain(skill.content)
+      for (const skill of of(role)) expect(text).not.toContain(skill.body)
       expect(text.length).toBeLessThan(instructions(role, "full").length / 2)
     }
   })

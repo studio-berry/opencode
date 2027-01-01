@@ -11,6 +11,8 @@ import type { Skill } from "./skill.js"
  * rubric, with no model. The rubric is data plus prose, pinned like a skill on the receipt that records a rating, so
  * the record shows which rubric version each rating was made under. Rubric v1 is the draft on #59 as Michael adopted it
  * (2026-12-07): CRAAP's authority, accuracy and currency questions, social-science defaults, and his author weights.
+ * Rubric v2 (Michael, 2026-12-14) is v1 with the author pillars read from OpenAlex author records, and the venue gate
+ * read from the venue list recorded in the project (`Venues`); new ratings use it, and v1 stays for replay.
  *
  * What metadata cannot settle stays `unknown`, and an unknown never fails a gate or a pillar: a grade is given only on
  * a positive reading of the card. A rating is a pure function of the card, the rubric and the venue list, so reading
@@ -36,6 +38,18 @@ export interface Rubric {
   readonly contest: readonly string[]
   /** OpenAlex types that are not research works: grade D. */
   readonly nonResearch: readonly string[]
+  /** v2 on: how the author pillars read author records. Absent in v1, which reads no author records. */
+  readonly authors?: {
+    /** Core-journal works in the field that meet the peer-reviewed pillar. */
+    readonly peerReviewedMin: number
+    /** Works in the field, each cited at least `citedAtLeast` times, that meet the community pillar. */
+    readonly community: { readonly works: number; readonly citedAtLeast: number }
+    /**
+     * A pillar fails only on an author record linked to an ORCID: OpenAlex can merge several people under one id, or
+     * split one person over several, and a failure read from such a record would be wrong.
+     */
+    readonly failNeedsOrcid: boolean
+  }
 }
 
 export const V1: Rubric = {
@@ -46,6 +60,23 @@ export const V1: Rubric = {
   reception: { high: 0.9, low: 0.25, tooNewYears: 2 },
   contest: ["has-comment", "has-reply", "is-replied-to-by", "is-commented-on-by"],
   nonResearch: ["paratext", "editorial", "letter", "erratum", "retraction"],
+}
+
+export const V2: Rubric = {
+  ...V1,
+  version: 2,
+  authors: { peerReviewedMin: 1, community: { works: 3, citedAtLeast: Card.CITED_AT_LEAST }, failNeedsOrcid: true },
+}
+
+/** The rubric new ratings use. */
+export const CURRENT = V2
+
+/** Every rubric this build can rate under, oldest first: replay reruns a receipt under the one whose digest it names. */
+export const RUBRICS: readonly Rubric[] = [V1, V2]
+
+/** The rubric this build ships whose digest is `wanted`, if any. */
+export function byDigest(wanted: string) {
+  return RUBRICS.find((rubric) => digest(rubric) === wanted)
 }
 
 /** The rubric's prose, pinned with its parameters. Agents are not given it: they see ratings, which name their reasons. */
@@ -80,14 +111,31 @@ export const PROSE = [
   "v1 reads affiliation from the work's own listing and peer review from the work's grade; author records and citing works are not looked up yet, so community respect is unknown.",
 ].join("\n")
 
+/** Rubric v2's prose: v1's, with the venue gate and the author pillars as v2 reads them. */
+export const PROSE_V2 = PROSE.replace("# Authority rubric v1 (social science)", "# Authority rubric v2 (social science)")
+  .replace(
+    "1. Retracted (a retraction notice on record), or the venue is on a configured list of predatory or hijacked venues.",
+    "1. Retracted (a retraction notice on record), or the venue is on the list of predatory or hijacked venues recorded in the project, by ISSN or by the landing page's host. No list ships: with none recorded, this part is unknown.",
+  )
+  .replace(
+    "v1 reads affiliation from the work's own listing and peer review from the work's grade; author records and citing works are not looked up yet, so community respect is unknown.",
+    [
+      "v2 reads each author's OpenAlex record (the first 10 authors with an OpenAlex id) and their works counted by OpenAlex field; the field of the claim is the work's field.",
+      "- Affiliation: met when the work lists an institution for the author, or the author record lists one in the work's year. Failed when the work lists none and the record lists none that year.",
+      "- Peer-reviewed results: met when the work is grade A, or the author has at least 1 work in a core journal in the field. Failed when the record has none in the field.",
+      "- Community respect: met when at least 3 of the author's works in the field are each cited 10 or more times (self-citations included, as OpenAlex counts them). Never failed: no citation count alone fails it.",
+      "A pillar fails only on a record linked to an ORCID: OpenAlex can merge or split authors, and a failure read from such a record would be wrong. Otherwise it is unknown.",
+    ].join("\n"),
+  )
+
 export const SKILL = "authority-rubric"
 
 /** The rubric as a skill source: what a receipt pins. */
-export function source(rubric: Rubric = V1): Skill.Source {
-  return { name: SKILL, files: { "SKILL.md": PROSE, "rubric.json": Canonical.json(rubric) } }
+export function source(rubric: Rubric = CURRENT): Skill.Source {
+  return { name: SKILL, files: { "SKILL.md": rubric.version === 1 ? PROSE : PROSE_V2, "rubric.json": Canonical.json(rubric) } }
 }
 
-export function digest(rubric: Rubric = V1) {
+export function digest(rubric: Rubric = CURRENT) {
   return Canonical.digest(rubric)
 }
 
@@ -145,10 +193,10 @@ export interface Rated {
 }
 
 /** The card's source rated under `rubric`. */
-export function rate(card: Card.Card, rubric: Rubric = V1, venues?: VenueList): Rated {
+export function rate(card: Card.Card, rubric: Rubric = CURRENT, venues?: VenueList): Rated {
   const graded = gradeOf(card, rubric)
-  const gates = gatesOf(card, venues)
-  const authors = authorsOf(card, graded.grade)
+  const gates = gatesOf(card, venues, rubric)
+  const authors = authorsOf(card, graded.grade, rubric)
   const authorStanding: Standing = authors.some((item) => item.standing === "stands")
     ? "stands"
     : authors.length > 0 && authors.every((item) => item.standing === "declined")
@@ -195,7 +243,7 @@ export function rate(card: Card.Card, rubric: Rubric = V1, venues?: VenueList): 
               .filter((item) => rubric.contest.includes(item.type))
               .map((item) => `Crossref lists a ${item.type.replace(/^(has|is)-/, "").replace(/-by$/, "")}: ${item.id}`),
     },
-    basis: basisOf(card),
+    basis: basisOf(card, rubric),
   }
 }
 
@@ -219,7 +267,7 @@ export function read(
   graph: Graph.Graph,
   sourceObjectId: string,
   asOfSeq = graph.lastSeq,
-  rubric: Rubric = V1,
+  rubric: Rubric = CURRENT,
   venues?: VenueList,
 ) {
   return rate(Card.read(store, graph, sourceObjectId, asOfSeq), rubric, venues)
@@ -317,7 +365,7 @@ function gradeOf(card: Card.Card, rubric: Rubric): { grade: Grade; reasons: stri
   return { grade: "unknown", reasons: ["the metadata does not say what kind of work it is"] }
 }
 
-function gatesOf(card: Card.Card, venues: VenueList | undefined) {
+function gatesOf(card: Card.Card, venues: VenueList | undefined, rubric: Rubric) {
   const status = card.standing.status
   const retraction: Check =
     status === "retracted"
@@ -330,8 +378,16 @@ function gatesOf(card: Card.Card, venues: VenueList | undefined) {
             ? { result: "unknown", reason: `OpenAlex lists the published version ${card.publishedAs.value.doi} as retracted; its notices were not looked up` }
             : { result: "pass", reason: "no retraction notice on record" }
   const issn = known(card.venue.issn)
+  // v2 reads the list recorded in the project, through the card; a list passed in still wins, as in v1.
+  const flag = card.work.venueFlag
   const venue: Check =
-    venues === undefined
+    rubric.version >= 2 && venues === undefined
+      ? flag.value === "unknown"
+        ? { result: "unknown", reason: (flag as Card.Unknown).reason }
+        : flag.value
+          ? { result: "fail", reason: `the venue is ${(flag as Card.Known<boolean>).basis}` }
+          : { result: "pass", reason: `${(flag as Card.Known<boolean>).basis}` }
+      : venues === undefined
       ? { result: "unknown", reason: "no list of predatory or hijacked venues is configured" }
       : issn === undefined
         ? { result: "unknown", reason: "the venue's ISSN is not known" }
@@ -349,7 +405,8 @@ function gatesOf(card: Card.Card, venues: VenueList | undefined) {
   return { retraction, venue, author }
 }
 
-function authorsOf(card: Card.Card, grade: Grade): AuthorRating[] {
+function authorsOf(card: Card.Card, grade: Grade, rubric: Rubric): AuthorRating[] {
+  if (rubric.authors !== undefined) return authorsV2(card, grade, rubric.authors)
   return (known(card.authors) ?? []).map((author) => {
     const affiliation =
       author.institutions.length > 0
@@ -363,6 +420,82 @@ function authorsOf(card: Card.Card, grade: Grade): AuthorRating[] {
         ? { result: "met" as const, reason: "this work is peer reviewed, in its own field" }
         : { result: "unknown" as const, reason: "the author's other work is not looked up yet" }
     const community = { result: "unknown" as const, reason: "author records and citing works are not looked up yet" }
+    const results: Pillar[] = [affiliation.result, peerReviewed.result, community.result]
+    const met = results.filter((item) => item === "met").length
+    const failed = results.filter((item) => item === "failed").length
+    return {
+      name: author.name,
+      pillars: { affiliation, peerReviewed, community },
+      standing: met >= 2 ? "stands" : failed >= 2 ? "declined" : "unknown",
+    }
+  })
+}
+
+/** v2: the pillars from the work's listing and each author's OpenAlex record, for the work's field. */
+function authorsV2(card: Card.Card, grade: Grade, rules: NonNullable<Rubric["authors"]>): AuthorRating[] {
+  const field = known(card.field)
+  const fieldId = field?.id === undefined ? undefined : Card.fieldKey(field.id)
+  const fieldName = field?.field ?? "the work's field"
+  const year = known(card.work.year)
+  const noOrcid = "the author record is not linked to an ORCID, so a failure on it could be another person's record"
+  return (known(card.authors) ?? []).map((author) => {
+    const id = author.openalex?.replace(/^https?:\/\/openalex\.org\//i, "").toUpperCase()
+    const entry = id === undefined ? undefined : card.authorRecords?.[id]
+    const missing = (field: "record" | "works") =>
+      id === undefined
+        ? "OpenAlex gives the author no id, so no record was looked up"
+        : entry === undefined
+          ? `not looked up: only the first ${Card.AUTHORS_LOOKED_UP} authors with an OpenAlex id are`
+          : reasonOf(entry[field])
+    const record = entry === undefined ? undefined : known(entry.record)
+    const works = entry === undefined ? undefined : known(entry.works)
+    const canFail = !rules.failNeedsOrcid || record?.orcid !== undefined
+
+    const listed = author.institutions.map((item) => item.name)
+    const thatYear =
+      year === undefined
+        ? []
+        : (record?.affiliations ?? []).filter((item) => item.years.includes(year)).map((item) => item.name)
+    const affiliation: AuthorRating["pillars"]["affiliation"] =
+      listed.length > 0
+        ? { result: "met", reason: `listed at ${listed.join(", ")} at the time of the work` }
+        : thatYear.length > 0
+          ? { result: "met", reason: `the author record lists ${thatYear.join(", ")} in ${year}` }
+          : record === undefined
+            ? { result: "unknown", reason: `the work lists no institution, and ${missing("record")}` }
+            : year === undefined
+              ? { result: "unknown", reason: "the work lists no institution, and its year is not known" }
+              : !canFail
+                ? { result: "unknown", reason: `neither the work nor the author record lists an institution in ${year}; ${noOrcid}` }
+                : { result: "failed", reason: `neither the work nor the ORCID-linked author record lists an institution in ${year}` }
+
+    const core = fieldId === undefined ? undefined : (works?.core[fieldId]?.count ?? 0)
+    const peerReviewed: AuthorRating["pillars"]["peerReviewed"] =
+      grade === "A"
+        ? { result: "met", reason: "this work is peer reviewed, in its own field" }
+        : works === undefined
+          ? { result: "unknown", reason: missing("works") }
+          : core === undefined
+            ? { result: "unknown", reason: "the work's field is not known" }
+            : core >= rules.peerReviewedMin
+              ? { result: "met", reason: `${core} ${core === 1 ? "work" : "works"} in core journals in ${fieldName}` }
+              : record === undefined || !canFail
+                ? { result: "unknown", reason: `no works in core journals in ${fieldName}; ${record === undefined ? "the author record was not read" : noOrcid}` }
+                : { result: "failed", reason: `the ORCID-linked author record has no works in core journals in ${fieldName}` }
+
+    const cited = fieldId === undefined ? undefined : (works?.cited[fieldId]?.count ?? 0)
+    const community: AuthorRating["pillars"]["community"] =
+      works === undefined
+        ? { result: "unknown", reason: missing("works") }
+        : cited === undefined
+          ? { result: "unknown", reason: "the work's field is not known" }
+          : works.citedAtLeast === rules.community.citedAtLeast && cited >= rules.community.works
+            ? { result: "met", reason: `${cited} works in ${fieldName} cited ${rules.community.citedAtLeast} or more times (self-citations included)` }
+            : {
+                result: "unknown",
+                reason: `${cited} works in ${fieldName} cited ${rules.community.citedAtLeast} or more times, under the ${rules.community.works} this pillar asks; a citation count alone never fails it`,
+              }
+
     const results: Pillar[] = [affiliation.result, peerReviewed.result, community.result]
     const met = results.filter((item) => item === "met").length
     const failed = results.filter((item) => item === "failed").length
@@ -409,8 +542,11 @@ function normalIssn(issn: string) {
   return issn.replace(/[^0-9xX]/g, "").toUpperCase()
 }
 
-/** Every stored answer a card field names, once, in a stable order. */
-function basisOf(card: Card.Card) {
+/**
+ * Every stored answer a card field names, once, in a stable order. v1 read neither author records nor a recorded venue
+ * list, so its basis leaves them out, as it did when it was frozen.
+ */
+function basisOf(card: Card.Card, rubric: Rubric) {
   const refs = new Map<string, Ref.Exact>()
   const visit = (value: unknown): void => {
     if (Array.isArray(value)) return value.forEach(visit)
@@ -422,7 +558,12 @@ function basisOf(card: Card.Card) {
     }
     Object.values(value).forEach(visit)
   }
-  visit(card)
+  if (rubric.version >= 2) visit(card)
+  else {
+    const { authorRecords: _, work, ...rest } = card
+    const { venueFlag: __, ...otherWork } = work
+    visit({ ...rest, work: otherWork })
+  }
   card.standing.read.forEach((ref) => refs.set(Ref.key(ref), ref))
   return [...refs.values()].toSorted(Ref.compare)
 }

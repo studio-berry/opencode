@@ -3,11 +3,16 @@ import type { Card } from "../../src/card.js"
 import type { Rating } from "../../src/rating.js"
 
 /**
- * The frozen cases of authority rubric v1: the cards library.add made (one JSON object per line, as inputs are not read
- * line by line in review), and the ratings v1 gave them when it was frozen (indented, so a change reads as a diff).
+ * The frozen cases of an authority rubric version: the cards library.add made (one JSON object per line, as inputs are
+ * not read line by line in review), and the ratings that version gave them when it was frozen (indented, so a change
+ * reads as a diff).
  */
-export const CARDS = path.join(import.meta.dir, "authority-rubric-v1.cards.jsonl")
-export const RATINGS = path.join(import.meta.dir, "authority-rubric-v1.ratings.json")
+export function casesOf(version: number) {
+  return {
+    cards: path.join(import.meta.dir, `authority-rubric-v${version}.cards.jsonl`),
+    ratings: path.join(import.meta.dir, `authority-rubric-v${version}.ratings.json`),
+  }
+}
 
 export interface Case {
   readonly name: string

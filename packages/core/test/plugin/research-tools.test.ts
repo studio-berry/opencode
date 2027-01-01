@@ -48,6 +48,7 @@ const outline = await tools.library.outline({ source: short })
 const read = await tools.library.read({ address: short })
 const search = await tools.library.search({ query: "trade unions" })
 const cites = await tools.library.cites({ source: short })
+const sources = await tools.library.sources({})
 const screened = await tools.library.screen({ sources: [short], call: "include" })
 const quote = await tools.evidence.quote({ address: grep.hits[0].address })
 const claim = await tools.evidence.claim({
@@ -63,7 +64,7 @@ const gap = await tools.evidence.gap({
 })
 const status = await tools.research.status({})
 const check = await tools.evidence.check({})
-return { before, protocol, added, outline, read, grep, search, cites, screened, quote, claim, gap, status, check }
+return { before, protocol, added, outline, read, grep, search, cites, sources, screened, quote, claim, gap, status, check }
 `
 
 /** In a run only the writer composes the answer (#22), so the answer is a second program, the writer's. */
@@ -148,6 +149,7 @@ describe("research tools", () => {
         "library.read",
         "library.screen",
         "library.search",
+        "library.sources",
         "library.standing",
         "research.answer",
         "research.claims",
@@ -195,6 +197,11 @@ describe("research tools", () => {
       expect(out.search.receipt).toMatch(/^receipt-/)
       expect(out.search.hits.length).toBeGreaterThan(0)
       expect(out.cites.source.objectId).toBe(out.added.source.objectId)
+      expect(out.sources).toEqual({
+        total: 1,
+        from: 1,
+        sources: [{ source: out.outline.short, citation: expect.stringContaining("n.d."), readable: true }],
+      })
       expect(out.screened).toEqual({
         screened: [{ source: out.outline.short, judgment: expect.stringMatching(/^judgment-/) }],
         changed: 1,

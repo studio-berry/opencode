@@ -5,6 +5,7 @@ import type { Context } from "@opencode/plugin/effect/plugin"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
 import { Effect, Predicate, Schema } from "effect"
 import { Agent } from "../../agent.js"
+import { CodeModeAgents } from "../../codemode/agents.js"
 import { Config } from "../../config.js"
 import { Job } from "../../job.js"
 import { Model } from "../../model.js"
@@ -17,11 +18,11 @@ import { SubagentJob } from "../../session/subagent-job.js"
 
 export const name = "subagent"
 
-const backgroundResult = (sessionID: SessionSchema.ID) => ({
+export const backgroundResult = (sessionID: SessionSchema.ID) => ({
   sessionID,
   status: "running" as const,
   output: [
-    `The subagent is working in the background (sessionID: ${sessionID}). You will receive a <background-result kind="subagent"> message when it goes idle, and again after each later round of work.`,
+    `The subagent is working in the background (sessionID: ${sessionID}). You will receive a <background-result kind="subagent"> message when it goes idle.`,
     "DO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.",
     "Work on non-overlapping tasks, or briefly tell the user what you launched and end your response.",
     "To send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.",
@@ -51,7 +52,7 @@ export const Output = Schema.Struct({
 })
 export const description = [
   "Spawns an agent in a child session to work on the specified task.",
-  'Subagents always run in the background: the call returns immediately with a sessionID, and you receive a `<background-result kind="subagent">` message each time the child goes idle, including after later work.',
+  'Subagents always run in the background: the call returns immediately with a sessionID, and you receive a `<background-result kind="subagent">` message when the child goes idle.',
   "Keep working on non-overlapping tasks, or briefly tell the user what you launched and end your response. Do not sleep, poll, or proactively check on the child's progress.",
   "New child sessions start with fresh context, so include all relevant context and instructions when you don't pass a sessionID.",
   "Pass the returned sessionID to continue that specific child conversation. A follow-up to a running child joins its current run.",
@@ -131,6 +132,16 @@ export const Plugin = {
                 return yield* new ToolFailure({
                   message: `Session ${existing.id} is not a child of the current session`,
                 })
+              // A Code Mode agent() child is closed when its call returns and can't be prompted again; refuse it
+              // before switching its agent or model so a closed child is left as it was.
+              if (
+                existing !== undefined &&
+                (CodeModeAgents.isClosedWorker(existing.id, existing.metadata) ||
+                  CodeModeAgents.isStopping(existing.id))
+              )
+                return yield* new ToolFailure({
+                  message: `Session ${existing.id} is a closed Code Mode agent() child and can't be continued. Start a new subagent instead (omit sessionID).`,
+                })
               const override = input.model === undefined ? undefined : yield* resolveModel(input.model)
               // The agent's own model only while its provider can serve it: an agent defaulted to a provider the user
               // has not connected, such as the research agents' Anthropic models, runs on the parent's model instead.
@@ -167,7 +178,12 @@ export const Plugin = {
                 )
               }
 
-              const model = override ?? own ?? parent.model
+              // A subagent is an independent conversation; don't implicitly inherit persistent reasoning.
+              const inherited =
+                parent.model?.variant === "persistent"
+                  ? Model.Ref.make({ id: parent.model.id, providerID: parent.model.providerID })
+                  : parent.model
+              const model = override ?? own ?? inherited
               const child =
                 existing ??
                 (yield* sessions

@@ -6,7 +6,6 @@ import {
   ai,
   AIError,
   HttpContext,
-  type LanguageModel,
   StreamEvent,
   Media,
   Message,
@@ -329,6 +328,192 @@ describe("OpenAI Responses route", () => {
       ])
     }),
   )
+  it.effect("sends persistent reasoning without effort and adds the hosted clock", () =>
+    Effect.gen(function* () {
+      const prepared = yield* compileRequest(
+        ai.request({
+          model,
+          prompt: "Plan the season.",
+          tools: [
+            ToolDefinition.make({
+              name: "lookup",
+              description: "Look up a team.",
+              inputSchema: { type: "object", properties: { team: { type: "string" } } },
+            }),
+          ],
+          native: {
+            reasoningEffort: "high",
+            reasoningSummary: "auto",
+            truncation: "disabled",
+            experimental: { persistentReasoning: { deadline: "24h" } },
+          },
+        }),
+      )
+
+      expect(prepared.body.reasoning).toEqual({
+        summary: "auto",
+        experimental: { persistent: { deadline: "24h" } },
+      })
+      expect(prepared.body).not.toHaveProperty("experimental")
+      expect(prepared.body.truncation).toBe("disabled")
+      expect(prepared.body.tools).toEqual([
+        {
+          type: "function",
+          name: "lookup",
+          description: "Look up a team.",
+          parameters: { type: "object", properties: { team: { type: "string" } } },
+          strict: false,
+        },
+        { type: "clock" },
+      ])
+    }),
+  )
+
+  it.effect("rejects persistent reasoning with automatic truncation", () =>
+    Effect.gen(function* () {
+      const error = yield* compileRequest(
+        ai.request({
+          model,
+          prompt: "Plan the season.",
+          native: { truncation: "auto", experimental: { persistentReasoning: { deadline: "24h" } } },
+        }),
+      ).pipe(Effect.flip)
+
+      expect(error.message).toContain('persistent reasoning requires truncation: "disabled"')
+    }),
+  )
+
+  it.effect("keeps persistent reasoning items and replays them unchanged while it stays on", () =>
+    Effect.gen(function* () {
+      const items = [
+        { type: "reasoning_deadline", id: "rd_1", deadline: "2026-12-12T23:46:17.96Z", reason: "activated" },
+        { type: "reasoning_deadline", id: "rd_2", deadline: "2026-12-12T23:46:17.96Z" },
+        { type: "current_time_reminder", id: "ctr_1", current_time: "2026-12-11T23:46:18.10Z" },
+        { type: "clock_call", id: "cc_1", call_id: "call_1" },
+        { type: "clock_call_output", id: "cco_1", call_id: "call_1", output: "2026-12-11T23:46:20.40Z" },
+      ]
+      const native = { experimental: { persistentReasoning: { deadline: "24h" } } }
+      const question = Message.user("What time is it?")
+      const response = yield* generateResponse(ai.request({ model, messages: [question], native })).pipe(
+        Effect.provide(
+          fixedResponse(
+            sseEvents(
+              ...items.flatMap((item) => [
+                { type: "response.output_item.added", item },
+                { type: "response.output_item.done", item },
+              ]),
+              {
+                type: "response.output_item.done",
+                item: {
+                  type: "message",
+                  id: "msg_1",
+                  role: "assistant",
+                  status: "completed",
+                  phase: "final_answer",
+                  content: [{ type: "output_text", text: "23:46 UTC." }],
+                },
+              },
+              { type: "response.completed", response: { usage: { input_tokens: 5, output_tokens: 1 } } },
+            ),
+          ),
+        ),
+      )
+
+      expect(response.events.filter((event) => event.type === "tool-call")).toMatchObject([
+        {
+          id: "rd_1",
+          name: "reasoning_deadline",
+          providerExecuted: true,
+          input: { deadline: "2026-12-12T23:46:17.96Z", reason: "activated" },
+        },
+        {
+          id: "rd_2",
+          name: "reasoning_deadline",
+          providerExecuted: true,
+          input: { deadline: "2026-12-12T23:46:17.96Z" },
+        },
+        {
+          id: "ctr_1",
+          name: "current_time_reminder",
+          providerExecuted: true,
+          input: { current_time: "2026-12-11T23:46:18.10Z" },
+        },
+        { id: "cc_1", name: "clock", providerExecuted: true, input: { call_id: "call_1" } },
+        { id: "cco_1", name: "clock", providerExecuted: true, input: { call_id: "call_1" } },
+      ])
+      expect(response.events.filter((event) => event.type === "tool-call")[1]?.input).not.toHaveProperty("reason")
+      expect(response.events.filter((event) => event.type === "tool-result").map((event) => event.result)).toEqual(
+        items.map((value) => ({ type: "json", value })),
+      )
+
+      const answer = {
+        type: "message",
+        id: "msg_1",
+        role: "assistant",
+        status: "completed",
+        content: [{ type: "output_text", text: "23:46 UTC." }],
+        phase: "final_answer",
+      }
+      const followUp = (native?: Record<string, unknown>) =>
+        compileRequest(ai.request({ model, messages: [question, response.message, Message.user("And now?")], native }))
+      const persistent = yield* followUp(native)
+      expect(persistent.body.input).toEqual([
+        { type: "message", role: "user", content: [{ type: "input_text", text: "What time is it?" }] },
+        ...items,
+        answer,
+        { type: "message", role: "user", content: [{ type: "input_text", text: "And now?" }] },
+      ])
+
+      // OpenAI treats a history with timing items as persistent, so turning it off drops them.
+      const standard = yield* followUp()
+      expect(standard.body.input).toEqual([
+        { type: "message", role: "user", content: [{ type: "input_text", text: "What time is it?" }] },
+        answer,
+        { type: "message", role: "user", content: [{ type: "input_text", text: "And now?" }] },
+      ])
+      expect(standard.body.tools).toBeUndefined()
+    }),
+  )
+
+  it.effect("maps reasoning_deadline_exceeded to stop and keeps the raw reason", () =>
+    Effect.gen(function* () {
+      const response = yield* generateResponse(
+        ai.request({
+          model,
+          prompt: "Keep working.",
+          native: { experimental: { persistentReasoning: { deadline: "24h" } } },
+        }),
+      ).pipe(
+        Effect.provide(
+          fixedResponse(
+            sseEvents(
+              {
+                type: "response.output_item.done",
+                item: {
+                  type: "message",
+                  id: "msg_1",
+                  role: "assistant",
+                  status: "completed",
+                  content: [{ type: "output_text", text: "Progress so far." }],
+                },
+              },
+              {
+                type: "response.incomplete",
+                response: {
+                  incomplete_details: { reason: "reasoning_deadline_exceeded" },
+                  usage: { input_tokens: 5, output_tokens: 3 },
+                },
+              },
+            ),
+          ),
+        ),
+      )
+
+      const finish = response.events.find((event) => event.type === "finish")
+      expect(finish).toMatchObject({ reason: "stop", raw: "reasoning_deadline_exceeded" })
+    }),
+  )
+
   it.effect("lowers tool namespaces without flattening leaf names", () =>
     Effect.gen(function* () {
       const prepared = yield* compileRequest(
@@ -1017,6 +1202,92 @@ describe("OpenAI Responses route", () => {
     }),
   )
 
+  it.effect("matches continuation equality edge cases without stringifying", () =>
+    Effect.gen(function* () {
+      const firstRequest = {
+        type: "response.create",
+        model: "gpt-5.2",
+        store: false,
+        metadata: { a: 1, b: 2, omitted: undefined, zero: -0, empty: null },
+        input: [
+          {
+            type: "function_call",
+            call_id: "call_1",
+            name: "edit",
+            arguments: '{"a":1,"nested":{"x":true,"y":[1,2]}}',
+          },
+          {
+            type: "function_call",
+            call_id: "call_2",
+            name: "raw",
+            arguments: "{not json",
+          },
+        ],
+      }
+      const first = continuationDriver(firstRequest)
+      const saved = checkpoint(
+        yield* first.observe(
+          yield* first.create(undefined),
+          ProviderShared.encodeJson({ type: "response.completed", response: { id: "resp_1" } }),
+        ),
+      )
+      const next = { type: "message", role: "user", content: [{ type: "input_text", text: "Next" }] }
+
+      const equivalent = yield* continuationDriver({
+        store: false,
+        model: "gpt-5.2",
+        type: "response.create",
+        extra: undefined,
+        metadata: { empty: null, zero: 0, b: 2, a: 1, alsoOmitted: undefined },
+        input: [
+          {
+            type: "function_call",
+            call_id: "call_1",
+            name: "edit",
+            arguments: '{ "nested": { "y": [1, 2], "x": true }, "a": 1 }',
+          },
+          {
+            type: "function_call",
+            call_id: "call_2",
+            name: "raw",
+            arguments: "{not json",
+          },
+          next,
+        ],
+      }).create(saved)
+      expect(equivalent.mode).toBe("incremental")
+
+      const mismatches = [
+        // null vs undefined
+        { ...firstRequest, metadata: { a: 1, b: 2, zero: 0, empty: undefined }, input: [...firstRequest.input, next] },
+        // extra defined key on the right
+        { ...firstRequest, metadata: { ...firstRequest.metadata, c: 3 }, input: [...firstRequest.input, next] },
+        // prototype key name must not match inherited Object.prototype property
+        {
+          ...firstRequest,
+          metadata: { ...firstRequest.metadata, toString: "x" },
+          input: [...firstRequest.input, next],
+        },
+        // array element order inside function_call.arguments
+        {
+          ...firstRequest,
+          input: [
+            { ...firstRequest.input[0], arguments: '{"a":1,"nested":{"x":true,"y":[2,1]}}' },
+            firstRequest.input[1],
+            next,
+          ],
+        },
+        // differing invalid-JSON function_call.arguments
+        {
+          ...firstRequest,
+          input: [firstRequest.input[0], { ...firstRequest.input[1], arguments: "{other invalid" }, next],
+        },
+      ]
+      const results = yield* Effect.forEach(mismatches, (changed) => continuationDriver(changed).create(saved))
+      expect(results.map((item) => item.mode)).toEqual(mismatches.map(() => "full"))
+    }),
+  )
+
   it.effect("uses a full request when any non-input invariant changes", () =>
     Effect.gen(function* () {
       const request = {
@@ -1315,6 +1586,63 @@ describe("OpenAI Responses route", () => {
       const declined = yield* continuationDriver(secondRequest, baseChannelObserve, () => undefined).create(saved)
       expect(declined.mode).toBe("full")
       expect(JSON.parse(declined.message)).toEqual(secondRequest)
+    }),
+  )
+
+  it.effect("preserves a caller-supplied previous_response_id without checkpointing", () =>
+    Effect.gen(function* () {
+      const first = { type: "message", role: "user", content: [{ type: "input_text", text: "First" }] }
+      const second = { type: "message", role: "user", content: [{ type: "input_text", text: "Second" }] }
+      const firstRequest = { type: "response.create", model: "gpt-5.4", store: false, input: [first] }
+      const saved = checkpoint(
+        yield* continuationDriver(firstRequest).observe(
+          yield* continuationDriver(firstRequest).create(undefined),
+          ProviderShared.encodeJson({ type: "response.completed", response: { id: "resp_1" } }),
+        ),
+      )
+
+      const callerRequest = { ...firstRequest, input: [first, second], previous_response_id: "resp_caller" }
+      const caller = continuationDriver(callerRequest)
+      for (const existing of [undefined, saved]) {
+        const created = yield* caller.create(existing)
+        expect(created.mode).toBe("full")
+        expect(JSON.parse(created.message)).toEqual(callerRequest)
+      }
+
+      const created = yield* caller.create(saved)
+      const completed = yield* caller.observe(
+        created,
+        ProviderShared.encodeJson({ type: "response.completed", response: { id: "resp_2" } }),
+      )
+      expect(completed.type).toBe("completed")
+      expect(completed.type === "completed" ? completed.checkpoint : undefined).toBeUndefined()
+
+      const missing = yield* caller.observe(
+        created,
+        ProviderShared.encodeJson({
+          type: "error",
+          error: { code: "previous_response_not_found", message: "Missing response" },
+        }),
+      )
+      expect(missing).toMatchObject({ type: "provider-failure" })
+
+      // Omitted, nullish, and blank values keep normal checkpoint continuation.
+      const appended = { ...firstRequest, input: [first, second] }
+      for (const candidate of [
+        appended,
+        { ...appended, previous_response_id: undefined },
+        { ...appended, previous_response_id: null },
+        { ...appended, previous_response_id: "" },
+        { ...appended, previous_response_id: "   " },
+      ]) {
+        const next = yield* continuationDriver(candidate).create(saved)
+        expect(next.mode).toBe("incremental")
+        expect(JSON.parse(next.message)).toEqual({
+          ...firstRequest,
+          input: [second],
+          previous_response_id: "resp_1",
+        })
+      }
     }),
   )
 
@@ -1983,12 +2311,12 @@ describe("OpenAI Responses route", () => {
 
       expect(expectToolOutput(prepared.body).output).toEqual([
         { type: "input_text", text: "Image read successfully" },
-        { type: "input_image", image_url: "data:image/png;base64,AAECAw==" },
+        { type: "input_image", image_url: "data:image/png;base64,AAECAw==", detail: "auto" },
       ])
     }),
   )
 
-  it.effect("lowers single-image tool-result content as structured input_image array", () =>
+  it.effect("defaults tool-result image detail to auto without native metadata", () =>
     Effect.gen(function* () {
       const prepared = yield* compileRequest(
         ai.request({
@@ -2006,7 +2334,7 @@ describe("OpenAI Responses route", () => {
       )
 
       expect(expectToolOutput(prepared.body).output).toEqual([
-        { type: "input_image", image_url: "data:image/png;base64,AAECAw==" },
+        { type: "input_image", image_url: "data:image/png;base64,AAECAw==", detail: "auto" },
       ])
     }),
   )
@@ -2148,7 +2476,7 @@ describe("OpenAI Responses route", () => {
       )
 
       expect(expectToolOutput(prepared.body).output).toEqual([
-        { type: "input_image", image_url: "https://example.com/image.png" },
+        { type: "input_image", image_url: "https://example.com/image.png", detail: "auto" },
         { type: "input_file", file_url: "https://example.com/report.pdf" },
       ])
     }),
@@ -2338,7 +2666,7 @@ describe("OpenAI Responses route", () => {
           call_id: "call_mixed",
           output: [
             { type: "input_text", text: "clip.wav" },
-            { type: "input_image", image_url: "data:image/png;base64,AAECAw==" },
+            { type: "input_image", image_url: "data:image/png;base64,AAECAw==", detail: "auto" },
           ],
         },
         {
@@ -2359,13 +2687,13 @@ describe("OpenAI Responses route", () => {
       const meta = Meta.meta({ apiKey: "test" }).model("muse-spark-1.3")
       expect(
         (yield* compileRequest(ai.request({ model: meta, messages }))).body.input.at(-1),
-        "Meta's own API moves the generic path's audio file parts",
+        "Meta's own API moves native audio parts",
       ).toMatchObject({
         type: "message",
         role: "user",
         content: [
-          { type: "input_file", file_data: "data:audio/wav;base64,UklGRg==" },
-          { type: "input_file", file_data: "data:audio/mpeg;base64,SUQz" },
+          { type: "input_audio", audio_url: "data:audio/wav;base64,UklGRg==" },
+          { type: "input_audio", audio_url: "data:audio/mpeg;base64,SUQz" },
         ],
       })
 
@@ -2411,7 +2739,7 @@ describe("OpenAI Responses route", () => {
             role: "user",
             content: [
               { type: "input_text", text: "What is shown here?" },
-              { type: "input_image", image_url: "data:image/png;base64,AAECAw==" },
+              { type: "input_image", image_url: "data:image/png;base64,AAECAw==", detail: "auto" },
             ],
           },
           {
@@ -4457,7 +4785,11 @@ describe("OpenAI Responses route", () => {
       expect(prepared.body.store).toBe(false)
       expect(prepared.body.input).toEqual([
         { type: "message", role: "user", content: [{ type: "input_text", text: "Generate a black triangle." }] },
-        { type: "message", role: "user", content: [{ type: "input_image", image_url: "data:image/png;base64,AQID" }] },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_image", image_url: "data:image/png;base64,AQID", detail: "auto" }],
+        },
         { type: "message", role: "user", content: [{ type: "input_text", text: "Make it blue." }] },
       ])
     }),
@@ -4494,7 +4826,11 @@ describe("OpenAI Responses route", () => {
       )
 
       expect(prepared.body.input).toEqual([
-        { type: "message", role: "user", content: [{ type: "input_image", image_url: "data:image/png;base64,AQID" }] },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_image", image_url: "data:image/png;base64,AQID", detail: "auto" }],
+        },
       ])
     }),
   )
@@ -4665,14 +5001,12 @@ describe("OpenAI Responses route", () => {
           id: "call_1",
           name: "lookup",
           text: '{"query"',
-          input: {},
         },
         {
           type: "tool-input-delta",
           id: "call_1",
           name: "lookup",
           text: ':"weather"}',
-          input: { query: "weather" },
         },
         {
           type: "tool-input-end",
@@ -4737,8 +5071,8 @@ describe("OpenAI Responses route", () => {
       const response = yield* generateResponse(request).pipe(Effect.provide(fixedResponse(body)))
 
       expect(response.events.filter((event) => event.type === "tool-input-delta")).toEqual([
-        { type: "tool-input-delta", id: "call_1", name: "lookup", text: '{"query"', input: {} },
-        { type: "tool-input-delta", id: "call_1", name: "lookup", text: ':"weather"}', input: { query: "weather" } },
+        { type: "tool-input-delta", id: "call_1", name: "lookup", text: '{"query"' },
+        { type: "tool-input-delta", id: "call_1", name: "lookup", text: ':"weather"}' },
       ])
       expect(response.events.filter((event) => event.type === "tool-input-end")).toHaveLength(1)
       expect(response.events.filter((event) => event.type === "tool-call")).toEqual([
@@ -4776,7 +5110,6 @@ describe("OpenAI Responses route", () => {
           id: "call_1",
           name: "lookup",
           text: '{"query":"weather"}',
-          input: { query: "weather" },
         },
       ])
       expect(response.events.find((event) => event.type === "tool-call")).toMatchObject({ input: { query: "weather" } })
@@ -4837,7 +5170,6 @@ describe("OpenAI Responses route", () => {
           id: "call_1",
           name: "lookup",
           text: '{"query":"streamed"}',
-          input: { query: "streamed" },
         },
       ])
       expect(response.events.find((event) => event.type === "tool-call")).toMatchObject({ input: { query: "final" } })
@@ -5256,7 +5588,11 @@ describe("OpenAI Responses route", () => {
       expect(prepared.body.input).toMatchObject([
         { type: "message", role: "user" },
         { type: "message", role: "assistant", content: [{ type: "output_text", text: "Here it is." }] },
-        { type: "message", role: "user", content: [{ type: "input_image", image_url: "data:image/png;base64,AQID" }] },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_image", image_url: "data:image/png;base64,AQID", detail: "auto" }],
+        },
         { type: "message", role: "user" },
       ])
     }),
@@ -5305,14 +5641,14 @@ describe("OpenAI Responses route", () => {
           {
             type: "message",
             role: "user",
-            content: [{ type: "input_image", image_url: "data:image/png;base64,AQID" }],
+            content: [{ type: "input_image", image_url: "data:image/png;base64,AQID", detail: "auto" }],
           },
         ],
         [
           {
             type: "message",
             role: "user",
-            content: [{ type: "input_image", image_url: "data:image/png;base64,AQID" }],
+            content: [{ type: "input_image", image_url: "data:image/png;base64,AQID", detail: "auto" }],
           },
         ],
       ])
@@ -5461,7 +5797,7 @@ describe("OpenAI Responses route", () => {
           type: "message",
           role: "user",
           content: [
-            { type: "input_image", image_url: "data:image/png;base64,AAECAw==" },
+            { type: "input_image", image_url: "data:image/png;base64,AAECAw==", detail: "auto" },
             {
               type: "input_file",
               filename: "report.pdf",
@@ -5552,7 +5888,7 @@ describe("OpenAI Responses route", () => {
           type: "message",
           role: "user",
           content: [
-            { type: "input_image", image_url: "https://example.com/image.png" },
+            { type: "input_image", image_url: "https://example.com/image.png", detail: "auto" },
             { type: "input_file", file_url: "https://example.com/report.pdf" },
           ],
         },

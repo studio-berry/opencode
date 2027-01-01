@@ -5,8 +5,9 @@ import { Agent } from "@opencode/schema/agent"
 import { Model } from "@opencode/schema/model"
 import { Provider } from "@opencode/schema/provider"
 import { Tool } from "@opencode/schema/tool"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Config } from "../config.js"
+import { Flag } from "../flag.js"
 import { SessionSystemPrompt } from "../session/system-prompt.js"
 
 /**
@@ -110,6 +111,48 @@ export const ADVISOR_BETA = "advisor-tool-2026-03-01"
 export const ADVISOR_MAX_USES = 3
 /** Anthropic models from least to most capable. The advisor tool accepts an advisor that ranks above the executor. */
 export const RANK = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"]
+
+/**
+ * The research agents (with the `research` flag, also the orchestrator, which then leads research). Their steps never
+ * get the native tool: they consult through the harness-run advisor
+ * (consult.ts), whose advice text the research record can keep, where the native tool returns it encrypted from Opus 5.5
+ * and other 5.x advisors.
+ */
+export const RESEARCH_AGENTS: ReadonlySet<string> = new Set(["research", "reader", "critic", "writer", "reviewer"])
+
+/** The agents that consult through the harness: the research agents, and the orchestrator when it leads research. */
+export function researchAgents(research: boolean): ReadonlySet<string> {
+  return research ? new Set([...RESEARCH_AGENTS, ID]) : RESEARCH_AGENTS
+}
+
+/** Whether the `research` flag is on. Read only where the flag service is provided, so stub hosts read it as off. */
+export const researchFlag = Effect.serviceOption(Flag.Service).pipe(
+  Effect.flatMap((flags) => (Option.isSome(flags) ? flags.value.enabled("research") : Effect.succeed(false))),
+)
+/** Consults allowed per run (a root session and its subagents) on the harness-run advisor. */
+export const ADVISOR_MAX_PER_RUN = 8
+
+type Experimental = {
+  readonly advisor?: {
+    readonly model?: string | false
+    readonly outside?: string | ReadonlyArray<string> | false
+    readonly max_per_run?: number
+  }
+  readonly advisor_model?: string | false
+  readonly consult_model?: string | ReadonlyArray<string> | false
+}
+
+/**
+ * The advisor settings, from `experimental.advisor`. The older `advisor_model` and
+ * `consult_model` keys still work as aliases; the new setting wins where both are set.
+ */
+export function advisorSettings(experimental: Experimental | undefined) {
+  return {
+    model: experimental?.advisor?.model ?? experimental?.advisor_model,
+    outside: experimental?.advisor?.outside ?? experimental?.consult_model,
+    maxPerRun: experimental?.advisor?.max_per_run ?? ADVISOR_MAX_PER_RUN,
+  }
+}
 
 /** The advisor tool definition for an executor model, or undefined when no step up is configured or allowed. */
 export function advisorTool(executor: string, configured: string | false | undefined) {
@@ -269,7 +312,8 @@ export const Tiers = {
     const config = yield* Config.Service
     const experimental = Config.latest(yield* config.entries(), "experimental")
     const chain = models(experimental)
-    const advisor = experimental?.advisor_model
+    const advisor = advisorSettings(experimental).model
+    const harnessRun = researchAgents(yield* researchFlag)
     // An agent put on a tier whose provider is not connected runs on the model of the agent that sent it: the subagent
     // tool checks the agent's model is available before using it.
     yield* ctx.agent.transform((editor) => {
@@ -291,7 +335,9 @@ export const Tiers = {
             headers.set("anthropic-beta", beta ? `${beta},${ADVISOR_BETA}` : ADVISOR_BETA)
           // Every request carries the beta, so a history that holds advice (a compaction, say) is still accepted. Only
           // the model's own steps are offered the tool.
-          const tool = event.kind === "primary" ? advisorTool(event.model.id, advisor) : undefined
+          // Research agents consult through the harness-run advisor instead, so their advice reaches the record.
+          const tool =
+            event.kind === "primary" && !harnessRun.has(event.agent) ? advisorTool(event.model.id, advisor) : undefined
           const body: unknown =
             tool === undefined
               ? undefined

@@ -15,7 +15,7 @@ import { isIP } from "node:net"
 import { Evidence } from "./evidence.js"
 import { Record as ResearchRecordHandle } from "./record.js"
 import { GATE, hostnameOf, local } from "./gate.js"
-import { sources } from "./skills.js"
+import { chosen, sources } from "./skills.js"
 import { PROGRAM, resolveRun, stored } from "./tools.js"
 
 export { GATE, local }
@@ -48,15 +48,28 @@ export const denials = Evidence.denials
  * by one, so an MCP server called `library` cannot slip its tools in by prefix.
  */
 export const OFFERED: ReadonlySet<string> = new Set([
-  ...["find", "add", "add_many", "standing", "card", "outline", "read", "grep", "search", "cites", "screen"].map(
-    (name) => `library_${name}`,
-  ),
+  ...[
+    "find",
+    "add",
+    "add_many",
+    "standing",
+    "sources",
+    "card",
+    "outline",
+    "read",
+    "grep",
+    "search",
+    "cites",
+    "screen",
+  ].map((name) => `library_${name}`),
   ...["quote", "compute", "claim", "gap", "dispute", "stands", "thin", "check"].map((name) => `evidence_${name}`),
   ...["protocol", "claims", "status", "answer", "view", "review"].map((name) => `research_${name}`),
   "subagent",
   "message_parent",
   "todowrite",
   "skill",
+  // core's harness-run advisor: one model call that asks nobody and returns text, recorded like any other call.
+  "advisor",
   "read",
   "glob",
   "grep",
@@ -137,7 +150,7 @@ export const install = Effect.fn("ResearchUnattended.install")(function* (
       const actor: Receipt.Actor = {
         program: PROGRAM,
         key: `denied:${randomBytes(8).toString("hex")}`,
-        skills: sources(denial.agent),
+        skills: sources(denial.agent, undefined, chosen(store(), run)),
         context: {
           run,
           session: sessionID,

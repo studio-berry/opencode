@@ -177,10 +177,6 @@ impl Spec {
         Spec { name, alias: None, description, globals: &[], params: &[], commands: &[], hidden: false, own: false }
     }
 
-    const fn hidden(self) -> Spec {
-        Spec { hidden: true, ..self }
-    }
-
     const fn own(self) -> Spec {
         Spec { own: true, ..self }
     }
@@ -301,7 +297,7 @@ const CREDENTIAL: Param =
     Param::Arg(optional("credential", "Credential ID or label (opens an account picker when omitted)"));
 /// `Updater.methods`.
 const UPGRADE_METHODS: &[&str] = &["curl", "npm", "pnpm", "bun", "yarn", "vp", "brew", "winget"];
-/// `auth login` and its hidden shortcut `login`.
+/// `auth login` and its shortcut `login`.
 const LOGIN: &[Param] = &[
     Param::Arg(optional("target", "Integration ID, name, or well-known provider URL")),
     Param::Flag(string("method", "Authentication method ID")),
@@ -363,8 +359,15 @@ pub static ROOT: Spec = Spec::new("opencode", "OpenCode command line interface")
             .params(&[Param::Arg(arg("out", "A new or empty directory to write into")), RESEARCH_DIRECTORY]),
             Spec::new("replay", "Recheck every receipt without a model: stored steps from their files, reruns by digest")
                 .params(&[RESEARCH_DIRECTORY, Param::Flag(string("run", "Replay only this run"))]),
-            Spec::new("show", "Print the newest revision of an object, by its id").params(&[
-                Param::Arg(arg("id", "An object's id as the CLI prints it, such as 3880591b, or its full id")),
+            Spec::new(
+                "show",
+                "Print the newest revision of an object, by its id; for a run or its protocol, also the run's skills",
+            )
+            .params(&[
+                Param::Arg(arg(
+                    "id",
+                    "An object's id as the CLI prints it, such as 3880591b, or its full id, or a run's id (run-...)",
+                )),
                 RESEARCH_DIRECTORY,
             ]),
             Spec::new("add", "Add a file or URL to the library as the researcher; a title is confirmed at the terminal")
@@ -373,6 +376,17 @@ pub static ROOT: Spec = Spec::new("opencode", "OpenCode command line interface")
                     RESEARCH_DIRECTORY,
                     Param::Flag(string("title", "Your title for the work")),
                 ]),
+            Spec::new(
+                "venues",
+                "Record the list of predatory or hijacked venues that authority cards check works against; without a file, show the recorded list",
+            )
+            .params(&[
+                Param::Arg(optional(
+                    "file",
+                    "A JSON list: { name, source, retrieved?, licence?, entries: [{ issn?, domain?, reason? }] }",
+                )),
+                RESEARCH_DIRECTORY,
+            ]),
             Spec::new("adopt", "Adopt a claim's newest revision, confirmed at the terminal so it counts toward its tier")
                 .params(&[RESEARCH_CLAIM, RESEARCH_DIRECTORY, Param::Flag(string("reason", "Why you adopt it"))]),
             Spec::new("reject", "Reject a claim's newest revision, confirmed at the terminal").params(&[
@@ -436,10 +450,7 @@ pub static ROOT: Spec = Spec::new("opencode", "OpenCode command line interface")
                 .params(&[Param::Arg(optional("file", "JSON file to import (reads stdin when omitted)"))]),
             Spec::new("switch", "switch the active account for an integration").params(&[TARGET, CREDENTIAL]),
         ]),
-        Spec::new("login", "Connect an integration (alias for auth login)")
-            .hidden()
-            .globals(SERVER_FLAGS)
-            .params(LOGIN),
+        Spec::new("login", "Connect an integration (alias for auth login)").globals(SERVER_FLAGS).params(LOGIN),
         Spec::new("mcp", "Manage MCP (Model Context Protocol) servers").commands(&[
             Spec::new("list", "List configured MCP servers and their status").globals(SERVER_FLAGS),
             Spec::new("add", "Add an MCP server to your configuration").params(&[

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from "bun:test"
-import { Add, Find, Receipt, Search, Searched, Standing } from "@opencode/research-library"
+import { Add, Find, Rating, Receipt, Search, Searched, Standing } from "@opencode/research-library"
 import { Polite } from "../../research-library/src/polite.js"
 import { Canonical, ResearchRecord } from "@opencode/research-record"
 import { Store } from "@opencode/research-store"
@@ -592,6 +592,24 @@ describe("the integrity check before an answer", () => {
     expect(checked.record.ok).toBe(true)
   })
 
+  test("new ratings use rubric v2, and a rating receipt made under v1 still reruns", async () => {
+    const lib = await run()
+    lib.compose([{ text: "Union density fell from 35% to 11%.", claim: lib.claimed.claim }])
+    const graph = lib.store.graph()
+    const source = graph.ofKind("source")[0]!.revision.objectId
+    const current = Ratings.inputOf(graph, [source])
+    expect(current.rubric.version).toBe(2)
+    const v1 = { ...current, rubric: { id: Rating.V1.id, version: 1, digest: Rating.digest(Rating.V1) } }
+    const rerun = (input: unknown) =>
+      Ratings.rerun(lib.store)(Ratings.TOOL, Ratings.VERSION, new TextEncoder().encode(Canonical.json(input)))
+    const replayed = JSON.parse(new TextDecoder().decode(rerun(v1)!)) as Ratings.Output
+    expect(replayed.ratings.map((item) => item.rubric.version)).toEqual([1])
+    // A rubric this build does not ship is unverifiable here, not a mismatch.
+    expect(
+      rerun({ ...current, rubric: { ...current.rubric, version: 3, digest: "sha256:" + "0".repeat(64) } }),
+    ).toBeUndefined()
+  })
+
   test("status lists the last verdict's findings with the refs they rest on", async () => {
     const lib = await run()
     refused(() => lib.compose([{ text: "It fell to 9% by 2020.", claim: lib.claimed.claim }]))
@@ -897,11 +915,17 @@ describe("sources with a notice (#59)", () => {
   })
 })
 
+// evidence_claim now refuses an agent such a claim; a record written before that may hold one, and so may a researcher's.
+const unsupported = (actor: Evidence.Call): Evidence.Call => ({
+  ...actor,
+  context: { ...(actor.context as object), initiator: { voice: "researcher", id: "owner" } } as never,
+})
+
 describe("unsupported claims (version 3)", () => {
   test("a sentence citing a claim its quotes only qualify is refused; uncited, the sentence passes", async () => {
     const lib = await run()
     // The quote is real and shown, but it only qualifies the claim: nothing supports it.
-    const weak = Evidence.claim(lib.store, lib.reader(), {
+    const weak = Evidence.claim(lib.store, unsupported(lib.reader()), {
       text: "Unions explain most of the rise in inequality.",
       evidence: [{ fragment: lib.quoted.fragment, role: "qualifies" }],
       subquestion: "unions",
@@ -925,7 +949,7 @@ describe("unsupported claims (version 3)", () => {
 
   test("the researcher can accept the finding, and version 2 never raised it", async () => {
     const lib = await run()
-    const weak = Evidence.claim(lib.store, lib.reader(), {
+    const weak = Evidence.claim(lib.store, unsupported(lib.reader()), {
       text: "Unions explain most of the rise in inequality.",
       evidence: [{ fragment: lib.quoted.fragment, role: "challenges" }],
       subquestion: "unions",

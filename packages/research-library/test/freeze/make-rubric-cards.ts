@@ -1,11 +1,11 @@
-// Builds the frozen inputs for authority rubric v1: one card per case, each made the way library.add makes it, from
+// Builds the frozen inputs for an authority rubric version (v1, or v2 with its added cases): one card per case, each made the way library.add makes it, from
 // Crossref and OpenAlex answers served locally (shaped as the live answers were on 2026-12-07, as in card.test.ts).
 // The cards are written once and committed. The freeze test rates them and compares with the committed ratings, and
 // also builds them again through library.add, so a change in how a card is read from stored answers that would change
 // a rating (and so a replayed rating receipt) fails too.
 //
-//   bun test/freeze/make-rubric-cards.ts           print what would be written, change nothing
-//   bun test/freeze/make-rubric-cards.ts --write   write authority-rubric-v1.cards.jsonl and .ratings.json
+//   bun test/freeze/make-rubric-cards.ts [--version 2]           print what would be written, change nothing
+//   bun test/freeze/make-rubric-cards.ts [--version 2] --write   write authority-rubric-v<n>.cards.jsonl and .ratings.json
 //
 // Rewriting the file is a rubric version change: see FREEZE.md. The ratings come from the rubric code at the time of
 // writing, so run --write only on a tree whose rubric is the version the file is named for.
@@ -17,8 +17,10 @@ import { Add } from "../../src/add.js"
 import { Card } from "../../src/card.js"
 import { Polite } from "../../src/polite.js"
 import { Rating } from "../../src/rating.js"
+import { Receipt } from "../../src/receipt.js"
+import { Venues } from "../../src/venues.js"
 import { PAPER } from "../fixture/pdf.js"
-import { CARDS, RATINGS, project, type Case, type Ratings } from "./rubric.js"
+import { casesOf, project, type Case, type Ratings } from "./rubric.js"
 
 const DOI = "10.1093/sf/soaa001"
 const VENUE = "https://openalex.org/S49861241"
@@ -87,6 +89,10 @@ interface Spec {
   readonly openalex?: unknown
   readonly venue?: unknown
   readonly venues?: Rating.VenueList
+  /** v2: a venue list recorded in the project before the work is added, as `opencode research venues` records it. */
+  readonly recorded?: Venues.List
+  /** More answers, by path and query, such as an author's record and their works counted by field. */
+  readonly more?: Readonly<Record<string, unknown>>
 }
 
 const preprint = (id: string) => `10.31235/osf.io/${id}`
@@ -344,17 +350,130 @@ const SPECS: Spec[] = [
   { name: "neither service knows the DOI" },
 ]
 
+// ---------------------------------------------------------------------------------------------------------------
+// v2's added cases: author pillars read from OpenAlex author records, and the venue gate from a recorded list.
+
+const AUTHOR = "A1"
+const coreUrl = Card.authorWorksUrl("/works", AUTHOR, "core")
+const citedUrl = Card.authorWorksUrl("/works", AUTHOR, "cited")
+const groups = (counts: Record<string, number>) => ({
+  meta: { count: Object.values(counts).reduce((a, b) => a + b, 0) },
+  group_by: Object.entries(counts).map(([id, count]) => ({
+    key: `https://openalex.org/fields/${id}`,
+    key_display_name: id === "33" ? "Social Sciences" : id === "17" ? "Computer Science" : `Field ${id}`,
+    count,
+  })),
+})
+const authorRecord = (extra: Record<string, unknown> = {}) => ({
+  id: `https://openalex.org/${AUTHOR}`,
+  display_name: "A. Writer",
+  orcid: "https://orcid.org/0000-0002-1825-0097",
+  works_count: 40,
+  cited_by_count: 900,
+  summary_stats: { h_index: 12 },
+  affiliations: [
+    { institution: { display_name: "University of Somewhere", type: "education" }, years: [2010, 2011, 2012] },
+  ],
+  ...extra,
+})
+const authorAnswers = (
+  record: unknown,
+  core: Record<string, number>,
+  cited: Record<string, number>,
+  retracted: { core?: Record<string, number>; cited?: Record<string, number> } = {},
+) => ({
+  [`/authors/${AUTHOR}`]: record,
+  [coreUrl]: groups(core),
+  [citedUrl]: groups(cited),
+  [Card.authorWorksUrl("/works", AUTHOR, "core", true)]: groups(retracted.core ?? {}),
+  [Card.authorWorksUrl("/works", AUTHOR, "cited", true)]: groups(retracted.cited ?? {}),
+})
+const unaffiliatedWithId = [
+  { author: { id: `https://openalex.org/${AUTHOR}`, display_name: "A. Writer" }, institutions: [] },
+]
+const loosePreprint = (id: string) => ({
+  doi: preprint(id),
+  crossref: crossrefOf(preprint(id), { type: "posted-content" }),
+  openalex: workOf(preprint(id), {
+    type: "preprint",
+    citation_normalized_percentile: null,
+    fwci: null,
+    primary_location: { version: "submittedVersion", source: null },
+    authorships: unaffiliatedWithId,
+  }),
+})
+const outOfField = authorRecord({
+  affiliations: [{ institution: { display_name: "Old College", type: "education" }, years: [1990, 1995, 2000] }],
+})
+
+const V2_SPECS: Spec[] = [
+  {
+    name: "v2: preprint by an author the record shows affiliated, published and cited in the field: stands",
+    ...loosePreprint("au001"),
+    more: authorAnswers(authorRecord(), { "33": 6 }, { "33": 4 }),
+  },
+  {
+    name: "v2: preprint by an ORCID-linked author with no affiliation that year and no core work in the field: declined",
+    ...loosePreprint("au002"),
+    more: authorAnswers(outOfField, { "17": 9 }, { "17": 7 }),
+  },
+  {
+    name: "v2: the same author record without an ORCID: unknown, never declined",
+    ...loosePreprint("au003"),
+    more: authorAnswers({ ...outOfField, orcid: null }, { "17": 9 }, { "17": 7 }),
+  },
+  {
+    name: "v2: a grade-A work counts although its ORCID-linked author has no affiliation on record that year",
+    crossref: crossrefOf(DOI),
+    openalex: workOf(DOI, { authorships: unaffiliatedWithId }),
+    more: authorAnswers(outOfField, { "17": 9 }, { "17": 7 }),
+  },
+  {
+    name: "v2: cited works in the field under the threshold leave community respect unknown",
+    ...loosePreprint("au004"),
+    more: authorAnswers(authorRecord(), { "33": 1 }, { "33": 2 }),
+  },
+  {
+    name: "v2: retracted works do not count toward an author's pillars",
+    ...loosePreprint("au005"),
+    more: authorAnswers(authorRecord(), { "33": 2 }, { "33": 5 }, { core: { "33": 2 }, cited: { "33": 4 } }),
+  },
+  {
+    name: "v2: landing page on a recorded hijacked-journal domain",
+    crossref: crossrefOf(DOI, { resource: { primary: { URL: "https://www.clone-journal.example/article/1" } } }),
+    openalex: workOf(DOI),
+    recorded: {
+      name: "a test list",
+      source: "test fixture",
+      entries: [{ domain: "clone-journal.example", reason: "a clone of Social Forces" }],
+    },
+  },
+]
+
+/** v2 reads a recorded list, not one passed in: the v1 cases that pass a list record it instead. */
+function forVersion(spec: Spec, version: number): Spec {
+  if (version < 2 || spec.venues === undefined) return spec
+  const { venues, ...rest } = spec
+  return {
+    ...rest,
+    recorded: { name: venues.name, source: "test fixture", entries: venues.issns.map((issn) => ({ issn })) },
+  }
+}
+
 const NO_DOI = "source with no DOI"
 
-/** Every case built afresh: its answers stored by library.add, its card read back, and the card rated under v1. */
-export async function build(): Promise<Case[]> {
+/** Every case built afresh: its answers stored by library.add, its card read back, and the card rated under `version`. */
+export async function build(version = 1): Promise<Case[]> {
+  const rubric = Rating.RUBRICS.find((item) => item.version === version)
+  if (rubric === undefined) throw new Error(`this build ships no rubric v${version}`)
   const answers = new Map<string, unknown>()
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
     fetch(request) {
-      const key = decodeURIComponent(new URL(request.url).pathname)
-      const answer = answers.get(key)
+      const url = new URL(request.url)
+      const answer =
+        answers.get(decodeURIComponent(url.pathname + url.search)) ?? answers.get(decodeURIComponent(url.pathname))
       return answer === undefined
         ? new Response("not found", { status: 404 })
         : new Response(JSON.stringify(answer), { headers: { "content-type": "application/json" } })
@@ -383,8 +502,12 @@ export async function build(): Promise<Case[]> {
   const cases: Case[] = []
   const directories: string[] = []
   try {
-    for (const spec of [...SPECS, { name: NO_DOI } as Spec]) {
+    const specs = [...SPECS, ...(version >= 2 ? V2_SPECS : []), { name: NO_DOI } as Spec].map((spec) =>
+      forVersion(spec, version),
+    )
+    for (const spec of specs) {
       answers.clear()
+      Object.entries(spec.more ?? {}).forEach(([key, value]) => answers.set(key, value))
       const doi = spec.doi ?? DOI
       if (spec.crossref !== undefined) answers.set(`/works/${doi}`, spec.crossref)
       if (spec.openalex !== undefined) answers.set(`/works/doi:${doi}`, spec.openalex)
@@ -396,6 +519,7 @@ export async function build(): Promise<Case[]> {
       try {
         const file = path.join(directory, spec.name === NO_DOI ? "note.md" : "paper.pdf")
         fs.writeFileSync(file, spec.name === NO_DOI ? "# A note\n\nNothing cited." : PAPER)
+        if (spec.recorded !== undefined) Venues.record(store, options satisfies Receipt.Actor, spec.recorded)
         const added = await Add.add(store, spec.name === NO_DOI ? { file } : { file, doi }, options)
         const card = Card.read(store, store.graph(), added.source.objectId)
         // A JSON round trip, so the committed card is exactly what the test reads back.
@@ -404,8 +528,8 @@ export async function build(): Promise<Case[]> {
           name: spec.name,
           ...(spec.venues === undefined ? {} : { venues: spec.venues }),
           card: stored,
-          rated: project(Rating.rate(stored, Rating.V1, spec.venues)),
-          line: Rating.line(Rating.rate(stored, Rating.V1, spec.venues)),
+          rated: project(Rating.rate(stored, rubric, spec.venues)),
+          line: Rating.line(Rating.rate(stored, rubric, spec.venues)),
         })
       } finally {
         store.close()
@@ -421,11 +545,15 @@ export async function build(): Promise<Case[]> {
 }
 
 async function main() {
-  const cases = await build()
+  const at = process.argv.indexOf("--version")
+  const version = at < 0 ? 1 : Number(process.argv[at + 1])
+  const rubric = Rating.RUBRICS.find((item) => item.version === version)!
+  const { cards: CARDS, ratings: RATINGS } = casesOf(version)
+  const cases = await build(version)
   const grades = cases.map((item) => `${item.rated.grade.padEnd(7)} ${item.rated.use.padEnd(15)} ${item.name}`)
   console.log(grades.join("\n"))
   const ratings: Ratings = {
-    rubric: { id: Rating.V1.id, version: Rating.V1.version, digest: Rating.digest(Rating.V1) },
+    rubric: { id: rubric.id, version: rubric.version, digest: Rating.digest(rubric) },
     ratings: Object.fromEntries(cases.map((item) => [item.name, item.rated])),
     lines: Object.fromEntries(cases.map((item) => [item.name, item.line])),
   }

@@ -7,15 +7,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;
+use opencode_ai::provider::ModelDefinition;
 use opencode_ai::providers::{
-    alibaba, meta, minimax, moonshot, openai, opencode, openrouter, zai, zai_coding_plan,
+    alibaba, google_vertex, meta, minimax, mistral, moonshot, openai, opencode, openrouter, zai,
+    zai_coding_plan,
 };
 use opencode_ai::transport::BoxFuture;
+use opencode_ai::transport::{HttpRequest, HttpResponse, TransportError};
 use opencode_ai::{
     AiErrorReason, AssistantContentPart, AssistantMessage, AuthSource, Client, FinishReason,
-    HttpOptions, HttpRequest, HttpResponse, Message, ModelDefinition, Request, StreamEvent,
-    TextPart, Timeout, TimeoutConfig, ToolCallPart, ToolDefinition, ToolResultContentPart,
-    ToolResultPart, ToolResultValue, Transport, TransportError,
+    HttpOptions, MediaAsset, MediaPart, Message, StreamEvent, TextPart, TextRequest, Timeout,
+    TimeoutOptions, ToolCallPart, ToolDefinition, ToolResultContentPart, ToolResultPart,
+    ToolResultValue, Transport,
 };
 use opencode_ai_replay::{CassetteTransport, ReplayOptions};
 use serde_json::{Map, Value, json};
@@ -81,7 +84,7 @@ async fn messages_stream_handles_malformed_json_missing_ids_and_error_events() {
 
     // Malformed JSON -> InvalidOutput
     let err = client_with_sse("event: message_start\ndata: {not-json\n\n")
-        .generate(Request::prompt(model.clone(), "hi"))
+        .generate(TextRequest::prompt(model.clone(), "hi"))
         .await
         .unwrap_err();
     assert!(matches!(err.reason(), AiErrorReason::InvalidOutput { .. }));
@@ -90,7 +93,7 @@ async fn messages_stream_handles_malformed_json_missing_ids_and_error_events() {
     let err = client_with_sse(
         "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"name\":\"f\"}}\n\n",
     )
-    .generate(Request::prompt(model.clone(), "hi"))
+    .generate(TextRequest::prompt(model.clone(), "hi"))
     .await
     .unwrap_err();
     assert!(matches!(err.reason(), AiErrorReason::InvalidOutput { .. }));
@@ -99,7 +102,7 @@ async fn messages_stream_handles_malformed_json_missing_ids_and_error_events() {
     let err = client_with_sse(
         "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n",
     )
-    .generate(Request::prompt(model.clone(), "hi"))
+    .generate(TextRequest::prompt(model.clone(), "hi"))
     .await
     .unwrap_err();
     assert!(err.is_retryable());
@@ -116,7 +119,7 @@ async fn messages_stream_handles_malformed_json_missing_ids_and_error_events() {
         "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
     );
     let res = client_with_sse(sse)
-        .generate(Request::prompt(model, "hi"))
+        .generate(TextRequest::prompt(model, "hi"))
         .await
         .unwrap();
     assert_eq!(res.message.text(), "ok");
@@ -132,7 +135,7 @@ async fn responses_stream_handles_errors_missing_item_id_and_unknown_events() {
 
     // Malformed JSON -> InvalidOutput
     let err = client_with_sse("data: {broken\n\n")
-        .generate(Request::prompt(model.clone(), "hi"))
+        .generate(TextRequest::prompt(model.clone(), "hi"))
         .await
         .unwrap_err();
     assert!(matches!(err.reason(), AiErrorReason::InvalidOutput { .. }));
@@ -140,7 +143,7 @@ async fn responses_stream_handles_errors_missing_item_id_and_unknown_events() {
     // Missing item_id on text delta -> InvalidOutput
     let err =
         client_with_sse("data: {\"type\":\"response.output_text.delta\",\"delta\":\"x\"}\n\n")
-            .generate(Request::prompt(model.clone(), "hi"))
+            .generate(TextRequest::prompt(model.clone(), "hi"))
             .await
             .unwrap_err();
     assert!(matches!(err.reason(), AiErrorReason::InvalidOutput { .. }));
@@ -149,7 +152,7 @@ async fn responses_stream_handles_errors_missing_item_id_and_unknown_events() {
     let err = client_with_sse(
         "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"web_extractor_call\",\"id\":\"e1\",\"urls\":[123]}}\n\n",
     )
-    .generate(Request::prompt(model.clone(), "hi"))
+    .generate(TextRequest::prompt(model.clone(), "hi"))
     .await
     .unwrap_err();
     assert!(matches!(err.reason(), AiErrorReason::InvalidOutput { .. }));
@@ -158,7 +161,7 @@ async fn responses_stream_handles_errors_missing_item_id_and_unknown_events() {
     let err = client_with_sse(
         "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"rate_limit_exceeded\",\"message\":\"Slow down\"}}}\n\n",
     )
-    .generate(Request::prompt(model.clone(), "hi"))
+    .generate(TextRequest::prompt(model.clone(), "hi"))
     .await
     .unwrap_err();
     assert!(err.is_retryable());
@@ -174,7 +177,7 @@ async fn responses_stream_handles_errors_missing_item_id_and_unknown_events() {
         "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"r1\"}}\n\n"
     );
     let res = client_with_sse(sse)
-        .generate(Request::prompt(model, "hi"))
+        .generate(TextRequest::prompt(model, "hi"))
         .await
         .unwrap();
     assert_eq!(res.message.text(), "hello");
@@ -188,7 +191,7 @@ async fn chat_stream_classifies_inline_error_object() {
         .model("kimi-k3");
     let err =
         client_with_sse("data: {\"error\":{\"message\":\"Rate limit exceeded\",\"code\":429}}\n\n")
-            .generate(Request::prompt(model, "hi"))
+            .generate(TextRequest::prompt(model, "hi"))
             .await
             .unwrap_err();
     assert!(err.is_retryable());
@@ -204,19 +207,89 @@ async fn meta_responses_rejects_malformed_annotations_and_empty_image_data() {
     let err = client_with_sse(
         "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"hi\",\"annotations\":\"bad\"}]}}\n\n",
     )
-    .generate(Request::prompt(model.clone(), "hi"))
+    .generate(TextRequest::prompt(model.clone(), "hi"))
     .await
     .unwrap_err();
     assert!(matches!(err.reason(), AiErrorReason::InvalidOutput { .. }));
+
+    // Missing/non-array content, non-object content part, and null annotations -> InvalidOutput
+    for item in [
+        r#"{"id":"msg_1","type":"message","role":"assistant"}"#,
+        r#"{"id":"msg_1","type":"message","role":"assistant","content":"bad"}"#,
+        r#"{"id":"msg_1","type":"message","role":"assistant","content":["bad"]}"#,
+        r#"{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"hi","annotations":null}]}"#,
+    ] {
+        let sse = format!(
+            "data: {{\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{item}}}\n\ndata: {{\"type\":\"response.completed\",\"response\":{{\"id\":\"r1\"}}}}\n\n"
+        );
+        let err = client_with_sse(&sse)
+            .generate(TextRequest::prompt(model.clone(), "hi"))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err.reason(), AiErrorReason::InvalidOutput { .. }),
+            "expected InvalidOutput for {item}, got {err:?}"
+        );
+        assert_eq!(err.message(), "Meta returned invalid message annotations");
+    }
 
     // Image generation item with null/missing result -> InvalidOutput
     let err = client_with_sse(
         "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"id\":\"ig_1\",\"type\":\"image_generation_call\",\"result\":null}}\n\n",
     )
-    .generate(Request::prompt(model, "draw"))
+    .generate(TextRequest::prompt(model, "draw"))
     .await
     .unwrap_err();
     assert!(matches!(err.reason(), AiErrorReason::InvalidOutput { .. }));
+}
+
+#[tokio::test]
+async fn meta_and_alibaba_responses_web_search_null_action_and_meta_assistant_native() {
+    let sse = concat!(
+        "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"id\":\"ws_1\",\"type\":\"web_search_call\",\"status\":\"completed\",\"action\":null}}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"r1\"}}\n\n",
+    );
+    let meta_model = meta::Meta::from_env()
+        .api_key("fixture")
+        .model("muse-spark-1.3");
+    let alibaba_model = alibaba::Alibaba::region(alibaba::REGION_AP_SOUTHEAST_1)
+        .unwrap()
+        .api_key("fixture")
+        .responses("qwen-plus");
+
+    for model in [meta_model.clone(), alibaba_model] {
+        let resp = client_with_sse(sse)
+            .generate(TextRequest::prompt(model, "search"))
+            .await
+            .unwrap();
+        let call = resp
+            .message
+            .content
+            .iter()
+            .find_map(|p| match p {
+                AssistantContentPart::ToolCall(tc) if tc.name == "web_search" => Some(tc),
+                _ => None,
+            })
+            .expect("expected web_search tool call");
+        assert_eq!(call.input, json!({}));
+    }
+
+    // Meta Responses preserves AssistantMessage.native when rewriting messages.
+    let mut inner = Map::new();
+    inner.insert("itemId".into(), json!("msg_a1"));
+    inner.insert("phase".into(), json!("final_answer"));
+    let mut native = BTreeMap::new();
+    native.insert("meta".into(), inner);
+    let assistant = AssistantMessage::new(vec![AssistantContentPart::Text(TextPart::new("done"))])
+        .native(native);
+    let compiled = Client::default()
+        .compile_request(&TextRequest::messages(
+            meta_model,
+            [Message::Assistant(assistant)],
+        ))
+        .unwrap();
+    assert_eq!(compiled.body["input"][0]["id"], "msg_a1");
+    assert_eq!(compiled.body["input"][0]["phase"], "final_answer");
 }
 
 // =============================================================================
@@ -243,11 +316,12 @@ async fn enforces_headers_and_chunk_timeouts_with_fake_clock() {
         .build()
         .unwrap();
     let model = zai::Zai::from_env().api_key("fixture").model("glm-5.3");
-    let req = Request::prompt(model, "hi").http(HttpOptions::default().timeout(TimeoutConfig {
-        headers: Some(Timeout::Duration(Duration::from_secs(2))),
-        chunk: None,
-        total: None,
-    }));
+    let req =
+        TextRequest::prompt(model, "hi").http(HttpOptions::default().timeout(TimeoutOptions {
+            headers: Some(Timeout::Duration(Duration::from_secs(2))),
+            chunk: None,
+            total: None,
+        }));
     let err = client.generate(req).await.unwrap_err();
     assert!(matches!(err.reason(), AiErrorReason::Timeout { .. }));
     assert!(err.is_retryable());
@@ -290,11 +364,12 @@ async fn enforces_headers_and_chunk_timeouts_with_fake_clock() {
     let model = minimax::MiniMax::from_env()
         .api_key("fixture")
         .model("MiniMax-M3");
-    let req = Request::prompt(model, "hi").http(HttpOptions::default().timeout(TimeoutConfig {
-        headers: Some(Timeout::Duration(Duration::from_secs(5))),
-        chunk: Some(Timeout::Duration(Duration::from_secs(3))),
-        total: None,
-    }));
+    let req =
+        TextRequest::prompt(model, "hi").http(HttpOptions::default().timeout(TimeoutOptions {
+            headers: Some(Timeout::Duration(Duration::from_secs(5))),
+            chunk: Some(Timeout::Duration(Duration::from_secs(3))),
+            total: None,
+        }));
     let err = client.generate(req).await.unwrap_err();
     assert!(matches!(err.reason(), AiErrorReason::Timeout { .. }));
 }
@@ -345,7 +420,10 @@ async fn dropping_stream_cancels_underlying_body_stream() {
         .build()
         .unwrap();
     let model = zai::Zai::from_env().api_key("fixture").model("glm-5.3");
-    let mut stream = client.stream(Request::prompt(model, "hi")).await.unwrap();
+    let mut stream = client
+        .stream(TextRequest::prompt(model, "hi"))
+        .await
+        .unwrap();
     let first = stream.next().await.unwrap().unwrap();
     assert!(matches!(first, StreamEvent::TextStart(_)));
     drop(stream);
@@ -388,7 +466,7 @@ fn unknown_native_options_pass_through_and_http_body_wins_across_tier2_providers
     for model in models {
         let compiled = client
             .compile_request(
-                &Request::prompt(model.clone(), "hi").http(
+                &TextRequest::prompt(model.clone(), "hi").http(
                     HttpOptions::default()
                         .body(json!({
                             "future_flag": "from_first",
@@ -415,8 +493,101 @@ fn unknown_native_options_pass_through_and_http_body_wins_across_tier2_providers
 }
 
 // =============================================================================
-// 4. Meta video lifting (Messages & Responses) & pending commentary phase strip
+// 4. Media inputs and tool results
 // =============================================================================
+
+#[test]
+fn chat_audio_uses_each_protocols_format_and_tool_placement() {
+    let client = offline_client();
+    let messages = [
+        Message::user_parts([MediaPart::new(MediaAsset::from_bytes(
+            Bytes::from_static(b"RIFF"),
+            "audio/x-wav",
+        ))
+        .into()]),
+        Message::assistant(AssistantMessage::new(vec![AssistantContentPart::ToolCall(
+            ToolCallPart::new("Ab12Cd34E", "read", json!({})),
+        )])),
+        Message::tool(ToolResultPart::new(
+            "Ab12Cd34E",
+            "read",
+            ToolResultValue::Content {
+                value: vec![ToolResultContentPart::File {
+                    uri: Some("data:audio/mpeg;base64,SUQz".into()),
+                    data: None,
+                    mime: "audio/mpeg".into(),
+                    filename: None,
+                }],
+            },
+        )),
+    ];
+    let compile = |model| {
+        client
+            .compile_request(&TextRequest::messages(model, messages.clone()))
+            .unwrap()
+            .body
+    };
+    let openai = openai::OpenAi::from_env()
+        .api_key("fixture")
+        .chat("gpt-audio");
+    let alibaba = alibaba::Alibaba::region(alibaba::REGION_AP_SOUTHEAST_1)
+        .unwrap()
+        .api_key("fixture")
+        .model("qwen-omni-turbo");
+    for (model, wav, mp3) in [
+        (openai, "UklGRg==", "SUQz"),
+        (
+            alibaba,
+            "data:audio/x-wav;base64,UklGRg==",
+            "data:audio/mpeg;base64,SUQz",
+        ),
+    ] {
+        let body = compile(model);
+        let parts = &body["messages"];
+        assert_eq!(
+            parts[0]["content"][0],
+            json!({"type":"input_audio","input_audio":{"format":"wav","data":wav}})
+        );
+        assert_eq!(parts[2]["role"], "tool");
+        assert_eq!(parts[3]["role"], "user");
+        assert_eq!(
+            parts[3]["content"][0],
+            json!({"type":"input_audio","input_audio":{"format":"mp3","data":mp3}})
+        );
+    }
+    let mistral = mistral::Mistral::from_env()
+        .api_key("fixture")
+        .model("voxtral-small-latest");
+    let vertex = google_vertex::GoogleVertex::builder()
+        .access_token("fixture")
+        .location("us-central1")
+        .project("test")
+        .build()
+        .model_with("voxtral-small-latest", ModelDefinition::api("mistral-chat"))
+        .unwrap();
+    for model in [mistral, vertex] {
+        let body = compile(model);
+        let parts = &body["messages"];
+        assert_eq!(
+            parts[0]["content"][0],
+            json!({"type":"input_audio","input_audio":"UklGRg=="})
+        );
+        assert_eq!(parts[2]["role"], "tool");
+        assert_eq!(
+            parts[2]["content"][0],
+            json!({"type":"input_audio","input_audio":"SUQz"})
+        );
+    }
+    let meta = compile(
+        meta::Meta::from_env()
+            .api_key("fixture")
+            .model("muse-spark-1.3"),
+    );
+    assert_eq!(
+        meta["input"][0]["content"][0],
+        json!({"type":"input_audio","audio_url":"data:audio/x-wav;base64,UklGRg=="})
+    );
+}
 
 #[test]
 fn meta_lifts_tool_result_audio_but_not_images_on_meta_and_gateways() {
@@ -428,7 +599,7 @@ fn meta_lifts_tool_result_audio_but_not_images_on_meta_and_gateways() {
         filename: None,
     };
     let request = |model| {
-        Request::messages(
+        TextRequest::messages(
             model,
             [
                 Message::assistant(AssistantMessage::new(vec![
@@ -469,7 +640,7 @@ fn meta_lifts_tool_result_audio_but_not_images_on_meta_and_gateways() {
         input[2]["output"],
         json!([
             { "type": "input_text", "text": "clip.wav" },
-            { "type": "input_image", "image_url": "data:image/png;base64,AAECAw==" }
+            { "type": "input_image", "image_url": "data:image/png;base64,AAECAw==", "detail": "auto" }
         ])
     );
     assert_eq!(
@@ -488,21 +659,19 @@ fn meta_lifts_tool_result_audio_but_not_images_on_meta_and_gateways() {
         })
     );
 
-    // Meta's own API moves the generic path's audio file parts.
+    // Meta's own API moves native audio parts.
     let meta_model = meta::Meta::from_env()
         .api_key("fixture")
         .model("muse-spark-1.3");
     let input = client.compile_request(&request(meta_model)).unwrap().body["input"].clone();
     let last = input.as_array().unwrap().last().unwrap().clone();
     assert_eq!(last["role"], "user");
-    assert_eq!(last["content"][0]["type"], "input_file");
     assert_eq!(
-        last["content"][0]["file_data"],
-        "data:audio/wav;base64,UklGRg=="
-    );
-    assert_eq!(
-        last["content"][1]["file_data"],
-        "data:audio/mpeg;base64,SUQz"
+        last["content"],
+        json!([
+            { "type": "input_audio", "audio_url": "data:audio/wav;base64,UklGRg==" },
+            { "type": "input_audio", "audio_url": "data:audio/mpeg;base64,SUQz" }
+        ])
     );
 
     // A gateway on the generic Responses route moves it too.
@@ -539,7 +708,7 @@ fn meta_lifts_videos_from_tool_results_and_strips_pending_commentary_phase() {
     // Meta Responses: video lifted out of function_call_output into trailing user message
     let resp_model = provider.model("muse-spark-1.3");
     let compiled = client
-        .compile_request(&Request::messages(
+        .compile_request(&TextRequest::messages(
             resp_model.clone(),
             [
                 Message::user("Watch the clip"),
@@ -582,7 +751,7 @@ fn meta_lifts_videos_from_tool_results_and_strips_pending_commentary_phase() {
     // Meta Messages: video lifted out of tool_result into enclosing user message content
     let msg_model = provider.messages("muse-spark-1.3");
     let compiled_msg = client
-        .compile_request(&Request::messages(
+        .compile_request(&TextRequest::messages(
             msg_model,
             [
                 Message::user("Watch the clip"),
@@ -639,7 +808,7 @@ fn meta_lifts_videos_from_tool_results_and_strips_pending_commentary_phase() {
     after_text.native = Some(n2);
 
     let compiled_phase = client
-        .compile_request(&Request::messages(
+        .compile_request(&TextRequest::messages(
             resp_model,
             [
                 Message::user("Hi"),
@@ -678,7 +847,7 @@ fn moonshot_tool_schema_sanitizer_handles_enum_null_ref_tuples_and_empty_root() 
     .unwrap();
     let compiled = client
         .compile_request(
-            &Request::prompt(model, "hi").tools([ToolDefinition::new("t", "desc", schema)]),
+            &TextRequest::prompt(model, "hi").tools([ToolDefinition::new("t", "desc", schema)]),
         )
         .unwrap();
     let params = &compiled.body["tools"][0]["function"]["parameters"];
@@ -715,13 +884,13 @@ fn missing_env_auth_reports_typed_authentication_error_and_per_request_key_overr
         .model("kimi-k3");
 
     let err = client
-        .compile_request(&Request::prompt(model.clone(), "hi"))
+        .compile_request(&TextRequest::prompt(model.clone(), "hi"))
         .unwrap_err();
     assert!(matches!(err.reason(), AiErrorReason::Authentication));
     assert_eq!(err.code(), Some("missing_moonshotai_api_key"));
 
     let compiled = client
-        .compile_request(&Request::prompt(model, "hi").api_key("per-request-key"))
+        .compile_request(&TextRequest::prompt(model, "hi").api_key("per-request-key"))
         .unwrap();
     assert_eq!(
         compiled
@@ -760,11 +929,11 @@ async fn small_sse_chunks_replay_cleanly_across_all_three_wire_protocols() {
             .api_key("fixture");
         let res = client
             .generate(
-                Request::prompt(
+                TextRequest::prompt(
                     provider.messages("qwen3.8-max"),
                     "What is 173 multiplied by 219? Reply with only the final integer.",
                 )
-                .reasoning_effort(opencode_ai::ReasoningEffort::Low)
+                .reasoning(opencode_ai::ReasoningEffort::Low)
                 .max_tokens(4096),
             )
             .await
@@ -789,11 +958,11 @@ async fn small_sse_chunks_replay_cleanly_across_all_three_wire_protocols() {
             .model("muse-spark-1.3");
         let res = client
             .generate(
-                Request::prompt(
+                TextRequest::prompt(
                     model,
                     "What is 173 multiplied by 219? Reply with only the final integer.",
                 )
-                .reasoning_effort(opencode_ai::ReasoningEffort::Low)
+                .reasoning(opencode_ai::ReasoningEffort::Low)
                 .max_tokens(1024),
             )
             .await
@@ -817,7 +986,7 @@ async fn small_sse_chunks_replay_cleanly_across_all_three_wire_protocols() {
             .api_key("fixture")
             .model_with(
                 "MiniMax-M3",
-                ModelDefinition::api("chat-completions").provider_options(
+                ModelDefinition::api("chat-completions").native(
                     opencode_ai::providers::minimax::MiniMaxChatOptions::new()
                         .thinking(json!({ "type": "disabled" })),
                 ),
@@ -825,7 +994,7 @@ async fn small_sse_chunks_replay_cleanly_across_all_three_wire_protocols() {
             .unwrap();
         let res = client
             .generate(
-                Request::prompt(
+                TextRequest::prompt(
                     model,
                     "What is 173 multiplied by 219? Reply with only the final integer.",
                 )

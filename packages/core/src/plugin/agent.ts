@@ -1,9 +1,8 @@
 export * as AgentPlugin from "./agent.js"
 
 import { define } from "@opencode/plugin/effect/plugin"
-import { Effect, Stream } from "effect"
+import { Effect } from "effect"
 import { Agent } from "../agent.js"
-import { Flag } from "../flag.js"
 
 const PROMPT_EXPLORE = `You are a file search specialist. You excel at thoroughly navigating and exploring codebases.
 
@@ -53,12 +52,6 @@ Rules:
 export const Plugin = define({
   id: "opencode.agent",
   effect: Effect.fn(function* (ctx) {
-    const flags = yield* Flag.Service
-    yield* flags.changes().pipe(
-      Stream.filter((keys) => keys.has("full_codemode")),
-      Stream.runForEach(() => ctx.agent.reload()),
-      Effect.forkScoped({ startImmediately: true }),
-    )
     yield* ctx.agent.transform((editor) => {
       editor.update(Agent.defaultID, (item) => {
         item.name = Agent.Name.make("Build")
@@ -72,10 +65,7 @@ export const Plugin = define({
         item.description =
           "General-purpose agent for researching complex questions and executing multi-step tasks. Use this agent to execute multiple units of work in parallel."
         item.mode = "subagent"
-        item.permissions.push(
-          { action: "question", resource: "*", effect: "deny" },
-          { action: "subagent", resource: "*", effect: "deny" },
-        )
+        item.permissions.push({ action: "question", resource: "*", effect: "deny" })
       })
 
       editor.update(Agent.ID.make("explore"), (item) => {
@@ -95,13 +85,10 @@ export const Plugin = define({
           { action: "read", resource: "*.env", effect: "ask" },
           { action: "read", resource: "*.env.*", effect: "ask" },
           { action: "read", resource: "*.env.example", effect: "allow" },
+          { action: "execute", resource: "*", effect: "allow" },
           { action: "subagent", resource: "*", effect: "deny" },
           { action: "external_directory", resource: "*", effect: "allow" },
         )
-        // Only full Code Mode, where scripts reach files and the web through this same policy. Without it explore keeps
-        // its direct tools and no `execute`.
-        if (flags.current().full_codemode.enabled)
-          item.permissions.push({ action: "execute", resource: "*", effect: "allow" })
       })
 
       editor.update(Agent.ID.make("compaction"), (item) => {

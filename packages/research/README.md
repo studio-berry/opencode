@@ -11,7 +11,9 @@ User guide: [docs/research.md](../../docs/research.md). Command line: [CLI.md](C
 | `src/tools.ts`    | The `library_*`, `evidence_*` and `research_*` tools, and the budget gate that refuses spending tools once a run's budget is spent.        |
 | `src/evidence.ts` | Quotes, computations, claims, gaps, disputes, protocol and effort budgets, run status.                                                     |
 | `src/agents.ts`   | The research, reader, critic and writer prompts, their permission rules and default models, and the orchestrator's lead-researcher prompt. |
-| `src/skills.ts`   | The method skills each agent gets in its system prompt, and their pins.                                                                    |
+| `src/skills.ts`   | The method skill registry: reads `skills/<id>/SKILL.md`, checks a protocol's choice, builds each agent's method text and pins.             |
+| `src/method.ts`   | Puts a run's chosen skills into its agents' requests in place of the defaults; in the lean arm, refuses loading a skill the run left out.  |
+| `skills/`         | One folder per method skill: SKILL.md (frontmatter, then the method text) and optional `references/*.md`. Listed in `src/skill-files.ts`.  |
 | `src/capture.ts`  | `Capture`: keeps every model call of a run on the record as a `model` receipt. Registered last so it sees the request as sent.             |
 | `src/record.ts`   | The record handle shared by the plugin and capture.                                                                                        |
 | `bench/record.ts` | 10k-receipt benchmark for the record's graph indexes.                                                                                      |

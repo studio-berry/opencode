@@ -15,7 +15,7 @@ import { Evidence } from "../src/evidence.js"
 import { Integrity } from "../src/integrity.js"
 import { Tools } from "../src/tools.js"
 import { sources } from "../src/skills.js"
-import { PAPER as PDF_PAPER } from "../../research-library/test/fixture/pdf.js"
+import { makePdf, PAPER as PDF_PAPER } from "../../research-library/test/fixture/pdf.js"
 
 // Every admission and commit flushes to disk, which is slow on Windows.
 setDefaultTimeout(30_000)
@@ -94,6 +94,25 @@ const plan = {
 }
 
 describe("quoting and claiming", () => {
+  test("a claim that nothing cited supports is refused, and nothing is written", async () => {
+    const lib = await project()
+    const started = Evidence.protocol(lib.store, call(), plan)
+    const reader = () => call("session-reader", started.run)
+    const quoted = Evidence.quote(lib.store, reader(), { address: `${lib.short}:1/p1/s1` })
+    const seq = lib.store.graph().lastSeq
+    const claim = (...roles: Evidence.Role[]) =>
+      Evidence.claim(lib.store, reader(), {
+        text: "Union decline explains most of the rise.",
+        evidence: roles.map((role) => ({ fragment: quoted.fragment, role })),
+        subquestion: "unions",
+      })
+    for (const role of ["qualifies", "challenges", "contextualizes"] as const)
+      expect(() => claim(role)).toThrow("nothing cited here supports this claim")
+    expect(lib.store.graph().lastSeq).toBe(seq)
+    expect(Evidence.status(lib.store.graph(), started.run).account.missing).toEqual(["unions", "education"])
+    expect(claim("supports", "qualifies").evidence).toHaveLength(2)
+  })
+
   test("a quote is cut by address and checked against the stored text", async () => {
     const lib = await project()
     const quoted = Evidence.quote(lib.store, call(), { address: `${lib.short}:1/p1/s2` })
@@ -133,6 +152,41 @@ describe("quoting and claiming", () => {
     lib.store.exportTo(exported)
     const run = Bun.spawnSync(["node", "verify.mjs", "--json"], { cwd: exported })
     expect(run.exitCode).toBe(0)
+  })
+
+  test("prose the extraction stored as headings is found, read and quoted, and the record still verifies", async () => {
+    const lib = await project()
+    const file = path.join(lib.directory, "gardens.md")
+    const share =
+      "The share of households with a garden was 41.2 percent in 2032, little changed from the year before, and higher than in any other year of the last ten."
+    const first = "In 1991, the first year of the survey, it was 58.7 percent."
+    fs.writeFileSync(
+      file,
+      `# Gardens\n\n# ${share} The number of gardens, at\n\n# 14.4 million, fell too. ${first}\n\nThe survey is yearly.\n`,
+    )
+    const { source } = await Add.add(lib.store, { file }, { ...call(), allow: () => false })
+    const short = Find.outline(lib.store, source).short
+    // A title is shown whole; a paragraph stored as one by how it opens, and where to read it.
+    expect(Find.outline(lib.store, source).sections.map((section) => section.heading)).toEqual([
+      "Gardens",
+      `${share.split(" ").slice(0, 25).join(" ")} … (2 sentences at ${short}:2/p0)`,
+      `14.4 million, fell too. ${first}`,
+    ])
+    expect(Find.search(lib.store, { query: "households garden share" }).hits[0]?.address).toBe(`${short}:2/p0`)
+    expect(Find.grep(lib.store, { pattern: "58\\.7" }).hits.map((hit) => hit.address)).toEqual([`${short}:3/p0/s2`])
+    const addresses = (address: string) => Find.read(lib.store, { address }).sentences.map((item) => item.address)
+    const rest = ["2/p0/s1", "2/p0/s2", "3/p0/s1", "3/p0/s2", "3/p1/s1"].map((item) => `${short}:${item}`)
+    expect(addresses(short)).toEqual([`${short}:1/p0/s1`, ...rest])
+    expect(addresses(`${short}:2`)).toEqual(rest)
+    expect(addresses(`${short}:3/p0/s2`)).toEqual(rest.slice(3))
+    expect(Evidence.quote(lib.store, call(), { address: `${short}:3/p0/s2` }).quote).toBe(first)
+    // A sentence cut in two is quoted whole, as the stored text has it: the break between its halves included.
+    expect(Evidence.quote(lib.store, call(), { address: `${short}:2/p0/s2`, sentences: 2 })).toMatchObject({
+      quote: "The number of gardens, at\n\n14.4 million, fell too.",
+      before: share,
+      after: first,
+    })
+    expect(lib.store.verify().ok).toBe(true)
   })
 
   test("an address past the end of its paragraph is refused, not quoted from its first sentence", async () => {
@@ -769,6 +823,98 @@ describe("the research agents' permissions", () => {
       expect(hidden(id, "research")).toBe(false)
     }
     for (const id of ["research", "orchestrator"]) expect(hidden(id, Tools.PROTOCOL)).toBe(false)
+  })
+})
+
+describe("a quoted table row", () => {
+  // A made-up table over three pages. Its title and years are printed again on each, so the stored text drops them.
+  const TABLE = makePdf(
+    ["North", "South", "East"].map((region, page) => [
+      { size: 10, x: 72, y: 740, text: "Table 3. Households with a garden, by region, in thousands" },
+      { size: 10, x: 300, y: 720, text: "2031" },
+      { size: 10, x: 370, y: 720, text: "2032" },
+      ...["coast", "hills", "plains"].flatMap((place, index) => [
+        { size: 10, x: 72, y: 690 - index * 14, text: `${region} ${place}` },
+        { size: 10, x: 300, y: 690 - index * 14, text: `${page + 1},${index + 1}04` },
+        { size: 10, x: 370, y: 690 - index * 14, text: `${page + 1},${index + 1}11` },
+      ]),
+    ]),
+  )
+  const LINES = [
+    "Table title: Table 3. Households with a garden, by region, in thousands",
+    "Column headings: 2031 | 2032",
+  ]
+
+  /** A run whose reader quoted the table, with the labels `labels` makes of what the source prints. */
+  async function quoting(labels: (printed: Evidence.Quoted["table"]) => Evidence.Quoted["table"]) {
+    const lib = await project()
+    const file = path.join(lib.directory, "table.pdf")
+    fs.writeFileSync(file, TABLE)
+    const added = await Add.add(lib.store, { file }, { ...call(), allow: () => false })
+    const started = Evidence.protocol(lib.store, call("session-lead"), plan)
+    const reader = () => call("session-reader", started.run)
+    const passage = { address: `${Find.outline(lib.store, added.source).short}:0/p1/s1` }
+    const quoted = Evidence.quote(lib.store, reader(), passage, labels(await Evidence.tableAt(lib.store, passage)))
+    const claimed = Evidence.claim(lib.store, reader(), {
+      text: "On the north coast 1,111 thousand households had a garden in 2032.",
+      evidence: [{ fragment: quoted.fragment, role: "supports" }],
+      subquestion: "unions",
+    })
+    disclose(lib.store, started.run)
+    enough(lib.store, started.run)
+    const written = Evidence.answer(lib.store, call("session-writer", started.run), {
+      sentences: [{ text: "On the north coast 1,111 thousand households had a garden in 2032.", claim: claimed.claim }],
+    })
+    return {
+      lib,
+      started,
+      quoted,
+      written,
+      evidence: Evidence.claims(lib.store, lib.store.graph(), started.run)[0]!.evidence[0]!,
+    }
+  }
+
+  test("keeps its title and headings beside the quote, through the claims and the answer, and never in it", async () => {
+    const run = await quoting((printed) => printed)
+    expect(run.quoted.quote).not.toContain("garden")
+    expect(run.quoted.quote).not.toContain("2032")
+    expect(run.quoted.table?.title?.text).toBe("Table 3. Households with a garden, by region, in thousands")
+    expect(run.quoted.table?.headings.map((line) => line.text)).toEqual(["2031 | 2032"])
+    expect(run.evidence).toMatchObject({ quote: run.quoted.quote, table: run.quoted.table })
+    // The fragment is what it would be without labels: only the source's own bytes.
+    const fragment = run.lib.store.graph().latest(run.quoted.fragment)!.revision
+    expect(JSON.stringify(fragment)).not.toContain("garden")
+
+    const view = Answer.read(run.lib.store, run.written.answer)
+    expect(view.claims[0]!.quotes[0]).toMatchObject({
+      quote: run.quoted.quote,
+      verified: true,
+      table: run.quoted.table,
+    })
+    for (const line of LINES) {
+      expect(AnswerRender.markdown(view)).toContain(`> ${line}`)
+      expect(AnswerRender.html(view)).toContain(line)
+    }
+    expect(AnswerRender.markdown(view)).toBe(run.written.markdown)
+    expect(await Evidence.check(run.lib.store, run.started.run)).toMatchObject({ record: { ok: true } })
+  })
+
+  test("says so where the source gives no title or headings", async () => {
+    const run = await quoting((printed) => ({ headings: [], rows: printed!.rows }))
+    expect(run.written.markdown).toContain("> Table title: not found in the source")
+    expect(run.written.markdown).toContain("> Column headings: not found in the source")
+  })
+
+  test("is shown without labels when it was cut without them, or when they are not in the stored text", async () => {
+    const bare = await quoting(() => undefined)
+    expect(bare.evidence).not.toHaveProperty("table")
+    expect(bare.written.markdown).not.toContain("Table title")
+    const forged = await quoting((printed) => ({
+      ...printed!,
+      title: { text: "Table 9", parts: [{ text: "Table 9", in: "text", start: 0, end: 7 }] },
+    }))
+    expect(forged.evidence).not.toHaveProperty("table")
+    expect(forged.written.markdown).not.toContain("Table 9")
   })
 })
 

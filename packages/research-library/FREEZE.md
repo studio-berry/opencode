@@ -11,10 +11,10 @@ So both are frozen, in the way a pre-registered study freezes its measures. A ve
 inputs to outputs. Anything that changes the output is a new version, decided in the open and recorded with its reason.
 Results under different versions are reported as such and never pooled.
 
-| Instrument       | Frozen version                                       | Code                                     | What pins it                                                                            |
-| ---------------- | ---------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------- |
-| Authority rubric | `authority-rubric` v1 (frozen 2026-12-11)            | `src/rating.ts`                          | 30 cases, the source digest, the parameter digest and skill pin                         |
-| PDF extractor    | `research-pdf` `4+pdfjs-6.4.299` (frozen 2026-12-12) | `src/pdf.ts`, `src/ocr.ts`, `pdfjs-dist` | the source digests, the exact pdf.js version, fixture digests, and the C3 corpus record |
+| Instrument       | Frozen version                                                             | Code                                     | What pins it                                                                            |
+| ---------------- | -------------------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------- |
+| Authority rubric | `authority-rubric` v2 (frozen 2026-12-14); v1 (2026-12-11) kept for replay | `src/rating.ts`                          | 37 cases (v1: 30), the source digest, the parameter digest and skill pin                |
+| PDF extractor    | `research-pdf` `4+pdfjs-6.4.299` (frozen 2026-12-12)                       | `src/pdf.ts`, `src/ocr.ts`, `pdfjs-dist` | the source digests, the exact pdf.js version, fixture digests, and the C3 corpus record |
 
 [`frozen.json`](frozen.json) holds every pin. [`test/freeze/freeze.test.ts`](test/freeze/freeze.test.ts) checks them
 all, and fork-check runs it on every pull request that touches a research package.
