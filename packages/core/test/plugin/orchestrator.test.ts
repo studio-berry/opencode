@@ -342,7 +342,7 @@ describe("OrchestratorPlugin", () => {
   it.effect("adds its prompt after core's base prompt, once, keeping an agent's own addition last", () =>
     Effect.gen(function* () {
       const { hooks } = yield* install()
-      const base = SessionSystemPrompt.make(["read", "subagent", OrchestratorPlugin.MESSAGE_PARENT])
+      const base = SessionSystemPrompt.BASE_PROMPT
       const head = `${base}\n\n${OrchestratorPlugin.PROMPT}`
       const plain = request(parentID, OrchestratorPlugin.ID, base)
       yield* Effect.forEach(hooks, (hook) => hook(plain))

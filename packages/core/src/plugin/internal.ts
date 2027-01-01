@@ -113,9 +113,7 @@ import { WebSearchTool } from "../tool/plugin/websearch.js"
 import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
-import BrowserPlugin from "@opencode/plugin-browser"
-import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
-import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
+import { BrowsePlugin } from "./browse.js"
 import { CommandPlugin } from "./command.js"
 import { IdentityPlugin } from "./identity.js"
 import { OrchestratorPlugin } from "./orchestrator.js"
@@ -151,7 +149,6 @@ const nodes = [
   App.node,
   Artifact.node,
   AppProcess.node,
-  BrowserTunnelGateway.node,
   BlobStore.node,
   ClaudeWebSearch.node,
   CodeModeAgents.node,
@@ -303,6 +300,7 @@ const pre = [
   ToolInputRepairPlugin.Plugin,
   ConfigObservers.worktree,
   ConfigMcpPlugin.Plugin,
+  BrowsePlugin.Plugin,
   McpCodeModeDefaultsPlugin.Plugin,
   WellKnownPlugin.Plugin,
   VcsGitPlugin.Plugin,
@@ -371,7 +369,6 @@ const post = [
   ConfigInstructionPlugin.Plugin,
   ConfigReferencePlugin.Plugin,
   ConfigAgentPlugin.Plugin,
-  BrowserPlugin,
   ConfigCommandPlugin.Plugin,
   ConfigObservers.compaction,
   ConfigFormatterPlugin.Plugin,
@@ -399,20 +396,12 @@ export const guarded: ReadonlySet<string> = new Set([OpencodePlugin.id, ConfigPo
 export const list = Effect.fn("PluginInternal.list")(function* () {
   // Capture only services; activation supplies the child Scope and batching context.
   const context = Context.pick(...nodes.map((node) => node.service))(yield* Effect.context<Requirements>())
-  const gateway = Context.get(context, BrowserTunnelGateway.Service)
-  const flags = Context.get(context, Flag.Service)
-  const browserContext = Context.add(
-    context,
-    BrowserTunnelHost.Reference,
-    gateway.hostForLocation(flags.enabled("browser_stream_tunnel")),
-  )
   const resolve = (plugins: readonly InternalPlugin[]) =>
     plugins.map(
       (plugin) =>
         ({
           id: plugin.id,
-          effect: (host) =>
-            plugin.effect(host).pipe(Effect.provide(plugin.id === BrowserPlugin.id ? browserContext : context)),
+          effect: (host) => plugin.effect(host).pipe(Effect.provide(context)),
           revision: "internal",
           source: { type: "builtin" },
         }) satisfies Generation,

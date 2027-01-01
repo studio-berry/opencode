@@ -501,50 +501,26 @@ describe("LocationServiceMap", () => {
           const media = ["generate_image", "generate_video"]
           const builtIn = (name: string) => name !== "execute" && !media.includes(name)
           const blockedTools = blockedState.tools.map((tool) => tool.name)
-          expect(blockedTools.filter(builtIn).sort()).toEqual([
-            // Fork-only: the harness-run advisor (consult plugin), for research agents and providers other than Anthropic.
+          // Fork-only: the advisor (consult plugin) and the orchestrator's message_parent.
+          const expectedBuiltIns = [
             "advisor",
             "cancel",
-            "edit",
             "glob",
             "grep",
             "handoff",
-            // Fork-only: the orchestrator plugin's subagent-to-parent messaging tool.
             "message_parent",
-            "patch",
             "question",
-            "read",
-            "shell",
             "skill",
             "subagent",
-            "websearch",
-            "write",
-          ])
+          ]
+          expect(blockedTools.filter(builtIn).sort()).toEqual(expectedBuiltIns)
           const allowedState = yield* update(allowed.path, allowedID)
           expect(allowedState.providers.some((provider) => provider.id === allowedID)).toBe(true)
           expect(allowedState.providers.some((provider) => provider.id === blockedID)).toBe(false)
           const allowedTools = allowedState.tools.map((tool) => tool.name)
           expect(blockedTools.includes("execute")).toBe(allowedTools.includes("execute"))
           media.forEach((name) => expect(allowedTools.includes(name)).toBe(blockedTools.includes(name)))
-          expect(allowedTools.filter(builtIn).sort()).toEqual([
-            // Fork-only: the harness-run advisor (consult plugin), for research agents and providers other than Anthropic.
-            "advisor",
-            "cancel",
-            "edit",
-            "glob",
-            "grep",
-            "handoff",
-            // Fork-only: the orchestrator plugin's subagent-to-parent messaging tool.
-            "message_parent",
-            "patch",
-            "question",
-            "read",
-            "shell",
-            "skill",
-            "subagent",
-            "websearch",
-            "write",
-          ])
+          expect(allowedTools.filter(builtIn).sort()).toEqual(expectedBuiltIns)
         }),
       ),
     ),
