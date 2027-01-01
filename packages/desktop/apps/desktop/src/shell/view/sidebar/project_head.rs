@@ -1,6 +1,6 @@
 //! A project's group header in either sort (Recent's `SectionHeading::Project`, Manual's Group by
 //! Project): the + at its end that starts a session in the project, and its right-click menu
-//! (New session, Mark all as read, Collapse or Expand, Hide all ▸ in Recent or Close all in
+//! (New session, Mark all as read, Pin or Unpin in Recent, Collapse or Expand, Hide all ▸ in Recent or Close all in
 //! Manual, Edit project, Reveal, Close).
 
 use std::rc::Rc;
@@ -73,6 +73,11 @@ pub(crate) fn open_menu(s: &mut App, g: Group, at: PopupAnchor, tx: &mut Tx) {
     if !g.unread.is_empty() {
         menu = menu.item(Item::new("read", t!("navigation.section.markAllRead")));
     }
+    let pinned = g.project.as_ref().map(|pr| crate::tabs::pins::state(s).doc.is_project_pinned(&g.server, &pr.id));
+    // Only Recent has a place for a pinned project.
+    if let Some(pinned) = pinned.filter(|_| matches!(g.clear, Clear::Hide(_))) {
+        menu = menu.item(Item::new("pin", if pinned { t!("sidebar.recent.unpin") } else { t!("sidebar.recent.pin") }));
+    }
     let fold = if g.collapsed { t!("rune.navigation.section.expand") } else { t!("rune.navigation.section.collapse") };
     menu = menu.item(Item::new("fold", fold));
     match &g.clear {
@@ -105,6 +110,17 @@ pub(crate) fn open_menu(s: &mut App, g: Group, at: PopupAnchor, tx: &mut Tx) {
                 }
             }
             "read" => mark_read(s, &g.unread),
+            "pin" => {
+                if let Some(pr) = project {
+                    crate::tabs::pins::update(s, |doc| {
+                        if doc.is_project_pinned(&g.server, &pr.id) {
+                            doc.unpin_project(&g.server, &pr.id)
+                        } else {
+                            doc.pin_project(&g.server, &pr.id)
+                        }
+                    });
+                }
+            }
             "fold" => (g.fold)(s, tx),
             "edit" => {
                 if let Some(pr) = project {

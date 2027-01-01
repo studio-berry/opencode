@@ -56,6 +56,20 @@ pub(crate) fn has_visible_items(s: &App) -> bool {
     })
 }
 
+/// How many pinned projects the Recent sidebar lists under the pinned sessions, as sections of
+/// its own list. The other layouts have no place for them.
+pub(crate) fn project_count(s: &App) -> usize {
+    if s.nav_surface() != crate::tabs::actions::NavSurface::Sessions {
+        return 0;
+    }
+    crate::shell::navigation::cached_view(s).0.pinned_projects.len()
+}
+
+/// Whether the vertical area shows: a visible pinned session, or a pinned project below it.
+pub(crate) fn has_vertical(s: &App) -> bool {
+    has_visible_items(s) || project_count(s) > 0
+}
+
 /// Writes up to [`SHORTCUT_LIMIT`] non-closing UIDs from `order` into `out`, filtering before
 /// truncating so a pending close in the top 9 promotes the next item identically to
 /// `App::nav_order().iter().take(9)`.
@@ -90,7 +104,7 @@ pub(crate) fn vertical(s: &App, p: &Pal, divider: bool) -> Option<El> {
 /// Vertical `PinnedArea` using a caller-supplied `nav_order` (only the first `SHORTCUT_LIMIT`
 /// non-closing UIDs are inspected, and only while shortcut hints are active).
 pub(crate) fn vertical_with_nav(s: &App, p: &Pal, divider: bool, nav_order: &[&str]) -> Option<El> {
-    if !has_visible_items(s) {
+    if !has_vertical(s) {
         return None;
     }
     split_call!(vertical_with_nav, s, p, divider, nav_order)
@@ -109,7 +123,7 @@ pub(crate) fn horizontal(s: &App, p: &Pal) -> Option<El> {
 /// keyboard's focus on its toggle (the ancestor keyed `toggle`), and always where the pointer
 /// cannot hover (`pinned-area.tsx:376`, `recent-sessions.tsx:1222-1225`, opencode#66265).
 /// It rotates over 150 ms when toggled.
-pub(super) fn group_chevron(p: &Pal, open: bool, toggle: &str) -> El {
+pub(crate) fn group_chevron(p: &Pal, open: bool, toggle: &str) -> El {
     split_call!(group_chevron, p, open, toggle)
 }
 

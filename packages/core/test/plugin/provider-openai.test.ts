@@ -62,7 +62,7 @@ const subscriptionCatalog = (lists: { current: ModelsDev.Snapshot["subscriptions
           subscriptions: lists.current,
         },
       ]),
-    refresh: () => Effect.void,
+    refresh: () => Effect.succeed(true),
   })
 
 const addGithubCopilotPlugin = Effect.fn(function* () {

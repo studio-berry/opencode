@@ -212,7 +212,7 @@ impl ConnectHost for App {
         (!m.id.is_empty()).then(|| format!("{}:{}", m.provider, m.id))
     }
 
-    fn select_free_model(&mut self, provider: &str, id: &str, _tx: &mut Tx) {
+    fn select_composer_model(&mut self, provider: &str, id: &str, _tx: &mut Tx) {
         let scope = crate::pickers::PickerHost::picker_scope(self);
         pick_model(self, scope, &format!("{provider}:{id}"), provider.to_owned(), id.to_owned(), String::new());
     }
@@ -549,5 +549,14 @@ impl Feature<App> for ConnectFeature {
         builder.register_overlay(dialog_overlay!(WELCOME_OVERLAY_ID, OVERLAY_ID, SplitOverlay::Welcome));
         builder.register_overlay(dialog_overlay!(USAGE_LIMIT_OVERLAY_ID, WELCOME_OVERLAY_ID, SplitOverlay::UsageLimit));
         builder.register_overlay(dialog_overlay!(UNPAID_OVERLAY_ID, USAGE_LIMIT_OVERLAY_ID, SplitOverlay::Unpaid));
+        #[cfg(not(target_arch = "wasm32"))]
+        builder.register_overlay(
+            OverlayRegistration::<App>::new(setup::OVERLAY_ID)
+                .with_is_open(|s| s.kernel.slots.get(&CONNECT).setup().is_some())
+                .with_render(crate::overlays::layer::DIALOG, |s, cx| setup::layer(s, &crate::palette::pal(s.dark(cx)), cx))
+                .above(UNPAID_OVERLAY_ID)
+                .with_dismiss(|s, tx| setup::close(s, tx))
+                .with_key(|s, ev, tx| setup::key(s, ev, tx)),
+        );
     }
 }

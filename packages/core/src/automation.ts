@@ -65,6 +65,7 @@ import { Location } from "./location.js"
 import { LocationServiceMap } from "./location-service-map.js"
 import { Model } from "./model.js"
 import { Permission } from "./permission.js"
+import { OrchestratorPlugin } from "./plugin/orchestrator.js"
 import { Plugin } from "./plugin/service.js"
 import { Project } from "./project.js"
 import { Session } from "./session.js"
@@ -74,6 +75,7 @@ import { SessionMessage } from "./session/message.js"
 import { SessionSchema } from "./session/schema.js"
 import { requireOpen } from "./session/session.js"
 import { SessionInboxTable, SessionTable } from "./session/sql.js"
+import { SessionStore } from "./session/store.js"
 import { SubagentDepth } from "./session/subagent-depth.js"
 import { ShellResult } from "./shell/result.js"
 
@@ -346,6 +348,7 @@ const layer = Layer.effect(
     const locations = yield* LocationServiceMap.Service
     const instances = yield* Instance.Service
     const execution = yield* SessionExecution.Service
+    const store = yield* SessionStore.Service
     const scope = yield* Effect.scope
     const doorbell = yield* Latch.make()
     const watches = yield* FiberMap.make<ID>()
@@ -406,10 +409,12 @@ const layer = Layer.effect(
         if (invocation && !matchesAuthor(owner, creator, invocation))
           return yield* new InvalidError({ reason: "Use the session's current agent for the automation" })
         const models = yield* Model.Service
+        const from = owner.model ?? (yield* store.lastModel(owner.id))
         const resolved =
           model === undefined
             ? undefined
-            : yield* Model.resolveRef(models, model).pipe(
+            : // Only an agent is held to its own machine; a person who sets up an automation selects its model.
+              yield* Model.resolveRef(models, model, invocation && from).pipe(
                 Effect.mapError((error) => new InvalidError({ reason: error.reason })),
               )
         if (authorize) {
@@ -429,7 +434,12 @@ const layer = Layer.effect(
               ),
             )
         }
-        return { agent, model: resolved }
+        const own = OrchestratorPlugin.startModel({
+          agent,
+          available: yield* models.available(),
+          experimental: Config.latest(yield* config.entries(), "experimental"),
+        })
+        return { agent, own: own ?? from, model: resolved }
       }).pipe(instances.provide(owner))
 
     /** Runs `effect` in the Location of `directory`; fails with DirectoryNotFoundError when the folder is gone. */
@@ -614,7 +624,7 @@ const layer = Layer.effect(
           id: runSessionID(record.id, run.runCount + 1),
           parentID: owner.id,
           agent: target.agent.id,
-          model: target.model ?? target.agent.model ?? owner.model,
+          model: target.model ?? target.own,
           title: record.name,
         })
         .pipe(Effect.catchTag("Session.FolderNotFoundError", (error) => new InvalidError({ reason: error.message })))
@@ -1806,6 +1816,7 @@ export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.gl
     FSUtil.node,
     Session.node,
     SessionExecution.node,
+    SessionStore.node,
     Project.node,
     LocationServiceMap.node,
     Instance.node,

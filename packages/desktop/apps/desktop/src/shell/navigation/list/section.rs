@@ -42,6 +42,39 @@ fn date_title(date: DateSection) -> &'static str {
     }
 }
 
+/// Folds or opens a project's group: the header itself opens the project's overview.
+fn fold_button(p: &Pal, sec: &Section, name: &str) -> El {
+    let id = sec.id.clone();
+    let button = row()
+        .key("fold")
+        .role("button")
+        .label(name.to_owned())
+        .expanded(!sec.collapsed)
+        .size(20.0, 20.0)
+        .center()
+        .radius(4.0)
+        .focus_inset(p)
+        .hover(p.hover)
+        .on_press(move |s: &mut App, _: &mut Tx| {
+            let c = &mut state_mut(s).collapsed;
+            if !c.remove(&id) {
+                c.insert(id.clone());
+            }
+        })
+        .child(
+            icon(&ic::FILL_TRIANGLE_DOWN, 14.0)
+                .color(p.icon_muted)
+                .icon_rotation(if sec.collapsed { -std::f32::consts::FRAC_PI_2 } else { 0.0 })
+                .mirror_in_rtl()
+                .motion(rune::Spring::new(0.15, 0.0)),
+        );
+    // It shows while the header is hovered or it has the keyboard's focus.
+    if session_view::style::hover_none() {
+        return button;
+    }
+    button.group_opacity(0.0, 1.0).group_focus_within("fold".to_owned()).group_motion(session_view::style::INSTANT, session_view::style::INSTANT)
+}
+
 /// `options` puts the List options button at the header's right end (the first heading shown).
 pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bool) -> El {
     let Some(heading) = &sec.heading else {
@@ -61,6 +94,14 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
         let _ = &*s.appearance_state.icons;
         (rune::Tracked::id(&s.appearance_state.icons), rune::Tracked::version(&s.appearance_state.icons))
     });
+    // A project's header opens its overview; its chevron folds the group.
+    let opens = match heading {
+        SectionHeading::Project { server, project_id: Some(pid), shelf: None, .. } => {
+            Some((server.clone().unwrap_or_else(|| crate::servers::runtime::active(s).clone()), pid.clone()))
+        }
+        _ => None,
+    };
+    let shown = opens.as_ref().is_some_and(|(server, pid)| crate::shell::overview::shows(s, server, pid));
     let has_marks = !sec.unread.is_empty();
     // Recent can be cleared out in one go: each session comes back on its next reply.
     let hide_all = matches!(heading, SectionHeading::Status(StatusBucket::Idle)) && !(sec.unread.is_empty() && sec.read.is_empty());
@@ -90,7 +131,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
             menu_server.map(ServerKey::as_str),
             s.settings.new_navigation.show_count,
             session_view::style::hover_none(),
-            (options, options && s.popup.open_at(super::super::customize::ANCHOR)),
+            (options, options && s.popup.open_at(super::super::customize::ANCHOR), shown),
         )
             .hash(&mut h);
         if let Some((srv, pid)) = parked_proj {
@@ -208,7 +249,17 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
                 .child(icon(&ic::ARROW_DOWN_TO_LINE, 12.0).color(p.icon_muted));
             (hdr, hdr_end) = section_head::end(s, p, hdr, end, marked, options, sec.collapsed);
         } else {
-            if sec.collapsible {
+            let fold_chevron = opens.is_some().then(|| fold_button(p, sec, &label));
+            if let Some((server, pid)) = opens {
+                hdr = hdr.role("button").on_press(move |s: &mut App, tx: &mut Tx| {
+                    if !super::group_drag::take_press(s, &sec_id) {
+                        crate::shell::overview::open(s, &server, &pid, tx);
+                    }
+                });
+                if shown {
+                    hdr = hdr.current(rune::Current::Page).fill(p.pressed).hover(p.pressed);
+                }
+            } else if sec.collapsible {
                 // Folding rides the list's growth springs: the rows close or open as the
                 // sections below slide.
                 hdr = hdr.expanded(!sec.collapsed).on_press(move |s: &mut App, _: &mut Tx| {
@@ -224,7 +275,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
             hdr = if tray {
                 hdr.child(title_el).child(section_head::count_badge(p, sec.hidden_sessions.len() + sec.rows.len())).child(spacer())
             } else {
-                hdr.children(leading).child(title_el).children(collapsed_count).child(spacer())
+                hdr.children(leading).child(title_el).children(collapsed_count).children(fold_chevron).child(spacer())
             };
             (hdr, hdr_end) = section_head::end(s, p, hdr, end, marked, options && !tray, sec.collapsed);
         }

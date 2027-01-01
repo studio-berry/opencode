@@ -14,14 +14,15 @@ export type Options = { readonly interval?: Duration.Input; readonly force?: boo
 
 /**
  * A provider config reload another part of the app can ask a plugin for, such as usage limits seeing a Go
- * subscription the cached Console config predates. A plugin registers it at activation; a caller never waits for one
- * to load.
+ * subscription the cached Console config predates. A plugin registers it at activation.
  */
 export interface Interface {
   /** Registers how to reload `integrationID`'s provider config, until the scope closes. */
   readonly register: (integrationID: string, refresh: Effect.Effect<void>) => Effect.Effect<void, never, Scope.Scope>
   /** Runs the registered reload in the background, or does nothing while no plugin has registered one. */
   readonly request: (integrationID: string) => Effect.Effect<void>
+  /** Runs the registered reload and waits for it, for a person who asked for fresh models. */
+  readonly run: (integrationID: string) => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/ProviderRefresh") {}
@@ -31,6 +32,7 @@ const layer = Layer.effect(
   Effect.gen(function* () {
     const scope = yield* Effect.scope
     const refreshes = new Map<string, Effect.Effect<void>>()
+    const registered = (integrationID: string) => Effect.suspend(() => refreshes.get(integrationID) ?? Effect.void)
     return Service.of({
       register: (integrationID, refresh) =>
         Effect.acquireRelease(
@@ -43,8 +45,8 @@ const layer = Layer.effect(
             }),
         ),
       // Forked: the caller answers its own request instead of waiting on a Console fetch it did not ask to complete.
-      request: (integrationID) =>
-        Effect.suspend(() => refreshes.get(integrationID) ?? Effect.void).pipe(Effect.forkIn(scope), Effect.asVoid),
+      request: (integrationID) => registered(integrationID).pipe(Effect.forkIn(scope), Effect.asVoid),
+      run: registered,
     })
   }),
 )

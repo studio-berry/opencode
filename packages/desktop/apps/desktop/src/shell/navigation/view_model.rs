@@ -3,6 +3,7 @@
 
 pub(crate) mod dates;
 mod family;
+pub(crate) mod projects;
 mod sections;
 
 use std::cmp::Ordering;
@@ -330,6 +331,16 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
         }
     }
 
+    // Pinned projects follow the pinned sessions, so both lead the list, before the drafts.
+    let pinned_projects = projects::take_pinned(input, &mut body_sessions);
+    if !pinned_projects.is_empty() {
+        specs.swap(0, 1);
+        let sections = pinned_projects.into_iter().map(|(id, heading, list)| {
+            Spec::sessions(id, SectionKind::PinnedProject, Some(heading), build_entries(list, &cmp_recent))
+        });
+        specs.splice(1..1, sections);
+    }
+
     match settings.group_by.effective(input.servers.len()) {
         GroupBy::None => specs.push(Spec::sessions(
             "main",
@@ -384,7 +395,9 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
             // packages/app/src/shell/navigation/view.ts buckets only unshelved sessions. That
             // loses the project (and its menu) as soon as its last visible session starts.
             // Count shelved roots in tray order, but keep each row in just one place.
-            let shelved = shelf_entries.iter().filter(|e| e.depth == 0 && input.sessions[e.idx].project_id.is_some());
+            let shelved = shelf_entries.iter().filter(|e| e.depth == 0 && input.sessions[e.idx].project_id.as_deref().is_some_and(|pid| {
+                !projects::is_pinned(input, &projects::section_id(input.sessions[e.idx].server.as_str(), pid))
+            }));
             for (idx, on_shelf) in body_sessions.into_iter().map(|i| (i, false)).chain(shelved.map(|e| (e.idx, true))) {
                 let s = &input.sessions[idx];
                 let pid = s.project_id.as_deref();
@@ -408,7 +421,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
                 .into_iter()
                 .map(|(key, bucket)| {
                     let id = match key {
-                        Some((server, pid)) => format!("project:{server}\0{pid}"),
+                        Some((server, pid)) => projects::section_id(server, pid),
                         None => NO_PROJECT.to_owned(),
                     };
                     (id, bucket)
@@ -492,7 +505,9 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
         .into_iter()
         .filter_map(|item| {
             let empty = item.entries.is_empty();
-            if empty && !matches!(item.heading, Some(SectionHeading::Project { shelf: Some(_), .. })) {
+            let keep_empty = item.kind == SectionKind::PinnedProject
+                || matches!(item.heading, Some(SectionHeading::Project { shelf: Some(_), .. }));
+            if empty && !keep_empty {
                 return None;
             }
             let mut sec = finish(item, input, &requests, &status_of, &make_session_row);

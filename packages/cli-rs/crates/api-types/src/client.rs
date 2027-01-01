@@ -770,6 +770,15 @@ pub fn model_default(input: &ModelDefaultInput) -> Call<ModelDefaultOutput> {
     call
 }
 
+/// `POST /api/model/refresh` (`refresh`)
+pub fn model_refresh(input: &ModelRefreshInput) -> Call<()> {
+    let mut call = Call::new("POST", "/api/model/refresh".to_owned(), Reply::Empty, 204, &[400, 401, 404, 503]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
 /// `POST /api/experimental/generate/text` (`text`)
 pub fn experimental_generate_text(input: &ExperimentalGenerateTextInput) -> Call<ExperimentalGenerateTextOutput> {
     let mut call = Call::new(
@@ -3049,6 +3058,9 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
         })()),
         "model.default" => {
             Some((|| Ok(model_default(&ModelDefaultInput { location: field(input, "location")? }).cast()))())
+        }
+        "model.refresh" => {
+            Some((|| Ok(model_refresh(&ModelRefreshInput { location: field(input, "location")? }).cast()))())
         }
         "experimental.generate.text" => Some((|| {
             Ok(experimental_generate_text(&ExperimentalGenerateTextInput {

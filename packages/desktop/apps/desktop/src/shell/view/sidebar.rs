@@ -359,7 +359,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
         let settings_open = s.settings_open();
         let route = rune::Tracked::untracked(&s.route);
         let automations_open = *route == Route::Automations && !settings_open;
-        let home = *route == Route::Home && *rune::Tracked::untracked(&s.gestures.home_open) && !settings_open;
+        let home = crate::shell::overview::home_active(s);
         let actions_inputs = (
             (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
             opencode_i18n::locale().id(),

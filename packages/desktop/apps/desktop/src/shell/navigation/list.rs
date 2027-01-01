@@ -2,6 +2,7 @@
 //! (`packages/app/src/shell/navigation/{sidebar,list}.tsx`, `opencode#67793`),
 //! virtualized natively inside `nav-sessions-scroll` via Rune's `El::virtual_rows`.
 
+pub(crate) mod actions;
 pub(crate) mod group_drag;
 mod section;
 
@@ -12,16 +13,20 @@ use opencode_feature_settings::new_navigation::RowAction;
 use opencode_i18n::t;
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::Pal;
-use rune::{Color, El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
-use rune_theme_opencode::icons as ic;
+use rune::{El, Key, KeyEvent, Mods, Tx, col, el, row, text};
 
 use super::row::{Design, LINE_GAP, ROW_GAP, Shown, TWO_LINE_H, render_row, render_section_rows};
 use super::view_model::{HiddenMark, ListView, NavLine, Row, Section, SectionHeading, SectionKind};
 use super::DeferredFocus;
-use crate::view::{UI, UI_MED, UI_SMALL};
+use crate::view::{UI_MED, UI_SMALL};
 use crate::view::sidebar::{GAP_ROOM, INSET_END, INSET_START, section_head};
-use crate::{App, Route};
+use crate::App;
 use section::render_section_header;
+
+pub(super) fn register(builder: &mut opencode_kernel::KernelBuilder<App>) {
+    actions::register(builder);
+    group_drag::register(builder);
+}
 
 pub const SCROLL_KEY: &str = "nav-sessions-scroll";
 const SHELF_SCROLL_KEY: &str = "nav-running-shelf-scroll";
@@ -278,34 +283,7 @@ pub fn view(s: &App, p: &Pal) -> El {
     };
     let shortcuts = &shortcut_uids[..shortcut_len];
 
-    // Read `auto_active` untracked (covered by `sidebar::region_inputs` and `NavCacheStamp.route`);
-    // `s.home_shown()` retains the single tracked `s.route` read outside `rune::memo` so
-    // `sidebar-list` stays subscribed to `Route::Session` selection changes.
-    let auto_active = *rune::Tracked::untracked(&s.route) == Route::Automations && !s.settings_open();
-    let home_active = s.home_shown();
-    let search_label = s.search_label();
-    let actions_ver = (
-        (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
-        opencode_i18n::locale().id(),
-        home_active,
-        auto_active,
-        search_label,
-    );
-    let actions = rune::memo("nav-sessions-actions", actions_ver, || {
-        let new_btn = action_btn(p, "nav-new", &ic::EDIT, t!("command.session.new"), false);
-        let home = action_btn(p, "nav-home", &crate::view::sidebar::pinned_area::SESSIONS_STACK, t!("home.title"), home_active);
-        let search = action_btn(p, "nav-search", &ic::MAGNIFYING_GLASS, search_label, false);
-        let automations = action_btn(p, "nav-automations", &crate::automations::CLOCK, t!("automations.title"), auto_active);
-        col()
-            .w_full()
-            .gap(3.0)
-            .child(new_btn.on_press(|s: &mut App, tx: &mut Tx| s.new_session(tx)))
-            .child(home.on_press(|s: &mut App, tx: &mut Tx| {
-                s.toggle_home(tx);
-            }))
-            .child(search.on_press(App::open_session_search))
-            .child(automations.on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)))
-    });
+    let actions = actions::view(s, p);
 
     let shelf_idx = settings.running_tray().then_some(list_view.shelf_idx).flatten();
     let lines = if settings.running_tray() { &list_view.lines_shelf.0 } else { &list_view.lines_inline.0 };
@@ -332,32 +310,28 @@ pub fn view(s: &App, p: &Pal) -> El {
             .then(|| crate::view::sidebar::sections::scroll_band(SCROLL_KEY, "nav-sessions-body"));
         group_drag::set_banded(s, band.is_some());
         // Pins are side tabs' pinned area, the same in both sorts.
-        let pinned = if crate::view::sidebar::pinned_area::has_visible_items(s) {
+        let pinned = if crate::view::sidebar::pinned_area::has_vertical(s) {
             crate::view::sidebar::pinned_area::vertical_with_nav(s, p, false, shortcuts)
         } else {
             None
         };
-        // In Group by Project, show a `Projects` section header above the project groups.
-        let first_proj_hdr = lines.iter().position(|l| {
-            matches!(l, NavLine::Header { sec } if matches!(list_view.sections[*sec as usize].heading, Some(SectionHeading::Project { .. })))
-        });
+        // In Group by Project, show a `Projects` section header above the project groups. Pinned
+        // projects aren't among them: they sit right under the pinned sessions and fold with them.
+        let first_proj_hdr = lines.iter().position(|l| matches!(l, NavLine::Header { sec } if project_group(&list_view.sections[*sec as usize])));
+        let pinned_collapsed = super::state(s).collapsed.contains("pinned");
         // List options live on the first automatic section header (`Projects` when Group by
         // Project leads, otherwise the first non-Pinned, non-User section header); fall back to
         // `list_header` if none.
         let options_hdr = lines.iter().position(|l| {
-            matches!(l, NavLine::Header { sec } if !matches!(list_view.sections[*sec as usize].kind, SectionKind::Pinned | SectionKind::User))
+            matches!(l, NavLine::Header { sec } if !matches!(list_view.sections[*sec as usize].kind, SectionKind::Pinned | SectionKind::PinnedProject | SectionKind::User))
         });
         let projects_hdr_options = first_proj_hdr.is_some() && options_hdr == first_proj_hdr;
         let projects_collapsed = super::state(s).collapsed.contains("projects");
-        let fallback_header = options_hdr.is_none().then(|| section_head::list_header(s, p));
+        let mut fallback_header = options_hdr.is_none().then(|| section_head::list_header(s, p));
         let mut y = if band.is_some() && pinned.is_some() {
             rune::memo::layout_with("pinned-area", |r| r[3].max(0.0).round() as i32).unwrap_or(0) as f32
         } else {
             0.0_f32
-        } + if fallback_header.is_some() {
-            section_head::H + section_head::LIST_HEADER_GAP
-        } else {
-            0.0
         };
         let mut first_block = true;
         let groups_drag = s.kernel.slots.get(&group_drag::GROUP_DRAG);
@@ -394,17 +368,24 @@ pub fn view(s: &App, p: &Pal) -> El {
             .w_full()
             .pb(8.0)
             .motion(crate::view::sidebar::row_motion::GLIDE)
-            .children(pinned)
-            .children(fallback_header);
+            .children(pinned);
         let mut block_gap_run: Option<(u32, f32)> = None;
         let mut i = 0;
         while i < lines.len() {
             let sec_idx = lines[i].sec();
             let section = &list_view.sections[sec_idx as usize];
             let sec_end = section_end(lines, i, sec_idx);
-            if section.kind == SectionKind::Pinned {
+            let pinned_project = section.kind == SectionKind::PinnedProject;
+            if section.kind == SectionKind::Pinned || (pinned_project && pinned_collapsed) {
                 i = sec_end;
                 continue;
+            }
+            if !pinned_project && let Some(header) = fallback_header.take() {
+                blocks = flush_blocks(blocks, &mut block_gap_run);
+                let above = if first_block { 0.0 } else { section_head::GROUP_GAP };
+                y += above + section_head::H + section_head::LIST_HEADER_GAP;
+                blocks = blocks.child(header.mt(above));
+                first_block = true;
             }
             let after_projects_hdr = first_proj_hdr == Some(i);
             if after_projects_hdr {
@@ -415,7 +396,7 @@ pub fn view(s: &App, p: &Pal) -> El {
                 let proj_sessions: usize = list_view
                     .sections
                     .iter()
-                    .filter(|sec| matches!(sec.heading, Some(SectionHeading::Project { .. })))
+                    .filter(|sec| project_group(sec))
                     .map(|sec| sec.hidden_sessions.len() + sec.rows.len())
                     .sum();
                 let proj_hdr = section_head::motion(
@@ -447,14 +428,14 @@ pub fn view(s: &App, p: &Pal) -> El {
                     s,
                     p,
                     proj_hdr,
-                    section_head::tail(crate::view::sidebar::sections::head_end_slot(p, None, false)),
+                    section_head::tail(section_head::add_project_button(p)),
                     false,
                     projects_hdr_options,
                     projects_collapsed,
                 );
                 blocks = blocks.child(proj_hdr.pr(pad_end));
             }
-            if projects_collapsed && matches!(section.heading, Some(SectionHeading::Project { .. })) {
+            if projects_collapsed && project_group(section) {
                 i = sec_end;
                 continue;
             }
@@ -571,7 +552,8 @@ pub fn view(s: &App, p: &Pal) -> El {
                 _ => block,
             });
         }
-        flush_blocks(blocks, &mut block_gap_run)
+        let above = if first_block { 0.0 } else { section_head::GROUP_GAP };
+        flush_blocks(blocks, &mut block_gap_run).children(fallback_header.map(|header| header.mt(above)))
     };
 
     // The clip reaches into the sidebar's start padding, as side tabs' sections' does. No scroll
@@ -629,6 +611,11 @@ pub fn view(s: &App, p: &Pal) -> El {
         .children(crate::view::sidebar::plugin_sections(s, p))
         .child(el().key("nav-actions-gap").w_full().h(section_head::NAV_GAP))
         .child(panes)
+}
+
+/// Whether `sec` is one of Group by Project's groups, under the `Projects` header.
+fn project_group(sec: &Section) -> bool {
+    sec.kind == SectionKind::Group && matches!(sec.heading, Some(SectionHeading::Project { .. }))
 }
 
 #[inline]
@@ -755,25 +742,4 @@ fn user_header(s: &App, p: &Pal, sec: &Section, id: &str, name: &str) -> El {
     opencode_ui::virtual_key::with_prefixed_key("nav-sec-hdr-", &sec.id, |key| {
         crate::view::sidebar::sections::recent_header(s, p, key, id, name, sec.collapsed, count, status)
     })
-}
-
-fn action_btn(p: &Pal, key: &'static str, glyph: &'static rune::Icon, label: &'static str, pressed: bool) -> El {
-    let ink = if pressed { p.text } else { p.faint };
-    row()
-        .key(key)
-        .role("button")
-        .label(label)
-        .h(28.0)
-        .w_full()
-        .px(8.0)
-        .gap(8.0)
-        .center_y()
-        .radius(6.0)
-        .focus_inset(p)
-        .hover_group_focus()
-        .fill(if pressed { p.pressed } else { Color::TRANSPARENT })
-        .hover(if pressed { Color::TRANSPARENT } else { p.hover })
-        .press(if pressed { Color::TRANSPARENT } else { p.pressed })
-        .child(icon(glyph, 16.0).color(ink).group_color(p.text))
-        .child(section_head::fade(text(label).font(UI).color(ink).group_color(p.text), UI))
 }

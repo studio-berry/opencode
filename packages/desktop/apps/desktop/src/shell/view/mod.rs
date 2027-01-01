@@ -41,6 +41,7 @@ mod settings_window;
 pub(crate) mod server_unavailable;
 pub(crate) mod sidebar;
 pub(crate) mod splash;
+pub(crate) mod status_icon;
 pub(crate) mod tab_strip;
 pub(crate) mod tab_preview;
 mod titlebar;
@@ -568,6 +569,7 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, zoom: f32) -> El {
         }
         let panel_body = draft_handoff(s, panel_body)
             .child(if s.settings_open() { settings_region(s, p, settings_sz) } else { match &*s.route {
+                Route::Home if home_needs_panel && crate::shell::overview::shown(s) => crate::shell::overview::region(s, p, panel_sz.0),
                 Route::Home if home_needs_panel => home_region(
                     s,
                     p,
