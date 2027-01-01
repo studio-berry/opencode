@@ -45,7 +45,7 @@ const ALL_DATABASES = Workbench.Database.literals
 /** The research tools read this too; a server started with it searches one database whatever the settings say. */
 const PINNED = "OPENCODE_RESEARCH_SEARCH"
 
-const refOf = (choice: WorkbenchStore.Choice) => {
+const refOf = (choice: { readonly model?: string; readonly effort?: string }) => {
   if (choice.model === undefined) return undefined
   const slash = choice.model.indexOf("/")
   return Model.Ref.make({
@@ -87,11 +87,13 @@ export const Plugin = define({
     type Applied = {
       readonly choice: WorkbenchStore.Choice
       readonly unavailable: boolean
+      /** The agents whose own model is not available now. */
+      readonly missing: ReadonlyArray<string>
       readonly notes: string
       readonly templates: WorkbenchStore.Templates
     }
     const loaded: { current: Applied } = {
-      current: { choice: {}, unavailable: false, notes: "", templates: [] },
+      current: { choice: {}, unavailable: false, missing: [], notes: "", templates: [] },
     }
     const notesFile = store.notes(projectID)
     const lock = Semaphore.makeUnsafe(1)
@@ -99,11 +101,11 @@ export const Plugin = define({
     const load = Effect.gen(function* () {
       const settings = yield* store.settings.get
       const choice = settings.projects[projectID]?.defaults ?? {}
-      const available = yield* models.available()
+      const available = new Set((yield* models.available()).map((model) => `${model.providerID}/${model.id}`))
       return {
         choice,
-        unavailable:
-          choice.model !== undefined && !available.some((model) => `${model.providerID}/${model.id}` === choice.model),
+        unavailable: choice.model !== undefined && !available.has(choice.model),
+        missing: Object.entries(choice.agents ?? {}).flatMap(([id, own]) => (available.has(own.model) ? [] : [id])),
         notes: (yield* fs.readFileStringSafe(notesFile).pipe(Effect.orDie)) ?? "",
         templates: yield* store.templates.get,
       } satisfies Applied
@@ -114,7 +116,8 @@ export const Plugin = define({
         const before = loaded.current
         const next = yield* load
         loaded.current = next
-        if (!isDeepStrictEqual([before.choice, before.unavailable], [next.choice, next.unavailable])) {
+        const chosen = (applied: Applied) => [applied.choice, applied.unavailable, applied.missing]
+        if (!isDeepStrictEqual(chosen(before), chosen(next))) {
           yield* agents.reload()
           yield* models.reload()
         }
@@ -151,23 +154,37 @@ export const Plugin = define({
     yield* refresh()
 
     // What each field would be without the project's choice, seen just before it is applied.
-    const inherited: { agent?: Agent.ID; models: Map<string, Model.Ref | undefined>; model?: string } = {
-      models: new Map(),
-    }
+    const inherited: {
+      agent?: Agent.ID
+      /** The agents a person can know of, by id. */
+      agents: Map<string, { readonly name: string; readonly starts: boolean; readonly model: Model.Ref | undefined }>
+      model?: string
+    } = { agents: new Map() }
+    /** The agent that leads the project's chats. */
+    const lead = (choice: WorkbenchStore.Choice) =>
+      choice.agent !== undefined && inherited.agents.get(choice.agent)?.starts ? choice.agent : inherited.agent
     yield* agents.transform((editor) => {
-      const { choice, unavailable } = loaded.current
-      const primary = editor.list().filter((agent) => agent.mode !== "subagent" && !agent.hidden)
+      const { choice, unavailable, missing } = loaded.current
       inherited.agent = editor.selected()
-      inherited.models = new Map(primary.map((agent) => [agent.id, agent.model && { ...agent.model }]))
-      if (choice.agent !== undefined && primary.some((agent) => agent.id === choice.agent))
-        editor.default(Agent.ID.make(choice.agent))
+      inherited.agents = new Map(
+        editor
+          .list()
+          .filter((agent) => !agent.hidden)
+          .map((agent) => [
+            agent.id,
+            { name: agent.name, starts: agent.mode !== "subagent", model: agent.model && { ...agent.model } },
+          ]),
+      )
+      const leading = lead(choice)
+      if (leading !== undefined && leading === choice.agent) editor.default(Agent.ID.make(leading))
+      // An agent's own model wins over the default model, so the lead gets the project's. The agents it sends run on
+      // their chat's model, which a person can change in the chat, unless the project gives them one.
       const ref = refOf(choice)
-      if (ref === undefined || unavailable) return
-      // An agent's own model wins over the default model, so the choice goes on every agent a chat can start with.
-      // Agents they send keep their own.
-      for (const agent of primary)
-        if (agent.mode === "primary" || agent.id === choice.agent)
-          editor.update(agent.id, (current) => void (current.model = ref))
+      if (leading !== undefined && ref !== undefined && !unavailable)
+        editor.update(Agent.ID.make(leading), (current) => void (current.model = ref))
+      for (const [id, own] of Object.entries(choice.agents ?? {}))
+        if (id !== leading && inherited.agents.has(id) && !missing.includes(id))
+          editor.update(Agent.ID.make(id), (current) => void (current.model = refOf(own)))
     })
     yield* models.transform((editor) => {
       const { choice, unavailable } = loaded.current
@@ -254,10 +271,10 @@ export const Plugin = define({
       })
 
     const defaults = Effect.gen(function* () {
-      const { choice, unavailable } = loaded.current
-      const agent = choice.agent !== undefined && inherited.models.has(choice.agent) ? choice.agent : inherited.agent
+      const { choice, unavailable, missing } = loaded.current
+      const agent = lead(choice)
       const available = new Set((yield* models.available()).map((model) => `${model.providerID}/${model.id}`))
-      const ref = agent === undefined ? undefined : inherited.models.get(agent)
+      const ref = agent === undefined ? undefined : inherited.agents.get(agent)?.model
       const own = ref && `${ref.providerID}/${ref.id}`
       // A model whose provider is not connected cannot start a chat, so it is not shown.
       const model = [own, inherited.model].find((item) => item !== undefined && available.has(item))
@@ -270,6 +287,22 @@ export const Plugin = define({
           ...(inherited.agent === undefined ? {} : { agent: inherited.agent }),
         },
         unavailable,
+        agents: [...inherited.agents].flatMap(([id, info]) => {
+          if (id === agent) return []
+          const model = info.model && `${info.model.providerID}/${info.model.id}`
+          return [
+            {
+              id,
+              name: info.name,
+              ...(model === undefined || !available.has(model)
+                ? {}
+                : {
+                    inherited: { model, ...(info.model?.variant === undefined ? {} : { effort: info.model.variant }) },
+                  }),
+              unavailable: missing.includes(id),
+            },
+          ]
+        }),
       } satisfies Workbench.Defaults
     })
 
@@ -464,19 +497,32 @@ export const Plugin = define({
           const invalid = (message: string) => Effect.fail(call.error("invalid", message, {}))
           const kept = loaded.current.choice
           if (input.effort !== undefined && input.model === undefined) return yield* invalid("Choose a model first.")
+          const available = yield* models.available()
           // A model whose provider is offline stays as it was saved; only a new choice must be available.
-          if (input.model !== undefined && (input.model !== kept.model || input.effort !== kept.effort)) {
-            const model = isRef(input.model)
-              ? (yield* models.available()).find((item) => `${item.providerID}/${item.id}` === input.model)
+          const check = (next: typeof input | Workbench.AgentModel, now: typeof input | undefined) => {
+            if (next.model === undefined || (next.model === now?.model && next.effort === now.effort))
+              return Effect.void
+            const model = isRef(next.model)
+              ? available.find((item) => `${item.providerID}/${item.id}` === next.model)
               : undefined
-            if (model === undefined) return yield* invalid("This model is not available.")
-            if (input.effort !== undefined && !model.variants.some((variant) => variant.id === input.effort))
-              return yield* invalid("This model does not have that effort level.")
+            if (model === undefined) return invalid("This model is not available.")
+            if (next.effort !== undefined && !model.variants.some((variant) => variant.id === next.effort))
+              return invalid("This model does not have that effort level.")
+            return Effect.void
           }
-          if (input.agent !== undefined && input.agent !== kept.agent && !inherited.models.has(input.agent))
+          yield* check(input, kept)
+          if (input.agent !== undefined && input.agent !== kept.agent && !inherited.agents.get(input.agent)?.starts)
             return yield* invalid("This agent cannot start a chat.")
+          const { agents: own = {}, ...rest } = input
+          for (const [id, next] of Object.entries(own)) {
+            // An agent that is off now keeps the model saved for it.
+            if (kept.agents?.[id] === undefined && !inherited.agents.has(id))
+              return yield* invalid("This agent is not available.")
+            yield* check(next, kept.agents?.[id])
+          }
+          const saved = { ...rest, ...(Object.keys(own).length === 0 ? {} : { agents: own }) }
           yield* updateProject(({ defaults: _, ...project }) =>
-            Object.values(input).every((value) => value === undefined) ? project : { ...project, defaults: input },
+            Object.values(saved).every((value) => value === undefined) ? project : { ...project, defaults: saved },
           )
           yield* refresh()
           return yield* defaults

@@ -120,12 +120,23 @@ export interface Template extends Schema.Schema.Type<typeof Template> {}
 
 // ── Project defaults ───────────────────────────────────────────────────────────────────────────────────────────────
 
-const Choice = Schema.Struct({
+/** The model one type of agent runs on. */
+export const AgentModel = Schema.Struct({
   /** `providerID/modelID`. */
+  model: Schema.String,
+  /** The model's effort level, by its id. Left out, the agent that hands out a task sets it. */
+  effort: optional(Schema.String),
+})
+export interface AgentModel extends Schema.Schema.Type<typeof AgentModel> {}
+
+const Choice = Schema.Struct({
+  /** The model chats start with, as `providerID/modelID`. Agents without their own run on their chat's model. */
   model: optional(Schema.String),
   /** The model's effort level, by its id. Only with `model`. */
   effort: optional(Schema.String),
   agent: optional(Schema.String),
+  /** By agent id. The agent that leads the chats takes `model` instead. */
+  agents: optional(Schema.Record(Schema.String, AgentModel)),
 })
 
 export const Defaults = Schema.Struct({
@@ -136,6 +147,17 @@ export const Defaults = Schema.Struct({
   inherited: Choice,
   /** True when the project's model is not available now, so chats use the inherited one. */
   unavailable: Schema.Boolean,
+  /** The agents that can have a model of their own here, in the order to show them. */
+  agents: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      /** What the configuration gives the agent. Left out, it runs on its chat's model. */
+      inherited: optional(AgentModel),
+      /** True when the project's model for it is not available now, so it takes the inherited one. */
+      unavailable: Schema.Boolean,
+    }),
+  ),
 }).annotate({ identifier: "Workbench.Defaults" })
 export interface Defaults extends Schema.Schema.Type<typeof Defaults> {}
 

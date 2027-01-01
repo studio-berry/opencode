@@ -1,9 +1,10 @@
-// The Project page: the model and effort new chats in one project start with, and removing
-// the project from OpenCode.
+// The Project page: the model and effort new chats in one project start with, the models of its
+// agents, and removing the project from OpenCode.
 
 const ui = require("@opencode/ui");
 const rpc = require("./rpc.js");
 const kit = require("./parts.js");
+const agentModels = require("./agent_models.js");
 
 const DIALOG = "remove-project";
 // Stands for "what the project inherits" in a select, where no effort can have this id.
@@ -56,23 +57,37 @@ function create(env) {
         return Object.fromEntries(Object.entries(own).filter(([key, value]) => value !== undefined && !fields.includes(key)));
     }
 
-    async function pickModel(value, list, where) {
+    /** The model a person picks, or undefined when they keep the current one. */
+    async function choose(title, current, list) {
         const options = list
             // Another speed of a model is part of that model, not a model to choose.
             .filter((model) => model.enabled !== false && !(model.experimental && model.experimental.speed))
             .sort((a, b) => a.providerID.localeCompare(b.providerID) || a.name.localeCompare(b.name))
             .map((model) => ({ value: refOf(model), label: model.name, group: model.providerID }));
         const picked = await Dialog.SelectAsync({
-            title: T("dialog.model.select.title"),
+            title,
             placeholder: T("dialog.model.search.placeholder"),
             options,
-            value: value.own.model || value.inherited.model,
+            value: current,
         });
-        if (typeof picked !== "string" || picked === value.own.model) {
+        return typeof picked !== "string" || picked === current ? undefined : picked;
+    }
+
+    /** The effort levels of a model, with the one saved for it. */
+    function effortsOf(ref, kept, list) {
+        const model = modelOf(ref, list);
+        const efforts = model ? (model.variants || []).map((variant) => variant.id) : [];
+        return kept === undefined || efforts.includes(kept) ? efforts : [...efforts, kept];
+    }
+
+    const agents = agentModels.create(env, { nameOf: modelName, effortsOf, choose });
+
+    async function pickModel(value, list, where) {
+        const picked = await choose(T("dialog.model.select.title"), value.own.model, list);
+        if (picked === undefined) {
             return;
         }
-        const model = modelOf(picked, list);
-        const keeps = model !== undefined && (model.variants || []).some((variant) => variant.id === value.own.effort);
+        const keeps = value.own.effort !== undefined && effortsOf(picked, undefined, list).includes(value.own.effort);
         await save({ ...without(value.own, "effort"), model: picked, ...(keeps ? { effort: value.own.effort } : {}) }, where);
     }
 
@@ -112,10 +127,7 @@ function create(env) {
         const modelList = modelState.value || [];
         const { own, inherited } = value;
         const chosen = modelOf(own.model, modelList);
-        const efforts = chosen ? (chosen.variants || []).map((variant) => variant.id) : [];
-        if (own.effort !== undefined && !efforts.includes(own.effort)) {
-            efforts.push(own.effort);
-        }
+        const efforts = effortsOf(own.model, own.effort, modelList);
         const inheritedAs = (name) => ({ value: INHERIT, label: T("defaults.useInherited", { name }) });
         // With its own model, a project's effort falls back to that model's, not to another model's effort.
         const effortBelow = own.model === undefined && inherited.effort !== undefined ? inherited.effort : T("common.default");
@@ -171,6 +183,11 @@ function create(env) {
             ]),
             kit.text(T("defaults.note"), kit.NOTE),
         ];
+    }
+
+    function agentsSection(where) {
+        const value = defaults.read(where).value;
+        return value === undefined ? null : agents.render(value, models.read(where).value || [], saving, (next) => save(next, where));
     }
 
     async function ask(project, where) {
@@ -265,6 +282,7 @@ function create(env) {
                     ].filter((node) => node != null)),
                     ...defaultsSection(where),
                 ]),
+                agentsSection(where),
                 removalSection(project, where),
             ]);
         },

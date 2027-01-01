@@ -12,6 +12,7 @@ const Choice = Schema.Struct({
   model: optional(Schema.String),
   effort: optional(Schema.String),
   agent: optional(Schema.String),
+  agents: optional(Schema.Record(Schema.String, Workbench.AgentModel)),
 })
 export interface Choice extends Schema.Schema.Type<typeof Choice> {}
 

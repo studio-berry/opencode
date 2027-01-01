@@ -14,7 +14,7 @@ folder, never in the project's files, so it is not committed or shared with the 
 | Environment          | global, project | Variables for the commands agents run                                                  |
 | Literature databases | global, project | Which databases a research search may use                                              |
 | Paper templates      | global          | LaTeX templates agents are told about, from a `.tex` or `.zip` file                    |
-| Project defaults     | project         | The model and effort new chats start with                                              |
+| Project defaults     | project         | The model and effort new chats start with, and the model of each type of agent         |
 | Sub-agents           | global          | How deep agents may start other agents: `experimental.subagent_depth` in config        |
 | Remove project       | project         | Deletes the project's chats and settings here. Its folder is never touched             |
 
@@ -42,8 +42,10 @@ read keeps the last good settings and is never overwritten.
 - **Databases stay on the record.** With no database named, a search tries the general indexes that are on, and lists
   each one turned off among those it did not search. A database that is off is refused when an agent names it. A server
   started with `OPENCODE_RESEARCH_SEARCH` searches that database alone and ignores this setting.
-- **A project's model wins over an agent's own** for the agents a chat can start with. Sub-agents keep theirs. If the
-  model's provider is not connected, chats use the inherited model until it is.
+- **A project's model goes to the agent that leads its chats**, in place of that agent's own. The other agents run on
+  their chat's model, unless the project or the configuration gives them one. The project's wins. A model whose provider
+  is not connected is skipped until it is.
+- **An agent's effort is optional.** One saved with its model wins over the effort asked for with a task.
 - **Templates are untrusted input.** An archive with a link, a password, a path outside its folder, or more than 200 MB
   or 2,000 files is refused.
 - **Model sizes on the computer page are estimates**: 0.56 bytes a weight, as common four-bit formats average, plus

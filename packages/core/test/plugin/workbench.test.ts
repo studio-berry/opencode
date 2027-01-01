@@ -3,7 +3,7 @@ import { describe, expect } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
 import { deflateRawSync } from "node:zlib"
-import { Duration, Effect, Layer, Stream } from "effect"
+import { Duration, Effect, Exit, Layer, Scope, Stream } from "effect"
 import { Agent } from "@opencode/core/agent"
 import { App } from "@opencode/core/app"
 import { ConfigPluginSource } from "@opencode/core/config/plugin/source"
@@ -13,9 +13,11 @@ import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
 import { Location } from "@opencode/core/location"
 import { LocationServiceMap } from "@opencode/core/location-services"
 import { KV } from "@opencode/core/kv"
+import { Model } from "@opencode/core/model"
 import { Plugin } from "@opencode/core/plugin"
 import { SdkPlugins } from "@opencode/core/plugin/sdk"
 import { ProjectTable } from "@opencode/core/project/sql"
+import { Provider } from "@opencode/core/provider"
 import { Reference } from "@opencode/core/reference"
 import { Rpc } from "@opencode/core/rpc"
 import { AbsolutePath } from "@opencode/core/schema"
@@ -35,6 +37,7 @@ import { makeLocationServiceMap } from "../fixture/location-service-map"
 import { offlineModels } from "../fixture/models"
 import { tmpdirScoped } from "../fixture/tmpdir"
 import { testEffect } from "../lib/effect"
+import { waitUntil } from "../lib/eventually"
 
 const unexpected = (pkg: string) =>
   Effect.fail(new Npm.InstallFailedError({ add: [pkg], dir: "", cause: new Error(`Unexpected Npm call: ${pkg}`) }))
@@ -350,6 +353,75 @@ describe("WorkbenchPlugin", () => {
           expect(type(yield* api.saveDefaults({ effort: "high" }).pipe(Effect.flip))).toBe("invalid")
           yield* api.saveDefaults({})
           expect((yield* agents.resolve())?.id).toBe(Agent.ID.make(before.inherited.agent!))
+        }),
+      )
+    }),
+  )
+
+  it.live("runs each type of agent on the project's model for it, and on its chat's model without one", () =>
+    Effect.gen(function* () {
+      const project = yield* repository
+      yield* at(
+        project.path,
+        Effect.gen(function* () {
+          const api = yield* workbench
+          const agents = yield* Agent.Service
+          const providers = yield* Provider.Service
+          const provider = Provider.ID.make("fixture")
+          const connected = yield* Scope.make()
+          yield* providers
+            .transform((editor) => {
+              for (const id of ["lead", "small"])
+                editor.models.update(provider, Model.ID.make(id), (model) => {
+                  model.variants = [{ id: Model.VariantID.make("high") }]
+                })
+            })
+            .pipe(Scope.provide(connected))
+          const model = (id: string) => agents.get(Agent.ID.make(id)).pipe(Effect.map((agent) => agent?.model))
+          const ref = (id: string, effort?: string) =>
+            Model.Ref.make({
+              providerID: provider,
+              id: Model.ID.make(id),
+              ...(effort === undefined ? {} : { variant: Model.VariantID.make(effort) }),
+            })
+          const before = yield* api.defaults({})
+          const lead = before.inherited.agent!
+          const plan = yield* model("plan")
+          const explore = yield* model("explore")
+          expect(before.agents.map((agent) => agent.id)).toEqual(expect.arrayContaining(["general", "explore", "plan"]))
+          expect(before.agents.map((agent) => agent.id)).not.toContain(lead)
+          expect(before.agents.some((agent) => agent.unavailable)).toBe(false)
+
+          const saved = yield* api.saveDefaults({
+            model: "fixture/lead",
+            agents: { general: { model: "fixture/small", effort: "high" }, [lead]: { model: "fixture/small" } },
+          })
+          expect(saved.own.agents?.general).toEqual({ model: "fixture/small", effort: "high" })
+          expect(yield* model("general")).toEqual(ref("small", "high"))
+          // The agent that leads the chats takes the project's model, whatever is saved for it.
+          expect(yield* model(lead)).toEqual(ref("lead"))
+          // The rest keep what they had, so a change of model in the chat reaches them.
+          expect(yield* model("plan")).toEqual(plan)
+          expect(yield* model("explore")).toEqual(explore)
+
+          const refused = (agents: Record<string, Workbench.AgentModel>) =>
+            api.saveDefaults({ agents }).pipe(Effect.flip, Effect.map(type))
+          expect(yield* refused({ explore: { model: "nowhere/none" } })).toBe("invalid")
+          expect(yield* refused({ explore: { model: "fixture/small", effort: "extreme" } })).toBe("invalid")
+          expect(yield* refused({ nobody: { model: "fixture/small" } })).toBe("invalid")
+
+          yield* Scope.close(connected, Exit.void)
+          yield* waitUntil(
+            api
+              .defaults({})
+              .pipe(Effect.map((value) => value.agents.find((agent) => agent.id === "general")?.unavailable === true)),
+          )
+          expect((yield* model("general"))?.providerID).not.toBe(provider)
+          // What was saved for a model that is away can be kept, and saved with other changes.
+          const kept = (yield* api.defaults({})).own
+          expect((yield* api.saveDefaults(kept)).own).toEqual(kept)
+          yield* api.saveDefaults({ agents: {} })
+          expect((yield* api.defaults({})).own).toEqual({})
         }),
       )
     }),

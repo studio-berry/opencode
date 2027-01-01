@@ -118,6 +118,7 @@ function list(T) {
             entries: [
                 entry("workbench-default-model", T("model.tooltip.model"), T("page.project.about"), KEYWORDS.project),
                 entry("workbench-default-effort", T("model.presets.effort"), T("page.project.about"), KEYWORDS.project),
+                entry("workbench-agents", T("agents.title"), T("agents.note"), KEYWORDS.project),
                 entry("workbench-remove-project", T("removal.title"), T("removal.about"), KEYWORDS.removal),
             ],
             dialog: { id: "remove-project", title: T("removal.title"), size: "normal", editors: [] },
