@@ -68,8 +68,9 @@ test("exposes every standard HTTP API group", () => {
     "browser",
     "automation",
     "artifacts",
+    "device",
+    "pair",
     "job",
-    "machine",
     "push",
     "space",
     "migration",
@@ -78,7 +79,7 @@ test("exposes every standard HTTP API group", () => {
     "config",
   ])
   expect(Object.keys(client.experimental.job)).toEqual(["list", "cancel"])
-  expect(Object.keys(client.experimental.machine)).toEqual(["list", "add", "remove", "update", "file"])
+  expect(Object.keys(client.experimental.device)).toEqual(["list", "remove", "add", "update", "file"])
   expect(Object.keys(client.experimental.session)).toEqual([
     "stats",
     "import",
@@ -99,6 +100,7 @@ test("exposes every standard HTTP API group", () => {
   expect(Object.keys(client.experimental.file)).toEqual(["write", "watch", "unwatch"])
   expect(Object.keys(client.experimental.media)).toEqual(["get"])
   expect(Object.keys(client.experimental.browser)).toEqual(["tunnel"])
+  expect(Object.keys(client.experimental.browser.tunnel)).toEqual(["token", "grant"])
   expect(Object.keys(client.experimental.automation)).toEqual([
     "create",
     "list",

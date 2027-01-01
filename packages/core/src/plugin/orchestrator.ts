@@ -338,7 +338,7 @@ export const Plugin = define({
         if (event.agent === ID) {
           // Core's first system part is its base prompt, or the agent's `system` when one is set (the research lead's
           // method). Make it base prompt, then PROMPT, then that addition. Stable text, so the cached prefix holds.
-          const base = SessionSystemPrompt.make(Object.keys(event.tools))
+          const base = SessionSystemPrompt.BASE_PROMPT
           const head = `${base}\n\n${PROMPT}`
           const first = event.system[0]
           if (first !== undefined && !first.text.startsWith(head)) {
