@@ -216,6 +216,36 @@ const install = Effect.fnUntraced(function* (
   }
 })
 
+/**
+ * A loop whose command takes its next score from a list, whichever version runs, so a test decides each run's luck. The
+ * baseline has scored 5, and n1 is ready to run with a commit that changes nothing.
+ */
+const scripted = Effect.fnUntraced(function* () {
+  const dir = (yield* tmpdirScoped()).path
+  const scores = path.join((yield* tmpdirScoped()).path, "scores").replaceAll("\\", "/")
+  repo(dir)
+  writeFileSync(
+    path.join(dir, "score.sh"),
+    `read -r s < '${scores}'; sed -i 1d '${scores}'; [ "$s" = crash ] && exit 3; echo "score=$s"`,
+  )
+  sh(dir, "commit", "-qam", "scores from a list")
+  const play = (...values: (number | "crash")[]) => writeFileSync(scores, `${values.join("\n")}\n`)
+  const loop = yield* install(dir)
+  yield* loop.command("raise the score")
+  yield* loop.call("loop_contract", {
+    command: "sh score.sh",
+    metric: "score",
+    direction: "max",
+    min_gain: 0,
+    replicates: 1,
+  })
+  play(5)
+  yield* loop.call("loop_run", { node: "n0" })
+  yield* loop.call("loop_node", { parent: "n0", title: "No change", hypothesis: "Nothing changes." })
+  sh(loop.state()!.nodes[1]!.worktree, "commit", "-q", "--allow-empty", "-m", "nothing")
+  return { loop, play }
+})
+
 const fails = <A, E extends { message: string }>(effect: Effect.Effect<A, E>) =>
   effect.pipe(
     Effect.flip,
@@ -270,7 +300,20 @@ describe("LoopPlugin", () => {
       sh(node.worktree, "commit", "-qam", "value 3")
       const result = yield* loop.call("loop_run", { node: "n1" })
       expect(result.content).toContain("gain 2")
-      expect(result.content).toContain("candidate win")
+      expect(result.content).toContain("held up when both versions ran again")
+      // Three fresh runs of each version, although the contract asks for two.
+      expect(
+        loop.state()!.nodes.map((item) => item.runs.map((run) => [run.id, run.retest, run.values.length])),
+      ).toEqual([
+        [
+          ["r1", undefined, 2],
+          ["r2-n1", "n1", 3],
+        ],
+        [
+          ["r1", undefined, 2],
+          ["r2", "n1", 3],
+        ],
+      ])
       expect(readFileSync(loop.state()!.nodes[1]!.runs[0]!.logs[0]!, "utf8")).toContain("config: value=3")
 
       // A win needs the critic, which records its verdict from its own session below the lead.
@@ -298,7 +341,9 @@ describe("LoopPlugin", () => {
       yield* loop.command("tree")
       expect(loop.sent.at(-1)?.text).toContain("- n1 Value 3 [promoted] score=3 (gain 2) ← focus")
       yield* loop.command("runs n1")
-      expect(loop.sent.at(-1)?.text).toMatch(/^- n1 r\S* @\w{8}: score=3, 3 · exit 0, 0 · \d+s · answered$/)
+      expect(loop.sent.at(-1)?.text).toMatch(
+        /^- n1 r1 @\w{8}: score=3, 3 · exit 0, 0 · \d+s · answered\n- n1 r2 \(retest of n1\) @\w{8}: score=3, 3, 3 · /,
+      )
       yield* loop.command("logs n1")
       expect(loop.sent.at(-1)?.text).toContain("config: value=3")
       yield* loop.call("loop_node", { parent: "n1", title: "Value 9", hypothesis: "Even bigger." })
@@ -353,6 +398,45 @@ describe("LoopPlugin", () => {
       yield* loop.command("adopt p1")
       expect(readFileSync(skillFile, "utf8")).toContain("origin: loop")
       expect(loop.state()!.proposals[0]!.status).toBe("adopted")
+    }),
+  )
+
+  it.live("does not credit a lucky first run of a change that does nothing", () =>
+    Effect.gen(function* () {
+      const { loop, play } = yield* scripted()
+      // A first run of 9 beats the stored 5, but the fresh runs show no gain.
+      play(9, 5, 5, 6, 6, 4, 4)
+      const lucky = yield* loop.call("loop_run", { node: "n1" })
+      expect(lucky.content).toContain("gain 0 against a threshold of 1: not a win")
+      expect(lucky.content).not.toContain("send the loop-critic")
+      // The versions take turns and swap who goes first: n1 n0, n0 n1, n1 n0.
+      expect(loop.state()!.nodes.map((item) => item.runs.at(-1)!.values)).toEqual([
+        [5, 6, 4],
+        [5, 6, 4],
+      ])
+      yield* loop.call("loop_move", { node: "n1", move: "reject", reason: "no gain" })
+      expect(loop.state()!.failures).toBe(1)
+    }),
+  )
+
+  it.live("repeats only the retest after a crash, and only on the code that was measured", () =>
+    Effect.gen(function* () {
+      const { loop, play } = yield* scripted()
+      play(9, 9, "crash")
+      expect((yield* loop.call("loop_run", { node: "n1" })).content).toContain("The retest of n1 answered nothing")
+      // n1 ran and n0 crashed, so the batch counts for neither.
+      expect(loop.state()!.nodes[1]).toMatchObject({ status: "answered", repairs: 1 })
+      expect(loop.state()!.nodes[1]!.runs.map((run) => run.answered)).toEqual([true, false])
+      expect(yield* fails(loop.call("loop_move", { node: "n1", move: "promote", reason: "won" }))).toContain(
+        "needs its retest",
+      )
+      const baseline = loop.state()!.nodes[0]!.worktree
+      writeFileSync(path.join(baseline, "value.txt"), "7\n")
+      expect(yield* fails(loop.call("loop_run", { node: "n1" }))).toContain("n0's worktree")
+      sh(baseline, "checkout", "-q", "value.txt")
+      play(8, 5, 5, 8, 8, 5)
+      expect((yield* loop.call("loop_run", { node: "n1" })).content).toContain("held up when both versions ran again")
+      expect(loop.state()!.nodes[1]!.runs.map((run) => run.answered)).toEqual([true, false, true])
     }),
   )
 

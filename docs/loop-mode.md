@@ -34,16 +34,54 @@ and continues it; picking Loop again starts a new loop with your next message as
 3. **Rounds.** Each round is the co-equal options of one decision, each a node branched from the current focus with
    its own worktree and branch. A worker subagent changes and commits the node; `loop_run` runs every replicate on the
    committed code and reads the metric from the logs. Uncommitted edits do not run.
-4. **Moves.** After each result the lead refills (runs the next option), promotes, rejects or stops. A win must clear
-   the minimum gain and the baseline's noise, and a fresh-context `loop-critic` must agree with it after reading the raw
-   logs and the diff. A node a run answered is frozen; a run that answered nothing is repaired in place, and after two
-   failed repairs the loop asks you.
-5. **Stop.** The loop stops on its budget, after three consecutive failed or regressed runs, when a node cannot be
+4. **Retest.** A node that beats its parent's stored result by more than the minimum gain and the baseline's noise has
+   not won yet. `loop_run` reruns both versions at once and decides on the fresh runs (see [Wins](#wins)).
+5. **Moves.** After each result the lead refills (runs the next option), promotes, rejects or stops. Only a node that
+   won its retest can be promoted, and a fresh-context `loop-critic` must agree with it after reading the raw logs and
+   the diff. A node a run answered is frozen; a run that answered nothing is repaired in place, and after two failed
+   runs the loop asks you.
+6. **Stop.** The loop stops on its budget, after three consecutive failed or regressed runs, when a node cannot be
    repaired, or when the lead stops it. If a held-out command is set, it runs on the winner and the baseline before the
    loop may stop as done. The lead then writes what each node taught and proposes skill lessons.
 
 The lead (`loop`) cannot edit files: workers do. The lead and critic run on the lead model tier (see
 [orchestrator.md](orchestrator.md)).
+
+### Wins
+
+Comparing a new result with the parent's stored one rewards luck: among several noisy results the best is partly chance,
+and the parent might have done as well on another try. So a first result only earns a retest.
+
+- A retest runs the parent and the node again on the commits already measured, in turns, swapping which goes first. Each
+  runs as often as the contract's replicates, and at least three times.
+- Only the retest's runs decide. With no gain the node loses. It wins when its gain exceeds both the minimum gain and the
+  noise, here the standard deviation of the retest's runs within each version.
+- Anything in between gets one more batch. Both batches then count, and the noise to clear is divided by √2 because the
+  means rest on twice the runs. Still inside it is not a win.
+- Later children of a winner are compared with its retest, not with the first result.
+
+The first batch costs at least six runs, and a close call costs as many again, so budget time for it. If a retest is cut
+short or a run crashes, its batch is dropped and `loop_run` on the same node repeats only the retest. The run command should leave tracked files
+unchanged: a retest is refused while either worktree has edits.
+
+How often a change that does nothing is credited, simulated with normally distributed noise and a minimum gain of 0
+(20,000 trials a cell). The last two columns are for a change that really improves the metric by one and two standard
+deviations.
+
+| Replicates | False win, stored result only | False win, with retest | Real gain of 1 SD found | Real gain of 2 SD found |
+| ---------- | ----------------------------- | ---------------------- | ----------------------- | ----------------------- |
+| 1          | 50%                           | 10%                    | 76% → 56%               | 92% → 91%               |
+| 2          | 25%                           | 5%                     | 58% → 43%               | 85% → 84%               |
+| 3          | 17%                           | 3%                     | 55% → 41%               | 88% → 87%               |
+| 5          | 9%                            | 1%                     | 53% → 41%               | 93% → 93%               |
+
+These are rates for one node. They add up: a loop that only tries changes that do nothing, one after another until it
+stops on three without a gain, still credits one in 29% of loops at 1 replicate, 18% at 2, 15% at 3 and 7% at 5 (from
+75%, 52%, 43% and 32%). Use more replicates, or a minimum gain, when the metric is noisy.
+
+The design follows two preprints: [EviMap](https://arxiv.org/abs/2612.48915), where setups that had failed every earlier
+try passed 32% of fresh ones unchanged, and [Ruler-SI](https://arxiv.org/abs/2612.43788), where strict significance rules
+turned down many real improvements and extra runs on close calls worked better.
 
 ### Files
 
