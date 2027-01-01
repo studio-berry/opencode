@@ -4,10 +4,11 @@ import { describe, expect } from "bun:test"
 import { DateTime, Deferred, Effect, Fiber, Layer, Option, PubSub, Schema, Stream } from "effect"
 import { advance, drain } from "../lib/clock"
 import { Directory, Document, Event, Info } from "@opencode/schema/config"
-import { Model } from "@opencode/schema/model"
+import { Model } from "@opencode/core/model"
 import { Session } from "@opencode/core/session"
 import { SessionExecution } from "@opencode/core/session/execution"
 import { Job } from "@opencode/core/job"
+import { SessionStore } from "@opencode/core/session/store"
 import { SubagentJob } from "@opencode/core/session/subagent-job"
 import { Agent } from "@opencode/core/agent"
 import { SessionInbox } from "@opencode/schema/session-inbox"
@@ -59,6 +60,8 @@ const it = testEffect(
       Job.node,
       SubagentJob.node,
       Agent.node,
+      Model.node,
+      SessionStore.node,
     ]),
     [
       Mcp.node.replace(emptyMcpLayer),

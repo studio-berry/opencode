@@ -15,7 +15,7 @@ use crate::{PickerHost, Pickers};
 const PRESET_BANNER_EST_H: f32 = 34.0;
 
 fn heading_height(index: usize) -> f32 {
-    if index == 0 { FIRST_HEADING_H } else { 34.0 }
+    if index == 0 { FIRST_HEADING_H } else { 40.0 }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -107,6 +107,9 @@ fn list_section_inner(
                     } else {
                         heading_row.fill(p.layer1)
                     };
+                    // A line sets each provider's models apart from the group above. It sits in the heading, which
+                    // paints over the group while pinned.
+                    let line = (index > 0).then(|| rune::hairline(p.border).key("divider").pin(Some(0.0), Some(4.0), Some(0.0), None));
                     let mut group = col().key(heading_key(*heading)).role("group").label(label.clone()).w_full().child(
                         heading_row
                             .w_full()
@@ -123,7 +126,8 @@ fn list_section_inner(
                                     .truncate_fade()
                                     .shrink()
                                     .min_w(0.0),
-                            ),
+                            )
+                            .children(line),
                     );
                     y += h;
                     let mut skipped = None;

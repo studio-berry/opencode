@@ -67,7 +67,7 @@ for (const flag of [undefined, "1"]) {
             disabled ? [paid, unpriced, local] : [free, paid, unpriced, local],
           )
           expect(yield* models.available()).toEqual(yield* models.all())
-          expect((yield* models.default())?.id).toBe(disabled ? paid : free)
+          expect((yield* models.default())?.id).toBe(disabled ? undefined : free)
           expect((yield* models.get(providerID, free))?.id).toBe(disabled ? undefined : free)
           expect((yield* models.small(providerID))?.id).toBe(disabled ? undefined : free)
           if (!disabled) return
@@ -94,7 +94,7 @@ for (const flag of [undefined, "1"]) {
             editor.remove(providerID, paid)
             editor.remove(providerID, unpriced)
           })
-          expect((yield* models.default())?.providerID).toBe(other)
+          expect(yield* models.default()).toBeUndefined()
           expect(yield* models.get(providerID, free)).toBeUndefined()
         }).pipe(Effect.provide(layer)),
       ),

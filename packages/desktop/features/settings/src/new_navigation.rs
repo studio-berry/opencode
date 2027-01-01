@@ -132,18 +132,20 @@ pub struct NavigationSettings {
     pub hide_action: HideAction,
     /// Always off: the menu doesn't offer subagents, so a saved value is ignored.
     pub subagents: bool,
-    /// Archived sessions and the running shelf are always off: the menu doesn't offer them.
+    /// Always off: the menu doesn't offer archived sessions, so a saved value is ignored.
     pub archived: bool,
+    /// Running sessions sit in a tray at the bottom of the sidebar.
     pub running_at_bottom: bool,
 }
 
-/// Desktop defaults to Tabs, matching `TabLayout::Horizontal`; the Sidebar defaults to Recent.
+/// Desktop starts with the Sidebar sorted by Recent and grouped by Project. A saved choice keeps
+/// its own mode and grouping: `to_json` always writes both.
 impl Default for NavigationSettings {
     fn default() -> Self {
         Self {
-            mode: NavMode::Tabs,
+            mode: NavMode::Sessions,
             sidebar_sort: SidebarSort::Recent,
-            group_by: GroupBy::None,
+            group_by: GroupBy::Project,
             manual_group_by: ManualGroupBy::None,
             needs_attention_only: false,
             row_details: RowDetails::Compact,
@@ -226,6 +228,7 @@ impl NavigationSettings {
             "rowActions": actions,
             "hideAction": self.hide_action.name(),
             "subagents": self.subagents,
+            "runningAtBottom": self.running_at_bottom,
         });
         if let Some(layout) = &self.row_layout {
             obj["rowLayout"] = layout.to_json();
@@ -262,7 +265,7 @@ impl NavigationSettings {
             hide_action: HideAction::parse(v["hideAction"].as_str()),
             subagents: false,
             archived: false,
-            running_at_bottom: false,
+            running_at_bottom: v["runningAtBottom"].as_bool().unwrap_or(d.running_at_bottom),
         }
     }
 }

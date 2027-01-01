@@ -5829,6 +5829,9 @@ declare module "opencode:plugin" {
         location: LocationPublicRef
         data: ModelInfo[]
       }>
+      refresh: (input?: {
+        location?: { directory?: string }
+      }) => Promise<void>
     }
     permission: {
       create: (input: {

@@ -7,20 +7,19 @@ use rune::{El, TextStyle};
 
 use super::super::view_model::{NavServer, SessionRow, Status};
 use crate::App;
+use crate::view::status_icon::{self, StateIcon};
 
 pub(super) const SUB_META: TextStyle = TextStyle::new(11.0, 440.0).lh(16.0);
 
-/// The sidebar's status dots (`status_dot`), so switching layouts keeps them.
+/// The session's state icon. An idle row has none, so its title keeps the room.
 pub(super) fn status_mark(p: &Pal, st: Status) -> Option<El> {
-    use session_view::style::{DOT, Dot, status_dot};
-    match st {
-        // `ActivityRing`'s 14 (`navigation/row.tsx`).
-        Status::Working => Some(session_view::style::activity_ring_sized(p, 14.0)),
-        Status::Approval | Status::Question => Some(status_dot(p, Dot::Attention, DOT)),
-        Status::Failed => Some(status_dot(p, Dot::Failed, DOT)),
-        Status::Unread => Some(status_dot(p, Dot::Unread, DOT)),
-        Status::Idle => None,
-    }
+    Some(status_icon::view(p, match st {
+        Status::Working => StateIcon::Working,
+        Status::Approval | Status::Question => StateIcon::Waiting,
+        Status::Failed => StateIcon::Failed,
+        Status::Unread => StateIcon::Ready,
+        Status::Idle => return None,
+    }))
 }
 
 pub(super) fn session_project<'a>(s: &'a App, sr: &SessionRow) -> Option<std::borrow::Cow<'a, opencode_kit::model::Project>> {

@@ -8,7 +8,8 @@
 //! Follows the pinned rows' drag (`pin_drag.rs`): a press on a project's header lifts its group,
 //! header and rows together, after 4 pt (8 pt on touch). It follows the pointer among the groups,
 //! the groups it passes step aside, and letting go writes the new order. Escape or a lost gesture
-//! puts it back, and the click a drag ends with doesn't fold the group.
+//! puts it back, and the click a drag ends with doesn't fold the group. Pinned projects drag the
+//! same way among themselves, and their order is the pins' (`tabs::pins`).
 
 use std::cell::{Cell, RefCell};
 
@@ -16,7 +17,7 @@ use opencode_kernel::{KernelBuilder, Slot};
 use rune::{Drag, El, Phase, Tx};
 use rustc_hash::FxHashMap;
 
-use super::super::view_model::{NO_PROJECT, SectionHeading};
+use super::super::view_model::{NO_PROJECT, SectionHeading, projects};
 use crate::App;
 use crate::view::sidebar::row_motion::GLIDE;
 
@@ -240,7 +241,11 @@ pub(crate) fn on_drag(s: &mut App, id: &str, d: &mut Drag, tx: &mut Tx) {
             if matches!(s.kernel.slots.untracked(&GROUP_DRAG), GroupDrag::Idle | GroupDrag::Dropped { .. }) {
                 return;
             }
-            let groups = lift_groups(s);
+            // Pinned projects trade places among themselves, and the rest among themselves.
+            let mut groups = lift_groups(s);
+            let (input, _) = super::super::cached_view(s);
+            let pinned = projects::is_pinned(&input, id);
+            groups.retain(|(g, _)| projects::is_pinned(&input, g) == pinned);
             s.kernel.slots.get_mut(&GROUP_DRAG).step(Event::Move { dx: d.dx, dy: d.dy, groups: &groups })
         }
         Phase::Up => s.kernel.slots.get_mut(&GROUP_DRAG).step(Event::Up { cancelled: d.cancelled() }),
@@ -249,7 +254,17 @@ pub(crate) fn on_drag(s: &mut App, id: &str, d: &mut Drag, tx: &mut Tx) {
         Effect::Redraw => tx.animated(),
         Effect::Reorder { ids } => {
             tx.animated();
-            write_order(s, &ids);
+            let (input, _) = super::super::cached_view(s);
+            if projects::is_pinned(&input, id) {
+                crate::tabs::pins::update(s, |doc| {
+                    doc.reorder_projects(|pin| {
+                        let id = projects::section_id(pin.server.as_str(), &pin.project_id);
+                        ids.iter().position(|x| *x == id)
+                    })
+                });
+            } else {
+                write_order(s, &ids);
+            }
         }
         Effect::None | Effect::Swallow => {}
     }

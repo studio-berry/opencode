@@ -11,6 +11,7 @@ pub mod narrow;
 pub mod nav;
 pub mod navigation;
 pub mod overlays;
+pub(crate) mod overview;
 pub mod panels;
 pub mod perf;
 pub mod tab_hibernate;

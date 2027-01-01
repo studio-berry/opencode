@@ -143,6 +143,24 @@ pub(crate) fn end(s: &App, p: &Pal, head: El, end: El, marked: bool, options: bo
     (if with_options { head.clip_soft(0.0) } else { head }, pad_end)
 }
 
+/// The Projects header's + button, in its end slot: opens a project.
+pub(crate) fn add_project_button(p: &Pal) -> El {
+    let label = opencode_i18n::t!("command.project.open");
+    row()
+        .key("add-project")
+        .role("button")
+        .label_static(label)
+        .help(label)
+        .size(super::sections::SLOT, super::sections::SLOT)
+        .center()
+        .radius(4.0)
+        .focus_inset(p)
+        .hover(p.hover)
+        .press(p.pressed)
+        .on_press(|s: &mut App, tx: &mut Tx| s.open_project_dialog(tx))
+        .child(icon(&ic::PLUS, 14.0).color(p.icon_muted))
+}
+
 /// The list's own header (Manual sort, and Recent when no section header is present): quiet
 /// `Sessions` (or `Projects` when grouped by Project) landmark with the List options button,
 /// on the rows' status column (2 pt from the end), below the pins and above the sections.
@@ -168,6 +186,7 @@ pub(crate) fn list_header(s: &App, p: &Pal) -> El {
         .center_y()
         .child(label(title.to_owned(), heading_ink(p), false))
         .child(el().grow(1.0))
+        .children((by_project && nav.recent_list()).then(|| add_project_button(p)))
         .child(crate::shell::navigation::customize::button(s, p))
 }
 
