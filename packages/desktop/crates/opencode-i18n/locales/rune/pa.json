@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "ਮੁੜ ਇੰਸਟਾਲ ਕਰੋ",
   "rune.overview.review": "ਸਮੀਖਿਆ ਲਈ ਤਿਆਰ",
   "rune.overview.artifacts": "ਹਾਲੀਆ ਨਤੀਜੇ",
-  "rune.overview.finished": "ਪੂਰਾ ਹੋਇਆ, ਅਜੇ ਖੋਲ੍ਹਿਆ ਨਹੀਂ"
+  "rune.overview.finished": "ਪੂਰਾ ਹੋਇਆ, ਅਜੇ ਖੋਲ੍ਹਿਆ ਨਹੀਂ",
+  "rune.thread.work": "ਕੰਮ",
+  "rune.composer.loop": "ਲੂਪ",
+  "rune.thread.messaged": "ਸੁਨੇਹਾ ਪ੍ਰਾਪਤਕਰਤਾ",
+  "rune.thread.from": "ਵੱਲੋਂ",
+  "rune.thread.view": "ਥ੍ਰੈੱਡ ਵੇਖੋ",
+  "rune.thread.viewChat": "ਚੈਟ ਵੇਖੋ"
 }

@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "Qayta oʻrnatish",
   "rune.overview.review": "Koʻrib chiqishga tayyor",
   "rune.overview.artifacts": "Soʻnggi natijalar",
-  "rune.overview.finished": "Tugadi, hali ochilmagan"
+  "rune.overview.finished": "Tugadi, hali ochilmagan",
+  "rune.thread.work": "Ish",
+  "rune.composer.loop": "Sikl",
+  "rune.thread.messaged": "Xabar oluvchi",
+  "rune.thread.from": "Kimdan",
+  "rune.thread.view": "Mavzuni ko‘rish",
+  "rune.thread.viewChat": "Suhbatni ko‘rish"
 }

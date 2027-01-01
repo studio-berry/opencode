@@ -32,6 +32,7 @@ import type { SessionSchema } from "./schema.js"
 import { SessionModelRequest } from "./model-request.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionRunnerRetry } from "./runner/retry.js"
+import { ThreadMessage } from "../plugin/thread-message.js"
 import { toLLMMessages } from "./runner/to-llm-message.js"
 import { SessionRecentText } from "./recent-text.js"
 import { SessionStore } from "./store.js"
@@ -1113,7 +1114,10 @@ const withoutTail = (request: TextRequest, from: SessionMessage.ID | undefined) 
 }
 
 const isTaskInput = (message: SessionMessage.Info) =>
-  message.type === "user" || (message.type === "synthetic" && message.metadata?.source === "automation")
+  message.type === "user" ||
+  (message.type === "synthetic" &&
+    // Fork-only: a message from the orchestrator or another thread sets work as a prompt does.
+    (message.metadata?.source === "automation" || message.metadata?.source === ThreadMessage.SOURCE))
 
 const recentStart = (
   entries: ReadonlyArray<{ readonly message: SessionMessage.Info; readonly text: string }>,

@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "Yeniden yükle",
   "rune.overview.review": "İncelemeye hazır",
   "rune.overview.artifacts": "Son çıktılar",
-  "rune.overview.finished": "Tamamlandı, henüz açılmadı"
+  "rune.overview.finished": "Tamamlandı, henüz açılmadı",
+  "rune.thread.work": "İş",
+  "rune.composer.loop": "Döngü",
+  "rune.thread.messaged": "Mesaj alıcısı",
+  "rune.thread.from": "Gönderen",
+  "rune.thread.view": "İleti dizisini görüntüle",
+  "rune.thread.viewChat": "Sohbeti görüntüle"
 }

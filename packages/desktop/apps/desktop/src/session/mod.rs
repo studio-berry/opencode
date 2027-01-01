@@ -1,3 +1,4 @@
+pub mod checklist;
 pub mod composer;
 pub mod events;
 pub mod inbox;

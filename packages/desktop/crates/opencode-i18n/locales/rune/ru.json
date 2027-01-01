@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "Переустановить",
   "rune.overview.review": "Готово к проверке",
   "rune.overview.artifacts": "Недавние артефакты",
-  "rune.overview.finished": "Завершено, ещё не открыто"
+  "rune.overview.finished": "Завершено, ещё не открыто",
+  "rune.thread.work": "Работа",
+  "rune.composer.loop": "Цикл",
+  "rune.thread.messaged": "Сообщение для",
+  "rune.thread.from": "От",
+  "rune.thread.view": "Открыть ветку",
+  "rune.thread.viewChat": "Открыть чат"
 }

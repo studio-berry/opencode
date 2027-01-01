@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "다시 설치",
   "rune.overview.review": "검토 준비됨",
   "rune.overview.artifacts": "최근 아티팩트",
-  "rune.overview.finished": "완료됨, 아직 열지 않음"
+  "rune.overview.finished": "완료됨, 아직 열지 않음",
+  "rune.thread.work": "작업",
+  "rune.composer.loop": "루프",
+  "rune.thread.messaged": "받는 곳",
+  "rune.thread.from": "보낸 곳",
+  "rune.thread.view": "스레드 보기",
+  "rune.thread.viewChat": "채팅 보기"
 }

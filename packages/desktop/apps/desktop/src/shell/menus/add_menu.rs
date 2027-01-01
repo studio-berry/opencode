@@ -26,10 +26,11 @@ use rustc_hash::FxHashMap;
 
 use rune::{Color, El, Key, KeyEvent, Tx, col, el, icon, row, spacer, text};
 use rune_theme_opencode::icons;
+use session_view::composer::ComposerHost as _;
 use session_view::composer::mode::{self, Effect, Event, Mode};
 
 use opencode_kit::client::{Prompt, Write};
-use opencode_kit::model::Delivery;
+use opencode_kit::model::{Delivery, SessionInfo};
 
 use crate::palette::{Elevate, Pal};
 use crate::view::UI;
@@ -40,17 +41,25 @@ use opencode_i18n::t;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
     Attach,
+    Loop,
     Commands,
     Context,
     Shell,
 }
 
 impl Item {
-    pub const ALL: [Item; 4] = [Item::Attach, Item::Commands, Item::Context, Item::Shell];
+    pub const ALL: [Item; 5] = [Item::Attach, Item::Loop, Item::Commands, Item::Context, Item::Shell];
+
+    /// What the menu holds now: Loop only where the server has loop mode.
+    fn shown(s: &App) -> impl Iterator<Item = Item> {
+        let loops = s.offers_loop();
+        Item::ALL.into_iter().filter(move |i| *i != Item::Loop || loops)
+    }
 
     fn key(self) -> &'static str {
         match self {
             Item::Attach => "attach",
+            Item::Loop => "loop",
             Item::Commands => "commands",
             Item::Context => "context",
             Item::Shell => "shell",
@@ -60,6 +69,7 @@ impl Item {
     fn label(self) -> &'static str {
         match self {
             Item::Attach => t!("ui.promptInput.attachments"),
+            Item::Loop => t!("rune.composer.loop"),
             Item::Commands => t!("ui.promptInput.commands"),
             Item::Context => t!("ui.promptInput.context"),
             Item::Shell => t!("ui.promptInput.shell"),
@@ -69,6 +79,7 @@ impl Item {
     fn keycaps(self) -> Vec<String> {
         match self {
             Item::Attach => crate::keymap::Bind::Attach.keycaps(),
+            Item::Loop => Vec::new(),
             Item::Commands => vec!["/".into()],
             Item::Context => vec!["@".into()],
             Item::Shell => vec!["!".into()],
@@ -101,7 +112,6 @@ pub enum Close {
 pub enum MenuEvent {
     Opened { keyboard: bool },
     Lit(Item),
-    Step(i64),
     Closed(Close),
 }
 
@@ -118,12 +128,6 @@ pub fn step_menu(menu: &mut Menu, event: MenuEvent) -> Option<MenuEffect> {
         }
         (Menu::Open { keyboard, .. }, MenuEvent::Lit(item)) => {
             *menu = Menu::Open { active: Some(item), keyboard };
-            None
-        }
-        (Menu::Open { active, keyboard }, MenuEvent::Step(d)) => {
-            let n = Item::ALL.len() as i64;
-            let at = active.and_then(|i| Item::ALL.iter().position(|x| *x == i)).map_or(if d > 0 { -1 } else { 0 }, |p| p as i64);
-            *menu = Menu::Open { active: Some(Item::ALL[(at + d).rem_euclid(n) as usize]), keyboard };
             None
         }
         (Menu::Open { keyboard, .. }, MenuEvent::Closed(why)) => {
@@ -223,14 +227,14 @@ impl AddMenu {
 }
 
 impl App {
-    /// The open page has a composer: a draft, or a session that isn't a subagent's.
+    /// The open page has a composer: a draft, a chat or a thread, not a helper's session.
     pub fn has_composer(&self) -> bool {
         match &*self.route {
             Route::Draft(_) => true,
             Route::Session { server, id } => {
                 (!self.live()
                     || crate::servers::runtime::same_peer_key(server, crate::servers::runtime::active(self)))
-                    && self.session(id).is_none_or(|i| i.parent.is_none())
+                    && !self.session(id).is_some_and(SessionInfo::is_helper)
             }
             Route::Home | Route::Automations => false,
         }
@@ -279,12 +283,25 @@ impl App {
         self.close_add_menu(Close::Picked, tx);
         match item {
             Item::Attach => self.pick_attachment(tx),
+            Item::Loop => self.write_loop(tx),
             Item::Commands => self.open_commands(tx),
             Item::Context => self.open_context(tx),
             Item::Shell => {
                 tx.animated();
                 self.enter_shell(tx);
             }
+        }
+    }
+
+    /// Starts the draft with `/loop`, so what it says is the loop's goal. In a chat that starts a
+    /// Loop thread; in a thread it makes the thread one.
+    fn write_loop(&mut self, tx: &mut Tx) {
+        if crate::slash::parse_slash(&self.composer.text).is_none_or(|(name, _)| name != "loop") {
+            crate::slash::fill_command(&mut self.composer, "loop", true);
+            self.composer_on_change(tx);
+        }
+        if crate::auto_focus_composer(tx) {
+            self.focus_composer(tx);
         }
     }
 
@@ -393,7 +410,7 @@ impl App {
     }
 
     fn move_add_active(&mut self, step: Option<i64>, end: bool) {
-        let items = Item::ALL;
+        let items: Vec<Item> = Item::shown(self).collect();
         let plugins: Vec<String> = crate::plugin_host::commands::composer_add_menu_items(self).into_iter().filter(|x| x.2).map(|x| x.0).collect();
         let total = items.len() + plugins.len();
         if total == 0 { return; }
@@ -430,7 +447,7 @@ impl App {
                     prompt.delivery = Some(if queue { Delivery::Queue } else { Delivery::Steer });
                 }
                 let switched = (prompt.delivery != Some(Delivery::Queue)).then(|| prompt.model.clone()).flatten();
-                let staged = self.session(&id).is_some_and(opencode_kit::model::SessionInfo::has_revert);
+                let staged = self.session(&id).is_some_and(SessionInfo::has_revert);
                 let w = if staged {
                     Write::SendFromRevert { session: id.clone(), prompt }
                 } else {
@@ -650,7 +667,7 @@ fn menu_impl(s: &App, p: &Pal) -> Option<[El; 2]> {
     } else if let Some(active) = s.kernel.slots.get(&ADD_MENU).active() {
         menu = menu.active_descendant(format!("add-{}", active.key()));
     }
-    for item in Item::ALL {
+    for item in Item::shown(s) {
         if item == Item::Commands {
             menu = menu.child(rune::hairline(p.border_muted).key("add-separator").my(4.0).mx(-2.0));
         }

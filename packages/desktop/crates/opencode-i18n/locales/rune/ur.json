@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "دوبارہ انسٹال کریں",
   "rune.overview.review": "جائزے کے لیے تیار",
   "rune.overview.artifacts": "حالیہ نتائج",
-  "rune.overview.finished": "مکمل، ابھی کھولا نہیں گیا"
+  "rune.overview.finished": "مکمل، ابھی کھولا نہیں گیا",
+  "rune.thread.work": "کام",
+  "rune.composer.loop": "لوپ",
+  "rune.thread.messaged": "پیغام وصول کنندہ",
+  "rune.thread.from": "منجانب",
+  "rune.thread.view": "تھریڈ دیکھیں",
+  "rune.thread.viewChat": "چیٹ دیکھیں"
 }

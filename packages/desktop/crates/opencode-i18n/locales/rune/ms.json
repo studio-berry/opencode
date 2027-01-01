@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "Pasang semula",
   "rune.overview.review": "Sedia untuk semakan",
   "rune.overview.artifacts": "Artifak terkini",
-  "rune.overview.finished": "Selesai, belum dibuka"
+  "rune.overview.finished": "Selesai, belum dibuka",
+  "rune.thread.work": "Kerja",
+  "rune.composer.loop": "Loop",
+  "rune.thread.messaged": "Mesej kepada",
+  "rune.thread.from": "Daripada",
+  "rune.thread.view": "Lihat bebenang",
+  "rune.thread.viewChat": "Lihat sembang"
 }

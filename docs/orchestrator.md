@@ -2,25 +2,83 @@
 
 Fork-only (`packages/core/src/plugin/orchestrator.ts`).
 
-## The orchestrator is the default agent
+## The orchestrator runs every chat
 
-Every chat opens with the `orchestrator` agent instead of `build`. It works like a coordinator:
+Every chat opens with the `orchestrator` agent instead of `build`. The desktop app has no agent picker in a chat. It works like a coordinator:
 
 - It answers quick asks itself (a handful of tool calls).
-- It delegates deep work, and every file change, to subagents: `general` for changes and multi-step work, `explore`
-  for read-only searches, and specialists such as the research team. It cannot edit files; its shell use is meant for
+- It delegates deep work, and every file change: to a [thread](#threads) when you would follow the work, else to a
+  subagent. `general` takes small supporting changes and multi-step work, `explore` read-only searches, and specialists
+  such as the research team their own jobs. It cannot edit files; its shell use is meant for
   quick read-only checks.
 - Subagents run in the background. It steers a running one by calling `subagent` again with its `sessionID`.
 - A subagent can message it mid-task with the `message_parent` tool (a question that blocks it, or a finding that
   changes the plan). The message arrives as a `<subagent-message>`.
 - It combines results into one short answer.
 
-`build` and `plan` are unchanged and still selectable. To open chats with another agent, set `default_agent` in your
-config. The orchestrator's edit ban is a permission rule, so `"edit": "allow"` in its agent config re-enables editing,
+The orchestrator's edit ban is a permission rule, so `"edit": "allow"` in its agent config re-enables editing,
 as for Plan.
 
 With the `research` flag on, the orchestrator is also the lead researcher: a research question in any chat runs the
 reader, critic and writer team (see [research.md](research.md)).
+
+## Threads
+
+A thread is a child session led by one of three primary agents. The orchestrator picks the type when it starts one:
+
+| Type | Agent   | For                                                                                                |
+| ---- | ------- | -------------------------------------------------------------------------------------------------- |
+| Work | `build` | Making or fixing something.                                                                        |
+| Plan | `plan`  | An approach you review before anything changes. Once you approve, the same thread goes on as Work. |
+| Loop | `loop`  | Improving one measured number over many experiments (see [loop-mode.md](loop-mode.md)).            |
+
+Only the orchestrator can start these; other agents still cannot start a primary agent. Threads run on the
+chat's model, as other subagents do, or on the lead tier when config sets [model tiers](#model-tiers).
+
+Loop threads need the opt-in `loop_mode` flag (see [loop-mode.md](loop-mode.md)). With it off, the orchestrator is not
+told about them and the desktop app does not offer Loop.
+
+In the desktop app:
+
+- Threads are listed under their chat, with their state, in the sidebar and in the project overview.
+- A thread has its own composer. Its picker offers Work, Plan and Loop, and the type you pick applies from your next
+  message. Picking Loop starts a loop with that message as the goal.
+- Any other child session, such as `explore`, is a helper: you can read it but not type in it.
+
+The TUI still lets you switch a chat's agent.
+
+### Messages between threads
+
+Threads of the same chat can work together without going through the orchestrator:
+
+- `list_threads` names the chat's other threads, with their type and whether they are running.
+- `message_thread` sends one of them a message. It arrives at that thread's next step, or wakes it when it is idle. A
+  thread that was woken reports to the orchestrator when it finishes, as after any follow-up.
+
+Only threads get these tools. A thread cannot reach a helper, or a thread of another chat; for its own chat it uses
+`message_parent`. The receiving model is told that the message is another thread's request and that it approves nothing
+on your behalf. The threads of a chat can send each other 30 messages; a prompt from you in the chat or in any of its
+threads renews that, so two threads cannot keep each other busy forever.
+
+In the desktop app, a message from another session shows as "From" and the sender's title, then the message, then a link
+that opens the sender. This covers messages between threads, `message_parent` messages in the chat, and what the
+orchestrator writes to a thread it already started. In the session that sent it, the call shows as "Messaged" and the
+recipient's title, which opens it. The TUI shows only who a message is from.
+
+## Replacing the orchestrator
+
+Set `default_agent` in your config to open chats with another agent. This is the only way to change it in the desktop
+app, and it is the weaker setup:
+
+- No Work, Plan or Loop threads are started for you, and work is not split across them.
+- `/loop <goal>` turns the chat itself into the loop instead of starting a thread.
+- With the `research` flag on, the chat's agent no longer leads the research team.
+
+```jsonc title="opencode.jsonc"
+{
+  "default_agent": "build",
+}
+```
 
 ## Which model runs
 

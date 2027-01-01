@@ -105,17 +105,10 @@ impl PickerHost for App {
         }
     }
     fn picker_agent_enabled(&self) -> bool {
-        if self.settings.show_agent {
-            return true;
+        match rune::Tracked::untracked(&self.route) {
+            Route::Session { id, .. } => self.agent_enabled_for(id),
+            _ => self.settings.show_agent,
         }
-        let (is_subagent, current_agent) = match rune::Tracked::untracked(&self.route) {
-            Route::Session { id, .. } => match self.session_untracked(id) {
-                Some(info) => (info.parent.is_some(), Some(info.agent.as_str())),
-                None => (false, None),
-            },
-            _ => (false, None),
-        };
-        self.agent_enabled_for(is_subagent, current_agent)
     }
     fn picker_uses_drawer(&self, kind: Kind) -> bool {
         kind != Kind::Project
@@ -328,15 +321,16 @@ impl App {
             _ => DRAFT,
         };
         if let Some(pick) = pk.selections.get(scope) {
+            let agent = pk.effective_agent(&pick.agent, self.picker_agent_enabled());
             let variant = pk.resolve_variant_ref(
-                &pick.agent,
+                agent,
                 &pick.model.provider,
                 &pick.model.id,
                 &pick.model.variant,
                 pick.effort,
                 || self.picker_uses_presets(),
             );
-            return f(&pick.agent, &pick.model.provider, &pick.model.id, variant);
+            return f(agent, &pick.model.provider, &pick.model.id, variant);
         }
         let running = match rune::Tracked::untracked(&self.route) {
             Route::Session { id, .. } => self.session_untracked(id),
@@ -409,22 +403,23 @@ impl App {
             && rune::Tracked::untracked(&self.fixture_run.stage).is_none()
     }
 
-    /// Whether agent switching is enabled for a session or draft: `settings.show_agent`, a
-    /// subagent session, or on Rune Web touch when another selectable primary agent is available
-    /// (`opencode#62332`: multiple primary agents exist, or the current agent differs from a
-    /// listed primary agent so the session can switch back).
-    fn agent_enabled_for(&self, is_subagent: bool, current_agent: Option<&str>) -> bool {
-        if self.settings.show_agent || is_subagent {
-            return true;
-        }
-        if !self.web_touch_composer() {
-            return false;
-        }
-        let agents = &self.composer_ext.pickers.catalog.agents;
-        agents.len() > 1
-            || current_agent
-                .filter(|a| !a.is_empty())
-                .is_some_and(|cur| agents.iter().any(|a| a != cur))
+    /// Whether the agent of session `id` can be switched: a thread's, which is its type. A chat
+    /// runs the server's default agent.
+    pub(crate) fn agent_enabled_for(&self, id: &str) -> bool {
+        self.settings.show_agent || self.session_untracked(id).is_some_and(|i| i.parent.is_some())
+    }
+
+    /// The next prompt turns the open thread into a loop: Loop is picked in it and it isn't one
+    /// yet. Only the `loop` command sets a loop up, so the prompt goes out as that.
+    pub(crate) fn starts_loop(&self) -> bool {
+        self.subagent_page().is_some_and(|i| i.is_thread() && i.agent.as_str() != "loop")
+            && self.selection().agent == "loop"
+            && self.offers_loop()
+    }
+
+    /// The server has loop mode.
+    pub(crate) fn offers_loop(&self) -> bool {
+        self.slash_command("/loop").is_some()
     }
 
     /// `session.agent.selected` and `session.model.selected`: what the session runs with now,
@@ -490,8 +485,7 @@ impl App {
             crate::plugin_host::native::thread::selected(self, sid, &event.durable.model);
             self.composer_ext.pickers.clear_switched(sid);
         }
-        let is_subagent = !self.settings.show_agent && self.session(sid).is_some_and(|s| s.parent.is_some());
-        let agent_enabled = self.agent_enabled_for(is_subagent, Some(event.durable.agent.as_str()));
+        let agent_enabled = self.agent_enabled_for(sid);
         let visible = matches!(&*self.route, Route::Session { id, .. } if id == sid)
             || self.subagent_page().is_some_and(|i| i.id == sid);
         let durable_agent = self.composer_ext.pickers.effective_agent(&event.durable.agent, agent_enabled).to_owned();

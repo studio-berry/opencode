@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "Přeinstalovat",
   "rune.overview.review": "Připraveno ke kontrole",
   "rune.overview.artifacts": "Nedávné výstupy",
-  "rune.overview.finished": "Dokončeno, zatím neotevřeno"
+  "rune.overview.finished": "Dokončeno, zatím neotevřeno",
+  "rune.thread.work": "Práce",
+  "rune.composer.loop": "Smyčka",
+  "rune.thread.messaged": "Zpráva pro",
+  "rune.thread.from": "Od",
+  "rune.thread.view": "Zobrazit vlákno",
+  "rune.thread.viewChat": "Zobrazit chat"
 }

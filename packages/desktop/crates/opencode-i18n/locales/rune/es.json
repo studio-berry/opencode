@@ -576,5 +576,11 @@
   "rune.settings.general.row.cli.reinstall": "Reinstalar",
   "rune.overview.review": "Listo para revisar",
   "rune.overview.artifacts": "Artefactos recientes",
-  "rune.overview.finished": "Terminado, aún sin abrir"
+  "rune.overview.finished": "Terminado, aún sin abrir",
+  "rune.thread.work": "Trabajo",
+  "rune.composer.loop": "Bucle",
+  "rune.thread.messaged": "Mensaje a",
+  "rune.thread.from": "De",
+  "rune.thread.view": "Ver hilo",
+  "rune.thread.viewChat": "Ver chat"
 }

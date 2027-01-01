@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "Yenidən quraşdır",
   "rune.overview.review": "Baxışa hazırdır",
   "rune.overview.artifacts": "Son nəticələr",
-  "rune.overview.finished": "Bitdi, hələ açılmayıb"
+  "rune.overview.finished": "Bitdi, hələ açılmayıb",
+  "rune.thread.work": "İş",
+  "rune.composer.loop": "Dövr",
+  "rune.thread.messaged": "Mesaj göndərildi:",
+  "rune.thread.from": "Kimdən",
+  "rune.thread.view": "Mövzuya bax",
+  "rune.thread.viewChat": "Söhbətə bax"
 }

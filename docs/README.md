@@ -11,6 +11,7 @@ everything else, upstream's docs apply (`services/site/src/docs/content`), excep
 | [research.md](research.md)                     | The research harness: `/research`, the HTTP API, agents, tools, effort budgets, the record, tiers    | `research`      |
 | [live-delivery.md](live-delivery.md)           | `/deliver`: ship a first version, then improved versions until time runs out                         | `live_delivery` |
 | [workbench-settings.md](workbench-settings.md) | Settings the desktop app edits, publishing to GitHub, Overleaf sync, moving the data folder          | always on       |
+| [checklist.md](checklist.md)                   | The task checklist the server keeps for each chat, and the desktop card that shows it                | always on       |
 
 Package docs:
 

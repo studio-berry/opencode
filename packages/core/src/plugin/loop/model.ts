@@ -37,6 +37,13 @@ export type Direction = typeof Direction.Type
 export const Limits = Schema.Struct({ rounds: Schema.Finite, minutes: Schema.Finite, usd: Schema.Finite })
 export type Limits = typeof Limits.Type
 
+/** The words after `/loop` that act on the session's loop instead of naming a goal. */
+const CONTROLS = new Set("status tree runs logs prune pause resume clear budget adopt reject watch".split(" "))
+
+/** Text for `/loop` that always reads as a goal, for one that starts with a control's word ("watch the loss fall"). */
+export const goalText = (goal: string) =>
+  CONTROLS.has(goal.trim().split(/\s+/)[0]?.toLowerCase() ?? "") ? `Goal: ${goal.trim()}` : goal
+
 /** All-time spend in USD of the lead (`own`) and of the `sessions` at any depth below it (`below`). */
 export type Tally = { readonly own: number; readonly below: number; readonly sessions: number }
 

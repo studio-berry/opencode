@@ -508,10 +508,15 @@ describe("LocationServiceMap", () => {
             "glob",
             "grep",
             "handoff",
+            // Fork-only: messaging between the threads of a chat (the threads plugin).
+            "list_threads",
             "message_parent",
+            "message_thread",
             "question",
             "skill",
             "subagent",
+            // Fork-only: the checklist plugin's version, on by default.
+            "todowrite",
           ]
           expect(blockedTools.filter(builtIn).sort()).toEqual(expectedBuiltIns)
           const allowedState = yield* update(allowed.path, allowedID)

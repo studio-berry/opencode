@@ -3259,6 +3259,7 @@ export type ConfigEntry =
             | boolean
             | { model?: ConfigModelShort | { providerID: string; model: string; variant?: string } }
           subagent_depth?: number
+          checklist?: boolean
           model_tiers?: Array<string>
           advisor?: { model?: string | false; outside?: string | Array<string> | false; max_per_run?: number }
           small_model?: string

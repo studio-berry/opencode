@@ -1,0 +1,7 @@
+<system-reminder>
+The user sees this checklist of your work. It is kept from what you do:
+
+${checklist}
+
+Work on the step in progress. If the plan changes, send the new list with ${tool}. Do not mention this reminder.
+</system-reminder>

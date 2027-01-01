@@ -41,6 +41,14 @@ pub struct Rule {
     pub hidden: bool,
 }
 
+impl Rule {
+    /// Shows on its own row where its category groups: a message to another session is part of the
+    /// conversation, and a group's label has no room for who it went to.
+    pub fn own_row(&self) -> bool {
+        self.name == "message"
+    }
+}
+
 /// A tool's current name: sessions migrated from v1 keep the old ones (`renamed`).
 pub fn current_name(name: &str) -> &str {
     match name {
@@ -79,6 +87,8 @@ pub fn rule_bg(name: &str, background: bool) -> Rule {
         "shell" => r("shell", Category::Shell, Mode::Run, Layout::Line),
         "execute" => r("execute", Category::Shell, Mode::Run, Layout::Line),
         "subagent" => r("subagent", Category::Subagents, Mode::Tool, Layout::Event),
+        // Names who it went to, so it keeps its own row (`Rule::own_row`).
+        "message_thread" | "message_parent" => r("message", Category::Tools, Mode::Tool, Layout::Line),
         "question" => Rule { alone: true, ..r("question", Category::Tools, Mode::Tool, Layout::Line) },
         "todowrite" => Rule { hidden: true, ..r("todowrite", Category::Tools, Mode::Tool, Layout::Line) },
         _ => r("", Category::Tools, Mode::Tool, Layout::Line),

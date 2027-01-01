@@ -174,7 +174,28 @@ const _: () = {
     assert!(size_of::<SessionInfo>() <= 112);
 };
 
+/// The agents a thread runs, which are its types: work (`build`), plan and loop.
+pub const THREAD_AGENTS: [&str; 3] = ["build", "plan", "loop"];
+
 impl SessionInfo {
+    /// A thread: a session another one started that does whole tasks, which the user prompts like
+    /// any chat.
+    pub fn is_thread(&self) -> bool {
+        self.thread_agent().is_some()
+    }
+
+    /// The agent a thread runs, one of [`THREAD_AGENTS`].
+    pub fn thread_agent(&self) -> Option<&'static str> {
+        self.parent.as_deref()?;
+        THREAD_AGENTS.into_iter().find(|a| *a == self.agent.as_str())
+    }
+
+    /// Another session's helper (`general`, `explore`): it reports to that session and takes no
+    /// prompts.
+    pub fn is_helper(&self) -> bool {
+        self.parent.is_some() && !self.is_thread()
+    }
+
     /// An optimistic session has only its draft directory until the server confirms the ID.
     pub fn is_projectless(&self) -> bool {
         self.project.starts_with("scratch-") || (self.project.is_empty() && crate::path::is_scratch(&self.directory))

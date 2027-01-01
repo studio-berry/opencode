@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "Cài đặt lại",
   "rune.overview.review": "Sẵn sàng để xem lại",
   "rune.overview.artifacts": "Sản phẩm gần đây",
-  "rune.overview.finished": "Đã xong, chưa mở"
+  "rune.overview.finished": "Đã xong, chưa mở",
+  "rune.thread.work": "Công việc",
+  "rune.composer.loop": "Vòng lặp",
+  "rune.thread.messaged": "Tin nhắn đến",
+  "rune.thread.from": "Từ",
+  "rune.thread.view": "Xem luồng",
+  "rune.thread.viewChat": "Xem cuộc trò chuyện"
 }

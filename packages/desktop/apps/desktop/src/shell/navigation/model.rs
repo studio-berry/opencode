@@ -125,6 +125,9 @@ pub struct NavSession {
     pub server: ServerKey,
     pub id: SharedStr,
     pub parent_id: OptParentId,
+    /// A thread's agent, which is its type. A thread stays listed under its chat once finished;
+    /// a helper (none here) doesn't.
+    pub thread: Option<&'static str>,
     pub title: Box<str>,
     pub directory: InternedDir,
     pub project_id: Option<Rc<str>>,
@@ -150,6 +153,7 @@ impl Clone for NavSession {
             server: self.server.clone(),
             id: self.id.clone(),
             parent_id: self.parent_id.clone(),
+            thread: self.thread,
             title: self.title.clone(),
             directory: self.directory.share(),
             project_id: self.project_id.clone(),

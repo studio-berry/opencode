@@ -432,7 +432,7 @@ impl Feature<App> for ComposerInputFeature {
             .section("models")
             .when(|s| s.has_composer() && s.has_speeds()),
         );
-        // Offered while agent switching is enabled (`settings.show_agent` or a subagent page),
+        // Offered while agent switching is enabled (on a thread's page),
         // matching Desktop's `disabled: !local.agent.visible()` (`composer/commands.tsx:145-161`).
         builder.add_command(
             CommandEntry::<App>::from_key(

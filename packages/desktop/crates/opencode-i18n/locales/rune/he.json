@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "התקנה מחדש",
   "rune.overview.review": "מוכן לסקירה",
   "rune.overview.artifacts": "תוצרים אחרונים",
-  "rune.overview.finished": "הסתיים, עדיין לא נפתח"
+  "rune.overview.finished": "הסתיים, עדיין לא נפתח",
+  "rune.thread.work": "עבודה",
+  "rune.composer.loop": "לולאה",
+  "rune.thread.messaged": "הודעה אל",
+  "rune.thread.from": "מאת",
+  "rune.thread.view": "הצגת השרשור",
+  "rune.thread.viewChat": "הצגת הצ׳אט"
 }

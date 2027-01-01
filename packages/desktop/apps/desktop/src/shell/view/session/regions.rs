@@ -479,7 +479,7 @@ pub(crate) fn invalidate_session_jump_controls(s: &App, tx: &mut Tx) -> bool {
         let _paused = rune::tracked::Paused::new();
         (
             s.displayed_session(id),
-            s.session_untracked(id).is_some_and(|i| i.parent.is_some()),
+            s.session_untracked(id).is_some_and(opencode_kit::model::SessionInfo::is_helper),
             crate::location_missing::replaces_composer(s),
         )
     };

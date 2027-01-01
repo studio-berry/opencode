@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "फिर से इंस्टॉल करें",
   "rune.overview.review": "समीक्षा के लिए तैयार",
   "rune.overview.artifacts": "हाल के आर्टिफ़ैक्ट",
-  "rune.overview.finished": "पूरा हुआ, अभी खोला नहीं गया"
+  "rune.overview.finished": "पूरा हुआ, अभी खोला नहीं गया",
+  "rune.thread.work": "काम",
+  "rune.composer.loop": "लूप",
+  "rune.thread.messaged": "संदेश प्राप्तकर्ता",
+  "rune.thread.from": "प्रेषक",
+  "rune.thread.view": "थ्रेड देखें",
+  "rune.thread.viewChat": "चैट देखें"
 }

@@ -59,7 +59,8 @@ impl SettingsScreen {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
-    /// The composer's agent picker (`general.showCustomAgents`); the agent still applies when it's hidden.
+    /// The agent picker in a chat's composer. Always off: a chat runs the server's default agent
+    /// and only a thread's can be picked, so a saved value is ignored. Stories turn it on.
     pub show_agent: bool,
     pub scheme: Scheme,
     /// Fold prompts past 12 lines behind Read more (`fold.rs`); on by default unless turned off.
@@ -201,7 +202,7 @@ impl Default for Settings {
         Settings {
             // Desktop shows the composer's agent picker by default (`settings/model.tsx:308`,
             // `showCustomAgents: true`).
-            show_agent: true,
+            show_agent: false,
             scheme: Scheme::default(),
             fold_user: true,
             terminal_placement: DockPlacement::Side,
@@ -359,7 +360,7 @@ impl Settings {
         let code_font = v["codeFont"].as_str().filter(|&s| s != "IBM Plex Mono");
         let strings = |val: &Value| -> Vec<String> { val.as_array().map(|a| a.iter().filter_map(|m| m.as_str().map(str::to_owned)).collect()).unwrap_or_default() };
         Settings {
-            show_agent: v["showAgentPicker"].as_bool().unwrap_or(true),
+            show_agent: false,
             scheme: Scheme::ALL.into_iter().find(|s| Some(s.name()) == v["appearance"].as_str()).unwrap_or_default(),
             fold_user: v["foldUserMessages"].as_bool().unwrap_or(d.fold_user),
             terminal_placement: DockPlacement::parse(v["terminalPlacement"].as_str()),
@@ -694,7 +695,6 @@ pub(crate) fn persist_settings_diff(persists: bool, before: &Value, settings: &S
     save(&Settings::from_json(&saved));
 }
 
-pub fn set_show_agent(host: &mut dyn SettingsHost, on: bool) { change_settings(host, |s| s.show_agent = on); }
 
 pub fn set_fold_user(host: &mut dyn SettingsHost, on: bool) { change_settings(host, |s| s.fold_user = on); }
 

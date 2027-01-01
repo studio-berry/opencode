@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "Paigalda uuesti",
   "rune.overview.review": "Ülevaatuseks valmis",
   "rune.overview.artifacts": "Hiljutised tulemid",
-  "rune.overview.finished": "Lõpetatud, veel avamata"
+  "rune.overview.finished": "Lõpetatud, veel avamata",
+  "rune.thread.work": "Töö",
+  "rune.composer.loop": "Tsükkel",
+  "rune.thread.messaged": "Sõnum saajale",
+  "rune.thread.from": "Saatja",
+  "rune.thread.view": "Vaata lõime",
+  "rune.thread.viewChat": "Vaata vestlust"
 }

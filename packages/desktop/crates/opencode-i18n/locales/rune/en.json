@@ -1031,5 +1031,11 @@
   "rune.settings.general.row.cli.reinstall": "Reinstall",
   "rune.overview.review": "Ready for review",
   "rune.overview.artifacts": "Recent artifacts",
-  "rune.overview.finished": "Finished, not opened yet"
+  "rune.overview.finished": "Finished, not opened yet",
+  "rune.thread.work": "Work",
+  "rune.composer.loop": "Loop",
+  "rune.thread.messaged": "Messaged",
+  "rune.thread.from": "From",
+  "rune.thread.view": "View thread",
+  "rune.thread.viewChat": "View chat"
 }

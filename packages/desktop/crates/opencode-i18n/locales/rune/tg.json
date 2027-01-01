@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "Аз нав насб кардан",
   "rune.overview.review": "Барои баррасӣ омода",
   "rune.overview.artifacts": "Натиҷаҳои охирин",
-  "rune.overview.finished": "Анҷом ёфт, ҳанӯз кушода нашудааст"
+  "rune.overview.finished": "Анҷом ёфт, ҳанӯз кушода нашудааст",
+  "rune.thread.work": "Кор",
+  "rune.composer.loop": "Давр",
+  "rune.thread.messaged": "Паём ба",
+  "rune.thread.from": "Аз",
+  "rune.thread.view": "Дидани ришта",
+  "rune.thread.viewChat": "Дидани чат"
 }

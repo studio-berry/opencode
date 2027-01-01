@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "Дахин суулгах",
   "rune.overview.review": "Хянахад бэлэн",
   "rune.overview.artifacts": "Сүүлийн үр дүн",
-  "rune.overview.finished": "Дууссан, хараахан нээгээгүй"
+  "rune.overview.finished": "Дууссан, хараахан нээгээгүй",
+  "rune.thread.work": "Ажил",
+  "rune.composer.loop": "Давталт",
+  "rune.thread.messaged": "Хүлээн авагч",
+  "rune.thread.from": "Илгээгч",
+  "rune.thread.view": "Хэлхээг харах",
+  "rune.thread.viewChat": "Чатыг харах"
 }

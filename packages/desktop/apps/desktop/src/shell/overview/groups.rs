@@ -22,6 +22,18 @@ pub(super) enum Group {
 impl Group {
     pub(super) const ALL: [Self; 5] = [Self::Waiting, Self::Ready, Self::Failed, Self::Working, Self::Idle];
 
+    /// The group `n`'s own state puts it in.
+    pub(super) fn of(n: &NavSession) -> Self {
+        match n.status {
+            Status::Approval | Status::Question => Self::Waiting,
+            Status::Working => Self::Working,
+            _ if n.running_children > 0 => Self::Working,
+            Status::Unread => Self::Ready,
+            Status::Failed => Self::Failed,
+            Status::Idle => Self::Idle,
+        }
+    }
+
     pub(super) const fn bit(self) -> u8 {
         1 << self as u8
     }
@@ -53,6 +65,8 @@ pub(super) struct Entry {
     pub group: Group,
     /// Who asks, when the session waits: itself or one of its subagents.
     pub asks: Option<Rc<NavSession>>,
+    /// Its threads, most recent first.
+    pub threads: Vec<Rc<NavSession>>,
 }
 
 fn asks(status: Status) -> bool {
@@ -75,19 +89,20 @@ pub(super) fn entries(input: &ViewInput, o: &Overview) -> Vec<Entry> {
         }
         asking.entry(&root.id).or_insert(child);
     }
+    let mut threads: FxHashMap<&str, Vec<Rc<NavSession>>> = FxHashMap::default();
+    for n in of_server().filter(|n| n.thread.is_some() && !n.archived && !n.hidden) {
+        if let Some(chat) = n.parent_id.as_deref() {
+            threads.entry(chat).or_default().push(Rc::clone(n));
+        }
+    }
     let mut out: Vec<Entry> = of_server()
         .filter(|n| n.parent_id.is_none() && !n.archived && !n.hidden && n.project_id.as_deref() == Some(&*o.project))
         .map(|n| {
             let asks = if asks(n.status) { Some(Rc::clone(n)) } else { asking.get(&*n.id).map(|c| Rc::clone(c)) };
-            let group = match n.status {
-                _ if asks.is_some() => Group::Waiting,
-                Status::Working => Group::Working,
-                _ if n.running_children > 0 => Group::Working,
-                Status::Unread => Group::Ready,
-                Status::Failed => Group::Failed,
-                Status::Approval | Status::Question | Status::Idle => Group::Idle,
-            };
-            Entry { session: Rc::clone(n), group, asks }
+            let group = if asks.is_some() { Group::Waiting } else { Group::of(n) };
+            let mut threads = threads.remove(&*n.id).unwrap_or_default();
+            threads.sort_by(|a, b| b.activity.cmp(&a.activity).then_with(|| a.key.cmp(&b.key)));
+            Entry { session: Rc::clone(n), group, asks, threads }
         })
         .collect();
     out.sort_by(|a, b| b.session.activity.cmp(&a.session.activity).then_with(|| a.session.key.cmp(&b.session.key)));

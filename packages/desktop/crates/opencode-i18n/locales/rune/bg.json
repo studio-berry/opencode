@@ -415,5 +415,11 @@
   "rune.settings.general.row.cli.reinstall": "Преинсталиране",
   "rune.overview.review": "Готово за преглед",
   "rune.overview.artifacts": "Скорошни резултати",
-  "rune.overview.finished": "Завършено, още не е отворено"
+  "rune.overview.finished": "Завършено, още не е отворено",
+  "rune.thread.work": "Работа",
+  "rune.composer.loop": "Цикъл",
+  "rune.thread.messaged": "Съобщение до",
+  "rune.thread.from": "От",
+  "rune.thread.view": "Преглед на нишката",
+  "rune.thread.viewChat": "Преглед на чата"
 }
