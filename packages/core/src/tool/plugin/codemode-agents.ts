@@ -388,6 +388,7 @@ export const Plugin = {
       input: {
         readonly agent?: string
         readonly model?: string
+        readonly effort?: CodeModeAgents.Effort
       },
       execution: Execution,
     ) =>
@@ -408,15 +409,16 @@ export const Plugin = {
           ...Permission.invocation(execution),
         })
         const from = yield* modelOf(parent)
-        const model =
+        const available = yield* models.available()
+        const named =
           input.model === undefined
-            ? (OrchestratorPlugin.startModel({
+            ? OrchestratorPlugin.startModel({
                 agent: info,
-                from,
-                available: yield* models.available(),
+                available,
                 experimental: Config.latest(yield* config.entries(), "experimental"),
-              }) ?? from)
+              })
             : yield* resolveModelRef(models, input.model, from)
+        const model = OrchestratorPlugin.subagentModel({ named, parent: from, available, effort: input.effort })
         return { parent, info, model }
       })
 

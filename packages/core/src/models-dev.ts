@@ -913,7 +913,8 @@ export interface Interface {
    * keeps what models.dev says a model is on offer at.
    */
   readonly get: (speeds?: boolean, promotions?: boolean) => Effect.Effect<readonly Snapshot[]>
-  readonly refresh: (force?: boolean) => Effect.Effect<void>
+  /** Fetches the catalog again; false when that failed and the last one stays. */
+  readonly refresh: (force?: boolean) => Effect.Effect<boolean>
 }
 
 export const Options = Schema.Struct({
@@ -1260,7 +1261,7 @@ export const layer = (options?: Options) =>
         cached.pipe(Effect.map((snapshots) => view(snapshots, speeds, promotions)))
 
       const refresh: Interface["refresh"] = Effect.fn("ModelsDev.refresh")(function* (force = false) {
-        yield* lock
+        return yield* lock
           .withPermit(
             Effect.gen(function* () {
               const kvMeta = memory.meta
@@ -1270,7 +1271,7 @@ export const layer = (options?: Options) =>
                   )
               const stored = memory.meta ?? (kvMeta?.version === app.version ? kvMeta : undefined)
               if (!force && stored && (yield* Clock.currentTimeMillis) - stored.updatedAt < Duration.toMillis(ttl))
-                return
+                return true
               // Only revalidate with ETag when a digest backs the cached body, so a 304 can't preserve an empty cache.
               const response = yield* fetchApi(!force && stored?.digest ? stored.etag : undefined)
               const digest = response ? bodyDigest(response.text) : undefined
@@ -1285,29 +1286,30 @@ export const layer = (options?: Options) =>
                 )
                 if (memory.meta) {
                   memory.meta = entry
-                  return
+                  return true
                 }
                 yield* tryKV("Failed to cache models.dev metadata", kv.set(metaKey, entry))
-                return
+                return true
               }
-              if (!response || !digest) return
+              if (!response || !digest) return true
               const catalog = yield* decodeCatalog(response.text)
               const dateCosts: DateCost[] = []
               const snapshots = yield* normalize(catalog, dateCosts)
               // A nonempty response (e.g. an error object) can still have no usable providers.
               if (snapshots.length === 0) {
                 yield* Effect.logWarning("Ignored empty models.dev catalog")
-                return
+                return false
               }
               yield* writeCache(snapshots, dateCosts, response.etag, digest)
               memory.pending = { snapshots, dateCosts }
               yield* invalidate
               yield* bus.publish(ModelsDev.Event.Refreshed, {}, { global: true })
+              return true
             }),
           )
           .pipe(
             Effect.tapCause((cause) => Effect.logError("Failed to fetch models.dev", { cause })),
-            Effect.ignore,
+            Effect.orElseSucceed(() => false),
           )
       })
 

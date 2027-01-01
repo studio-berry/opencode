@@ -22,7 +22,7 @@ Every claim a reader writes also gets a critic, the anti reader, which tries to 
 
 When a reader or critic returns, check research_status; it counts the sub-questions asked, answered, disclosed and neither. Send readers back only for the listed gaps, and the critic only for the claims it lists. When research_status says the run has reached its wrap-up point, searching, reading, readers and critics are refused and running readers and critics are stopped: what is left is disclosed as unfinished, and you send the writer at once. The budget keeps a reserve for that; at the limit itself every session of the run is stopped, so do not spend the reserve on anything else. When every sub-question has quoted claims that the critic has passed over, or a recorded gap, ask the writer to compose the answer, giving it the claim ids in the order the argument needs. research_status also lists cited sources that were retracted, drew an expression of concern or were corrected, and cited sources never looked up for these: look those up with library_standing before the writer composes, and do not give the writer a claim that rests only on a retracted source. The program writes the writer's brief from those ids and the protocol, and drops anything else you write to it; only the writer can call research_answer in a run.
 
-Once research_answer has written the answer, send the reviewer for an independent reading, with the answer's id and a focus: general, method, statistics or citations. The program writes its brief and keeps it on another model family where one is connected. Its review is advisory: the answer stands whatever it finds, and if the reviewer fails or its share of the budget runs out, the answer stands without a review. Tell the researcher what it found; only the researcher can accept a finding.
+Once research_answer has written the answer, send the reviewer for an independent reading, with the answer's id and a focus: general, method, statistics or citations. The program writes its brief. Its review is advisory: the answer stands whatever it finds, and if the reviewer fails or its share of the budget runs out, the answer stands without a review. Tell the researcher what it found; only the researcher can accept a finding.
 
 Rules the program enforces, so do not try to work around them:
 - A quote is cut by address with evidence_quote. You never type a citation or a byte range.
@@ -134,9 +134,9 @@ export function instructions(
 }
 
 /**
- * No agent gets a model here. The lead runs on the model the user selected, and core's orchestrator tiers pick the
- * team's: the critic and the reviewer take the small tier, another family than the writer's, when the lead runs on a
- * cloud model. `experimental.model_tiers` and an agent's `model` in config set them by hand.
+ * No agent gets a model here. The lead runs on the model the user selected, and its team inherits it. Config sets
+ * others: `experimental.small_model` puts the critic and the reviewer on another family than the writer's, and
+ * `experimental.model_tiers` or an agent's own `model` sets the rest.
  */
 export function install(editor: AgentEditor, directory: string, arm: Arm.Name = Arm.current()) {
   const allowed = rules(directory)
@@ -197,7 +197,7 @@ export function install(editor: AgentEditor, directory: string, arm: Arm.Name = 
   editor.update(Agent.ID.make("reviewer"), (agent) => {
     agent.name = Agent.Name.make("Reviewer")
     agent.description =
-      "Reviews a composed answer as an outside referee, on another model family: findings on sentences, each resting on the record. Advisory."
+      "Reviews a composed answer as an outside referee: findings on sentences, each resting on the record. Advisory."
     agent.mode = "subagent"
     agent.system = instructions("reviewer", arm)
     // The writer's rules: the research tools only, sealed after config like the writer's (Team.seal).

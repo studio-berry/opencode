@@ -201,56 +201,74 @@ describe("OrchestratorPlugin", () => {
   const haiku = ref("claude-haiku-5-5")
   const qwen = { id: Model.ID.make("qwen"), providerID: Provider.ID.make("lmstudio") }
   const all = [sonnet, haiku, go("mimo-v2.6-flash"), go("muse-ember-1.1"), qwen]
-  const start = (id: string, from: Model.Ref | undefined, available: readonly Model.Ref[] = all, model?: Model.Ref) =>
-    OrchestratorPlugin.startModel({ agent: { id, model }, from, available, experimental: undefined })
+  const own = (
+    agent: Parameters<typeof OrchestratorPlugin.ownModel>[0]["agent"],
+    experimental?: Parameters<typeof OrchestratorPlugin.ownModel>[0]["experimental"],
+    available: readonly Model.Ref[] = all,
+  ) => OrchestratorPlugin.ownModel({ agent, available, experimental })
 
-  it.effect("gives the subagents of a cloud session their tier's default, and the lead's agents none", () =>
+  it.effect("gives no agent a model of its own without config", () =>
     Effect.sync(() => {
-      expect(start("general", sonnet)).toEqual(haiku)
-      expect(start("explore", sonnet)).toEqual(haiku)
-      expect(start("critic", sonnet)).toEqual(go("mimo-v2.6-flash"))
-      expect(start("loop-critic", sonnet)).toBeUndefined()
-      expect(start("custom", sonnet)).toBeUndefined()
-      // With only OpenCode Go connected, the parent's model takes over; a small tier Go does not serve takes tier 1.
-      expect(start("general", go("muse-ember-1.1"), [go("muse-ember-1.1"), go("mimo-v2.6-flash")])).toBeUndefined()
-      expect(start("critic", sonnet, [sonnet, haiku])).toEqual(haiku)
-      // A model the user set on the agent is kept, so an unavailable one still fails by name.
-      expect(start("general", sonnet, all, go("gone"))).toEqual(go("gone"))
+      for (const id of ["general", "explore", "critic", "reviewer", "custom", "build"]) {
+        expect(own({ id })).toBeUndefined()
+        expect(
+          OrchestratorPlugin.startModel({ agent: { id }, available: all, experimental: undefined }),
+        ).toBeUndefined()
+      }
     }),
   )
 
-  it.effect("keeps the subagents of a local session local unless config names a model", () =>
+  it.effect("runs an agent on the model config sets for it, while that can be served", () =>
     Effect.sync(() => {
-      const own = (id: string, experimental?: Parameters<typeof OrchestratorPlugin.ownModel>[0]["experimental"]) =>
-        OrchestratorPlugin.ownModel({ agent: { id }, from: qwen, available: all, experimental })
-      for (const id of ["general", "explore", "critic", "reviewer"]) {
-        expect(start(id, qwen)).toBeUndefined()
-        expect(own(id)).toBeUndefined()
-        // A session whose model is not known could be local.
-        expect(start(id, undefined)).toBeUndefined()
-      }
-      expect(start("general", qwen, all, haiku)).toEqual(haiku)
-      // The configured small model is gone: tier 1 stands in only when config names it too.
-      const gone = { id: "critic", model: go("gone") }
-      const configured = { small_model: "opencode-go/gone" }
-      const critic = { agent: gone, from: qwen, available: all }
-      expect(OrchestratorPlugin.ownModel({ ...critic, experimental: configured })).toBeUndefined()
+      expect(own({ id: "general", model: haiku })).toEqual(haiku)
+      expect(own({ id: "general", model: go("gone") })).toBeUndefined()
+      // Commands and automations keep a model the user set, so an unavailable one still fails by name.
       expect(
-        OrchestratorPlugin.ownModel({
-          ...critic,
-          experimental: { ...configured, model_tiers: ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"] },
-        }),
-      ).toEqual(haiku)
-      // A local model set on the agent whose app is closed fails by name instead of taking a cloud parent's model.
-      const closed = { id: Model.ID.make("closed"), providerID: Provider.ID.make("ollama") }
-      expect(
-        OrchestratorPlugin.ownModel({
-          agent: { id: "general", model: closed },
-          from: sonnet,
+        OrchestratorPlugin.startModel({
+          agent: { id: "general", model: go("gone") },
           available: all,
           experimental: undefined,
         }),
-      ).toEqual(closed)
+      ).toEqual(go("gone"))
+      // The configured small model is gone: tier 1 stands in only when config names it too.
+      const critic = { id: "critic", model: go("gone") }
+      const configured = { small_model: "opencode-go/gone" }
+      const model_tiers = ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]
+      expect(own(critic, configured)).toBeUndefined()
+      expect(own(critic, { ...configured, model_tiers })).toEqual(haiku)
+      // A local model whose app is closed fails by name instead of taking a cloud parent's model.
+      const closed = { id: Model.ID.make("closed"), providerID: Provider.ID.make("ollama") }
+      expect(own({ id: "general", model: closed })).toEqual(closed)
+    }),
+  )
+
+  it.effect("runs a subagent on the parent's model at medium effort unless told otherwise", () =>
+    Effect.sync(() => {
+      const offers = (model: Model.Ref, ...efforts: string[]) => ({
+        ...model,
+        variants: efforts.map((id) => ({ id: Model.VariantID.make(id) })),
+      })
+      const at = (model: Model.Ref, effort: string) => ({ ...model, variant: Model.VariantID.make(effort) })
+      const deepseek = go("deepseek-v4.1-flash")
+      const available = [
+        offers(sonnet, "low", "medium", "high", "max"),
+        offers(deepseek, "none", "low", "high", "max"),
+        offers(qwen, "none", "thinking"),
+      ]
+      const model = (input: Omit<Parameters<typeof OrchestratorPlugin.subagentModel>[0], "available">) =>
+        OrchestratorPlugin.subagentModel({ ...input, available })
+      const inherit = { named: undefined }
+      // The lead's own effort stays with the lead.
+      expect(model({ ...inherit, parent: at(sonnet, "max") })).toEqual(at(sonnet, "medium"))
+      expect(model({ ...inherit, parent: sonnet, effort: "high" })).toEqual(at(sonnet, "high"))
+      // The nearest level stands in for one the model lacks, the higher on a tie, and never "none".
+      expect(model({ ...inherit, parent: deepseek })).toEqual(at(deepseek, "high"))
+      expect(model({ ...inherit, parent: deepseek, effort: "minimal" })).toEqual(at(deepseek, "low"))
+      expect(model({ ...inherit, parent: at(qwen, "thinking"), effort: "high" })).toEqual(at(qwen, "thinking"))
+      expect(model({ ...inherit, parent: undefined })).toBeUndefined()
+      // An effort a person set with the model wins over the one asked for.
+      expect(model({ named: at(deepseek, "max"), parent: sonnet, effort: "low" })).toEqual(at(deepseek, "max"))
+      expect(model({ named: deepseek, parent: sonnet, effort: "low" })).toEqual(at(deepseek, "low"))
     }),
   )
 

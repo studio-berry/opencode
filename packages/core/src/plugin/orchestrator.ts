@@ -6,6 +6,7 @@ import { Model } from "@opencode/schema/model"
 import { Provider } from "@opencode/schema/provider"
 import { Tool } from "@opencode/schema/tool"
 import { Effect, Option, Schema } from "effect"
+import { CodeModeAgents } from "../codemode/agents.js"
 import { Config } from "../config.js"
 import { Flag } from "../flag.js"
 import { isLocal } from "../model.js"
@@ -26,18 +27,18 @@ export const ID = Agent.ID.make("orchestrator")
 export const MESSAGE_PARENT = "message_parent"
 
 /**
- * The model tiers, on the Anthropic API, from the lead down. The lead runs on the model the user selected, and the
- * subagents of a session on a cloud model run on Haiku 5.5 by default. `experimental.model_tiers` in config sets the
- * whole chain, the lead included, such as opus > sonnet > haiku. The orchestrator can also step one task up the ladder below with the subagent tool's `model`.
+ * The model tiers, from the lead down, for config that puts agents on tiers. Without config nothing uses them: the lead
+ * runs on the model the user selected, and its subagents inherit it. `experimental.model_tiers` sets the whole chain,
+ * the lead included, such as opus > sonnet > haiku. This chain stands in when only `agent_tiers` is set.
  */
 export const TIERS = ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]
 
 /**
- * The small tier: a cheap model from another family than the Claude tiers above, which any agent
- * can be put on with `experimental.agent_tiers`. `experimental.small_model` picks it from the models in use, on the
- * OpenCode Go provider; MiMo 2.6 Flash is the default. Another family is the point: model errors are correlated, more so
- * within a family (Kim et al. 2025, arXiv:2506.07962), and a model favours its own outputs when judging (Panickssery et
- * al. 2024, arXiv:2404.13076), so the research critic and reviewer, which check what the Claude tiers wrote, run here.
+ * The small tier: a cheap model from another family than the Claude tiers above, which any agent can be put on with
+ * `experimental.agent_tiers`. `experimental.small_model` picks it and puts the research critic and reviewer on it;
+ * MiMo 2.6 Flash stands in when only `agent_tiers` is set. Another family is the point: model errors are correlated, more
+ * so within a family (Kim et al. 2025, arXiv:2506.07962), and a model favours its own outputs when judging (Panickssery
+ * et al. 2024, arXiv:2404.13076).
  */
 export const SMALL = "opencode-go/mimo-v2.6-flash"
 export const SMALL_MODELS = [SMALL, "opencode-go/hy4-flash", "opencode-go/deepseek-v4.1-flash"] as const
@@ -47,11 +48,10 @@ export const SMALL_TIER = "small"
 /** A tier: 0 leads, 1 does deep subagent work, 2 does narrow subagent work, and `small` checks the others' work. */
 export type Tier = 0 | 1 | 2 | typeof SMALL_TIER
 
-/** Which tier each agent takes, unless `experimental.agent_tiers` says otherwise. */
+/** Which tier each agent takes once config sets that tier's model, unless `experimental.agent_tiers` says otherwise. */
 export const TIER_OF: Record<string, Tier> = {
   orchestrator: 0,
-  // Every primary agent is on the lead tier: the first `model_tiers` entry when config names one, and otherwise the
-  // model the user selected.
+  // Every primary agent is on the lead tier.
   build: 0,
   plan: 0,
   research: 0,
@@ -62,7 +62,7 @@ export const TIER_OF: Record<string, Tier> = {
   writer: 1,
   explore: 2,
   reader: 2,
-  // The research critic and reviewer read what the Claude tiers wrote, so they run on another family.
+  // The research critic and reviewer read what the Claude tiers wrote, so another family suits them.
   critic: SMALL_TIER,
   reviewer: SMALL_TIER,
 }
@@ -94,36 +94,74 @@ export function models(
 
 type Available = ReadonlyArray<Parameters<typeof isLocal>[0]>
 
-/** What starts a subagent session: the agent, and the model of the session that starts it. */
+/** What starts a subagent session: the agent, with the model config set on it or on its tier, if any. */
 type Start = {
   readonly agent: { readonly id: string; readonly model?: Model.Ref }
-  readonly from: Model.Ref | undefined
   readonly available: Available
   readonly experimental: Experimental | undefined
 }
 
 /**
- * The agent's own model for a subagent session, only while its provider can serve it. Undefined means the model of the
- * session that starts it.
+ * The agent's own model for a subagent session, only while its provider can serve it. Undefined means the subagent
+ * inherits the model of the session that starts it, which is the default: only config gives an agent a model.
  *
- * An agent with no model set takes its tier's default only when that session runs on a cloud model. Selecting a cloud
- * model is the consent to use one, so a session on a local model keeps its subagents local unless config says otherwise.
- * An agent on the small tier whose provider is not connected takes the deep subagent tier (1), where it ran before the
- * small tier existed, rather than the parent's (often the lead's) bigger model.
+ * An agent on the small tier whose provider is not connected takes the deep subagent tier (1) when config names one,
+ * rather than the parent's (often the lead's) bigger model.
  */
 export function ownModel(input: Start) {
   const find = (ref: Model.Ref) =>
     input.available.find((item) => item.providerID === ref.providerID && item.id === ref.id)
-  const cloud = input.from !== undefined && !isLocal(find(input.from) ?? input.from)
-  const tiered = models(input.experimental)
-  const tier = assignment(input.experimental?.agent_tiers)[input.agent.id]
-  // The lead tier has no default of its own: the lead runs on the model the user selected.
-  const model = input.agent.model ?? (cloud && tier !== undefined && tier !== 0 ? tiered[tier] : undefined)
+  const model = input.agent.model
   if (model === undefined) return undefined
   // A local model that is gone fails by name, because the parent's model could be a cloud one.
   if (find(model) || isLocal(model)) return model
+  const tiered = models(input.experimental)
   const checks = model.providerID === tiered.small.providerID && model.id === tiered.small.id
-  return checks && find(tiered[1]) && (cloud || input.experimental?.model_tiers !== undefined) ? tiered[1] : undefined
+  return checks && input.experimental?.model_tiers !== undefined && find(tiered[1]) ? tiered[1] : undefined
+}
+
+export const { EFFORTS } = CodeModeAgents
+type Effort = CodeModeAgents.Effort
+export const DEFAULT_EFFORT: Effort = "medium"
+export const EFFORT_DESCRIPTION =
+  'How hard the subagent thinks, set by the difficulty of its task: "low" for lookups and mechanical changes, "medium" (the default) for most work, "high" or above for hard reasoning, design or debugging. A model without that level uses its nearest one, and an effort set in config wins.'
+
+/**
+ * The model at an effort: the nearest level the model offers, the higher one on a tie. A model without effort levels is
+ * returned as it is. Used for what a subagent inherits, so the lead's own effort does not carry over to its subagents.
+ */
+export function withEffort(
+  ref: Model.Ref,
+  available: ReadonlyArray<Pick<Model.Info, "providerID" | "id" | "variants">>,
+  effort: Effort = DEFAULT_EFFORT,
+): Model.Ref {
+  const variants = available.find((item) => item.providerID === ref.providerID && item.id === ref.id)?.variants ?? []
+  const wanted = EFFORTS.indexOf(effort)
+  const [nearest] = EFFORTS.flatMap((id, index) =>
+    variants.some((variant) => variant.id === id) ? [{ id, index, away: Math.abs(index - wanted) }] : [],
+  ).sort((a, b) => a.away - b.away || b.index - a.index)
+  if (nearest === undefined) return ref
+  return Model.Ref.make({ id: ref.id, providerID: ref.providerID, variant: Model.VariantID.make(nearest.id) })
+}
+
+/**
+ * What a new subagent session runs on: a model named for it or set in config, or else the parent's. A variant that came
+ * with a named model was chosen by a person, so it stays. Everything else runs at the effort asked for.
+ */
+export function subagentModel(input: {
+  readonly named: Model.Ref | undefined
+  readonly parent: Model.Ref | undefined
+  readonly available: ReadonlyArray<Pick<Model.Info, "providerID" | "id" | "variants">>
+  readonly effort?: Effort
+}) {
+  if (input.named?.variant !== undefined) return input.named
+  // A subagent is an independent conversation; don't implicitly inherit persistent reasoning.
+  const inherited =
+    input.parent?.variant === "persistent"
+      ? Model.Ref.make({ id: input.parent.id, providerID: input.parent.providerID })
+      : input.parent
+  const model = input.named ?? inherited
+  return model && withEffort(model, input.available, input.effort)
 }
 
 /**
@@ -233,7 +271,7 @@ Brief each subagent like a capable colleague who has none of your context. Its b
 - the scope: what to touch, what to leave alone, and what you have already ruled out;
 - a budget: roughly how much work the task is worth;
 - what to return: a short report of findings with references (file paths and lines, IDs, URLs), never file contents or logs.
-Each subagent runs on the model set for it, or on yours. Do not move work to a bigger model. To step up, consult the advisor: you and your subagents have an advisor tool that asks a stronger model (Opus 5.5 unless configured otherwise) for advice on the conversation so far. Call it before a hard decision, when stuck, or when a subagent's report came back weak, and tell a subagent in its brief when its task warrants a consultation. Say in your summary when advice changed the plan.
+Each subagent runs on your model unless config sets another for it. Set its effort by how hard the task is: low for lookups and mechanical changes, medium (the default) for most work, high or above for hard reasoning, design or debugging. Do not move work to a bigger model. To step up, consult the advisor: you and your subagents have an advisor tool that asks a stronger model (Opus 5.5 unless configured otherwise) for advice on the conversation so far. Call it before a hard decision, when stuck, or when a subagent's report came back weak, and tell a subagent in its brief when its task warrants a consultation. Say in your summary when advice changed the plan.
 Give each subagent one narrow job. Launch independent subagents in the same turn so they run in parallel. Ask the question you need answered; do not hand over your hypothesis to be confirmed.
 
 Subagents run in the background. Do not sleep, poll or redo their work: start other non-overlapping work, or tell the user in a line what you launched and end your turn. To steer a running subagent, call subagent again with its sessionID: add a constraint, correct its course, or tell it to stop. A subagent may message you mid-task in a <subagent-message>. Answer a question it asks by calling subagent with its sessionID; ask the user only when only the user can answer.
@@ -354,7 +392,7 @@ export const Plugin = define({
 
 /**
  * Sets each agent's model from the tiers config names, and offers the advisor on Anthropic requests. Without config an
- * agent gets no model here, so the user's selection decides (see `ownModel` for subagents). Registered after the research plugin, so it covers the research agents too,
+ * agent gets no model here, so the user's selection decides, for its subagents too (see `ownModel`). Registered after the research plugin, so it covers the research agents too,
  * and before the config plugins, so an agent's own `model` in config still wins. Agents that do not exist are skipped.
  */
 export const Tiers = {

@@ -436,7 +436,6 @@ const layer = Layer.effect(
         }
         const own = OrchestratorPlugin.startModel({
           agent,
-          from,
           available: yield* models.available(),
           experimental: Config.latest(yield* config.entries(), "experimental"),
         })

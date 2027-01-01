@@ -41,6 +41,9 @@ export const Input = Schema.Struct({
     description:
       'NEVER set this unless the user explicitly asks for a particular model or variant. It must be a chat model; image and decision models can\'t run subagents. The value is written as "providerID/modelID", or "providerID/modelID#variant" to include a variant, or "small" for the configured small model. Do not guess the ID: look the model up with the models tool, filtering to your own provider first.',
   }),
+  effort: Schema.optionalKey(Schema.Literals(OrchestratorPlugin.EFFORTS)).annotate({
+    description: OrchestratorPlugin.EFFORT_DESCRIPTION,
+  }),
   sessionID: Schema.optionalKey(SessionSchema.ID).annotate({
     description: "Send a follow-up to an existing subagent, running or finished. Omit to start a new one.",
   }),
@@ -76,9 +79,16 @@ export const Plugin = {
       input === OrchestratorPlugin.SMALL_TIER
         ? Effect.flatMap(config.entries(), (entries) => {
             const configured = Config.latest(entries, "experimental")?.small_model
+            if (configured === undefined)
+              return Effect.fail(
+                new ToolFailure({
+                  message:
+                    'No small model is configured. Omit model to use your own, or set "experimental.small_model".',
+                }),
+              )
             const ref = OrchestratorPlugin.small(configured)
             // A small model the user set in config is their selection, whatever the session runs on.
-            return resolveModelRef(models, `${ref.providerID}/${ref.id}`, configured === undefined ? from : undefined)
+            return resolveModelRef(models, `${ref.providerID}/${ref.id}`, undefined)
           })
         : resolveModelRef(models, input, from)
 
@@ -149,17 +159,27 @@ export const Plugin = {
               // A session that never named a model keeps its subagents on the one its last step ran on.
               const from = parent.model ?? (yield* store.lastModel(parent.id))
               const override = input.model === undefined ? undefined : yield* resolveModel(input.model, from)
+              const available = yield* models.available()
               const own = OrchestratorPlugin.ownModel({
                 agent,
-                from,
-                available: yield* models.available(),
+                available,
                 experimental: Config.latest(yield* config.entries(), "experimental"),
               })
               // Continuing with a different agent switches the child, mirroring create semantics
               // where an explicit model wins over the agent's configured model, which wins over the inherited one.
               if (existing !== undefined) {
                 const switched = existing.agent !== agent.id
-                const model = override ?? (switched ? own : undefined)
+                const named = override ?? (switched ? own : undefined)
+                const current = existing.model ?? (yield* store.lastModel(existing.id))
+                const model =
+                  named === undefined && input.effort === undefined
+                    ? undefined
+                    : OrchestratorPlugin.subagentModel({
+                        named,
+                        parent: current,
+                        available,
+                        effort: input.effort,
+                      })
                 yield* Effect.all([
                   switched ? sessions.switchAgent({ sessionID: existing.id, agent: agent.id }) : Effect.void,
                   model === undefined ? Effect.void : sessions.switchModel({ sessionID: existing.id, model }),
@@ -170,10 +190,12 @@ export const Plugin = {
                 )
               }
 
-              // A subagent is an independent conversation; don't implicitly inherit persistent reasoning.
-              const inherited =
-                from?.variant === "persistent" ? Model.Ref.make({ id: from.id, providerID: from.providerID }) : from
-              const model = override ?? own ?? inherited
+              const model = OrchestratorPlugin.subagentModel({
+                named: override ?? own,
+                parent: from,
+                available,
+                effort: input.effort,
+              })
               const child =
                 existing ??
                 (yield* sessions

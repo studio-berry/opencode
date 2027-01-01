@@ -1,6 +1,8 @@
 //! The composer's agent, model and effort live in `opencode_pickers`, shared with other Rune apps.
 //! This module is the app's side: where picks are kept, what the open session runs with, the
 //! project picker, and the server's word on a switch.
+mod refresh;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -246,11 +248,13 @@ impl PickerHost for App {
     }
 
     fn picker_model_actions(&self) -> Vec<ModelAction> {
-        vec![ModelAction::Connect, ModelAction::Manage]
+        vec![ModelAction::Connect, ModelAction::Refresh, ModelAction::Manage]
     }
     fn picker_model_action(&mut self, action: ModelAction, tx: &mut Tx) {
-        if action == ModelAction::Connect {
-            self.open_connect(None, false, tx);
+        match action {
+            ModelAction::Connect => self.open_connect(None, false, tx),
+            ModelAction::Refresh => refresh::start(self),
+            ModelAction::Manage => {}
         }
     }
     fn picker_open_unpaid(&mut self, tx: &mut Tx) -> bool {

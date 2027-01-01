@@ -1,7 +1,7 @@
 import { Model } from "@opencode/schema/model"
 import { Location } from "@opencode/schema/location"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import { ServiceUnavailableError } from "../errors.js"
 import { LocationQuery, locationQueryOpenApi } from "./location.js"
 
@@ -41,6 +41,23 @@ export const ModelGroup = HttpApiGroup.make("server.model")
           identifier: "model.default",
           summary: "Get default model",
           description: "Retrieve the model used when a session has no explicit model selection.",
+        }),
+      ),
+  )
+  // Fork-only (studio-berry/opencode): the desktop app's Refresh Models button.
+  .add(
+    HttpApiEndpoint.post("model.refresh", "/api/model/refresh", {
+      query: LocationQuery,
+      success: HttpApiSchema.NoContent,
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "model.refresh",
+          summary: "Refresh models",
+          description:
+            "Fetch the model catalog and the OpenCode workspace's providers now instead of at the next periodic check. A change is announced with `model.updated`. Fails when the catalog can't be fetched; the last one stays in use.",
         }),
       ),
   )

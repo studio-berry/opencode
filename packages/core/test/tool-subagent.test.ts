@@ -896,7 +896,7 @@ describe("SubagentTool", () => {
     ),
   )
 
-  it.live("keeps the subagents of a local session local, and gives a cloud session's their tier", () =>
+  it.live("runs subagents on the parent's model at medium effort unless the task asks for another", () =>
     tmpdirScoped().pipe(
       Effect.flatMap((dir) =>
         Effect.gen(function* () {
@@ -912,7 +912,10 @@ describe("SubagentTool", () => {
             providers.transform((editor) =>
               [local, haiku].forEach((model) => {
                 editor.update(model.providerID, (provider) => void (provider.activation = "enabled"))
-                editor.models.update(model.providerID, model.id, () => {})
+                editor.models.update(model.providerID, model.id, (info) => {
+                  if (model === haiku)
+                    info.variants = ["low", "medium", "high"].map((id) => ({ id: Model.VariantID.make(id) }))
+                })
               }),
             ),
           ).pipe(Effect.provide(locations.get(location)))
@@ -922,16 +925,16 @@ describe("SubagentTool", () => {
             ),
           ).pipe(Effect.provide(locations.get(location)))
           const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(location)))
-          const spawn = Effect.fnUntraced(function* (from: Model.Ref, model = "") {
+          const spawn = Effect.fnUntraced(function* (from: Model.Ref, options: { model?: string; effort?: string } = {}) {
             const parent = yield* sessions.create({ location, model: from })
             return yield* executeTool(registry, {
               sessionID: parent.id,
               ...toolIdentity,
               call: {
                 type: "tool-call" as const,
-                id: `call-${from.id}-${model}`,
+                id: `call-${from.id}-${JSON.stringify(options)}`,
                 name: SubagentTool.name,
-                input: { agent: "general", description: "work", prompt: "do this", sessionID: "", model },
+                input: { agent: "general", description: "work", prompt: "do this", sessionID: "", model: "", ...options },
               },
             })
           })
@@ -939,9 +942,16 @@ describe("SubagentTool", () => {
             sessions.get(outputSessionID(spawned.metadata as never)).pipe(Effect.map((session) => session.model))
 
           expect(yield* child(yield* spawn(local))).toMatchObject(local)
-          expect(yield* child(yield* spawn(parentModel))).toMatchObject(haiku)
+          // Another connected cloud provider takes no work, and the parent's own effort stays with the parent.
+          expect(yield* child(yield* spawn(parentModel))).toMatchObject(parentModel)
+          const high = Model.Ref.make({ ...haiku, variant: Model.VariantID.make("high") })
+          expect(yield* child(yield* spawn(high))).toEqual({ ...high, variant: Model.VariantID.make("medium") })
+          expect(yield* child(yield* spawn(haiku, { effort: "low" }))).toEqual({
+            ...haiku,
+            variant: Model.VariantID.make("low"),
+          })
           // The agent's own choice of a cloud model isn't the user's.
-          const refused = yield* spawn(local, "anthropic/claude-haiku-5-5")
+          const refused = yield* spawn(local, { model: "anthropic/claude-haiku-5-5" })
           expect(JSON.stringify(refused)).toContain("This session runs on a local model")
         }),
       ),

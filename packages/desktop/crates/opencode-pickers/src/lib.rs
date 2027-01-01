@@ -33,6 +33,7 @@ mod parse_stream;
 pub mod prefs;
 pub mod presets;
 pub mod provider_box;
+pub mod refresh;
 pub use opencode_search::model_search as search;
 mod shared;
 pub mod view;
@@ -74,13 +75,19 @@ pub const ADD_PROJECT_KEY: &str = "+add";
 pub enum ModelAction {
     /// `+`: Connect an integration.
     Connect,
+    /// The circling arrow: fetch the model list again ([`refresh`]).
+    Refresh,
     /// The sliders: Manage models.
     Manage,
 }
 
 impl ModelAction {
     pub fn label(self) -> &'static str {
-        match self { Self::Connect => opencode_i18n::t!("command.provider.connect"), Self::Manage => opencode_i18n::t!("dialog.model.manage") }
+        match self {
+            Self::Connect => opencode_i18n::t!("command.provider.connect"),
+            Self::Refresh => opencode_i18n::t!("rune.model.refresh"),
+            Self::Manage => opencode_i18n::t!("dialog.model.manage"),
+        }
     }
 }
 
@@ -170,6 +177,8 @@ pub struct PickerCatalog {
     /// least once (remains `false` for the provisional 16-model startup snapshot so fast sends and
     /// labels never falsely treat uncached models as unavailable before the server answers).
     pub(crate) models_loaded: bool,
+    /// Whether this server is fetching its model list again.
+    pub(crate) refresh: refresh::Refresh,
     /// Per-server bounded LRU of pre-parsed catalog slices keyed by `content_id`.
     pub(crate) cache: cache::ParsedCache,
 }

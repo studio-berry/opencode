@@ -71,7 +71,7 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
   // Fork-only (studio-berry/opencode): read by core's orchestrator plugin.
   model_tiers: Schema.Array(Schema.String).pipe(optional).annotate({
     description:
-      'Models from the lead down, as "providerID/modelID": the orchestrator and research lead use the first, subagents such as general, critic and writer the second, and narrow subagents such as explore and reader the third (or the second when there is no third). Without it, the lead runs on the model selected for the session, and the subagents of a session on a cloud model run on "anthropic/claude-haiku-5-5" while Anthropic is connected. Subagents of a session on a local model stay on that model. An agent\'s own model in config still wins.',
+      'Models from the lead down, as "providerID/modelID": the orchestrator and research lead use the first, subagents such as general, critic and writer the second, and narrow subagents such as explore and reader the third (or the second when there is no third). Without it, the lead runs on the model selected for the session, and its subagents inherit that model. An agent\'s own model in config still wins.',
   }),
   // Fork-only (studio-berry/opencode): read by core's orchestrator and consult plugins.
   advisor: Schema.Struct({
@@ -100,7 +100,7 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
   // Fork-only (studio-berry/opencode): read by core's orchestrator plugin and the subagent tool.
   small_model: Schema.String.pipe(optional).annotate({
     description:
-      'The small model tier, as "providerID/modelID": a cheap model from another family that any agent can be put on with agent_tiers, and that the subagent tool\'s model takes as "small". The choices in use are "opencode-go/mimo-v2.6-flash", "opencode-go/hy4-flash" and "opencode-go/deepseek-v4.1-flash". Defaults to "opencode-go/mimo-v2.6-flash". The research critic and reviewer run on it; while its provider is not connected they run on the model of the agent that sent them. In a session on a local model they use it only when this is set.',
+      'The small model tier, as "providerID/modelID": a cheap model from another family that any agent can be put on with agent_tiers, and that the subagent tool\'s model takes as "small". The choices in use are "opencode-go/mimo-v2.6-flash", "opencode-go/hy4-flash" and "opencode-go/deepseek-v4.1-flash". When set, the research critic and reviewer run on it; while its provider is not connected, and when it is not set, they run on the model of the agent that sent them.',
   }),
   // Fork-only (studio-berry/opencode): read by core's orchestrator plugin.
   agent_tiers: Schema.Record(Schema.String, Schema.Union([Schema.Literals([0, 1, 2]), Schema.Literal("small")]))

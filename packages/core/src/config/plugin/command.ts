@@ -71,7 +71,7 @@ export const Plugin = define({
                 // In the same session, only a model set for the agent moves the session off the user's selection.
                 const model =
                   command.model === undefined
-                    ? commandAgent && OrchestratorPlugin.startModel({ ...start, agent: commandAgent, from: undefined })
+                    ? commandAgent && OrchestratorPlugin.startModel({ ...start, agent: commandAgent })
                     : {
                         id: command.model.model,
                         providerID: command.model.providerID,
@@ -90,10 +90,12 @@ export const Plugin = define({
                     parentID: parent.id,
                     title: command.description ?? name,
                     agent: selected.id,
-                    model:
-                      model ??
-                      (selected.info && OrchestratorPlugin.startModel({ ...start, agent: selected.info, from })) ??
-                      from,
+                    model: OrchestratorPlugin.subagentModel({
+                      named:
+                        model ?? (selected.info && OrchestratorPlugin.startModel({ ...start, agent: selected.info })),
+                      parent: from,
+                      available: start.available,
+                    }),
                   })
                   yield* sessions.prompt({
                     ...input.prompt,

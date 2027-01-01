@@ -257,7 +257,7 @@ pub trait PickerHost: Sized + 'static {
     /// The buttons beside the model search, in order: Manage models opens here; a host that can
     /// connect a provider puts Connect first.
     fn picker_model_actions(&self) -> Vec<ModelAction> { vec![ModelAction::Manage] }
-    /// Connect was pressed; the list has closed.
+    /// Connect was pressed and the list has closed, or Refresh was and it is still open.
     fn picker_model_action(&mut self, _action: ModelAction, _tx: &mut Tx) {}
     /// Opens the unpaid free-model dialog (`DialogSelectModelUnpaid`, `#64927`) when no paid
     /// provider is connected; returns `true` when the host handled the open.

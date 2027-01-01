@@ -42,20 +42,36 @@ network. The models Ollama runs in its own cloud do not (`isLocal` in `packages/
 An agent on a local model can't name a cloud model for a subagent, a script, a new session, an automation, or a
 generated image or video. Setting that model in config is a selection, so it still works.
 
+## What subagents run on
+
+A subagent inherits the orchestrator's model. The orchestrator sets its effort by how hard the task is, with the
+`subagent` tool's `effort` (`minimal`, `low`, `medium`, `high`, `xhigh` or `max`); without one it is `medium`, whatever
+effort the orchestrator itself runs at. A model that lacks the level uses its nearest one, the higher on a tie, and a
+model without effort levels runs as it is. Code Mode's `agent()` takes the same `effort`.
+
+Another model, or another cloud provider, is used only when config names it, in this order:
+
+1. The model the user asked for in the task.
+2. The agent's own model, such as `"agents": { "explore": { "model": "anthropic/claude-haiku-5-5#low" } }`. Put it in a
+   project's config to set it for that project. An effort after `#` wins over the one the orchestrator asks for.
+3. The agent's tier, below.
+
+When the `subagent` tool finds that model's provider is not connected, the subagent inherits the orchestrator's model. Scripts, commands
+and automations keep a model set on an agent, so a missing one fails by name there.
+
 ## Model tiers
 
-Agents are grouped in tiers, from the lead down. The defaults of the subagent tiers apply only in a session that runs on
-a cloud model; in a session on a local model, subagents run on the session's model:
+Tiers set the models of many agents at once. None apply without config:
 
-| Tier                | Agents                                                             | Default                                  |
-| ------------------- | ------------------------------------------------------------------ | ---------------------------------------- |
-| 0, lead             | `orchestrator`, `build`, `plan`, `research`, `loop`, `loop-critic` | the model selected for the session       |
-| 1, deep subagents   | `general`, `writer`                                                | `anthropic/claude-haiku-5-5`             |
-| 2, narrow subagents | `explore`, `reader`                                                | the tier-1 model unless a third is given |
-| `small`             | `critic`, `reviewer`                                               | `opencode-go/mimo-v2.6-flash`            |
+| Tier                | Agents                                                             | Set by                                                |
+| ------------------- | ------------------------------------------------------------------ | ----------------------------------------------------- |
+| 0, lead             | `orchestrator`, `build`, `plan`, `research`, `loop`, `loop-critic` | the first entry of `experimental.model_tiers`         |
+| 1, deep subagents   | `general`, `writer`                                                | the second entry                                      |
+| 2, narrow subagents | `explore`, `reader`                                                | the third entry, or the second when there is no third |
+| `small`             | `critic`, `reviewer`                                               | `experimental.small_model`                            |
 
-Set the chain with `experimental.model_tiers`, lead first. It then applies to every session, local ones included. A missing tier takes the one above it, and entries that are
-not `providerID/modelID` are skipped. An agent's own `model` in config still wins.
+A missing tier takes the one above it, and entries that are not `providerID/modelID` are skipped. The tiers apply to
+every session, local ones included.
 
 ### With an OpenCode Go key
 
@@ -69,21 +85,16 @@ offers ahead of time (`PREFERRED_GO` in `packages/core/src/model.ts`). Starting 
 | 3     | Hy4.1 flash              | `opencode-go/hy4-flash`           |
 | 4     | MiMo-V2.6-Flash          | `opencode-go/mimo-v2.6-flash`     |
 
-Subagents follow: one whose tier model has no connected provider runs on the model of the chat that started it, whether
-the subagent tool, a Code Mode script, a command or an automation starts it. The critic and the reviewer stay on the
-small tier, which is a Go model. A `model` set on an agent in config is kept by scripts, commands and automations, so a
-missing one still fails by name.
-
 This is the starting model only. A chat does not move to the next one when a request fails or a usage limit is hit.
 
 ### The small tier
 
 The `small` tier sits outside the chain: a cheap model from another family, so the agents that check the team's work
-(the critic and the reviewer) do not share the writer's blind spots. `experimental.small_model` picks it; the choices
-are `opencode-go/mimo-v2.6-flash` (default), `opencode-go/hy4-flash` and `opencode-go/deepseek-v4.1-flash`, and any
-other `providerID/modelID` also works. `experimental.agent_tiers` moves any agent to any tier, `small` included
-(`{"critic": 1}` puts the critic back on Haiku). The `subagent` tool takes `model: "small"` too. When the small model's
-provider is not connected, the subagent runs on its sender's model, and the model receipts record what each call used.
+(the critic and the reviewer) do not share the writer's blind spots. Without it they run on the orchestrator's model,
+which is the writer's model too. `experimental.small_model` sets it, for example to `opencode-go/mimo-v2.6-flash`,
+`opencode-go/hy4-flash` or `opencode-go/deepseek-v4.1-flash`. `experimental.agent_tiers` moves any agent to any tier,
+`small` included (`{"critic": 1}` puts the critic on the deep subagent tier). Once it is set, the `subagent` tool takes
+`model: "small"` too. The model receipts record what each call used.
 
 ```jsonc title="opencode.jsonc"
 {
