@@ -31,6 +31,8 @@ function create(env, models) {
     function row(agent, value, list, saving, save) {
         const own = (value.own.agents || {})[agent.id];
         const id = `workbench-agent-${agent.id}`;
+        // The name its threads carry in chats.
+        const name = agent.id === "build" ? T("rune.thread.work") : agent.name;
         const inherited = agent.inherited ? models.nameOf(agent.inherited.model, list) : T("agents.same");
         const efforts = own ? models.effortsOf(own.model, own.effort, list) : [];
         const put = (next) => {
@@ -40,7 +42,7 @@ function create(env, models) {
             return save(Object.keys(agents).length === 0 ? rest : { ...rest, agents });
         };
         const pick = async () => {
-            const model = await models.choose(T("agents.pick", { name: agent.name }), own ? own.model : undefined, list);
+            const model = await models.choose(T("agents.pick", { name }), own ? own.model : undefined, list);
             if (model === undefined) {
                 return;
             }
@@ -51,7 +53,7 @@ function create(env, models) {
 
         return kit.row({
             id,
-            title: agent.name,
+            title: name,
             lines: [
                 about ? kit.text(T(about), kit.MUTED, { wrap: true, truncate: false }) : null,
                 own !== undefined && agent.unavailable
@@ -64,13 +66,13 @@ function create(env, models) {
                     text: T("common.reset"),
                     size: "small",
                     variant: "ghost-muted",
-                    label: T("defaults.reset", { name: agent.name }),
+                    label: T("defaults.reset", { name }),
                     disabled: saving,
                     onPress: () => put(null),
                 }),
                 efforts.length === 0 ? null : ui.select({
                     key: `${id}-effort`,
-                    label: T("agents.effort", { name: agent.name }),
+                    label: T("agents.effort", { name }),
                     value: own.effort || PER_TASK,
                     options: [{ value: PER_TASK, label: T("agents.effortByTask") }, ...efforts.map((effort) => ({ value: effort, label: effort }))],
                     disabled: saving,
@@ -81,7 +83,7 @@ function create(env, models) {
                     text: own ? models.nameOf(own.model, list) : inherited,
                     size: "small",
                     variant: "neutral",
-                    label: T("agents.pick", { name: agent.name }),
+                    label: T("agents.pick", { name }),
                     disabled: saving || list.length === 0,
                     onPress: pick,
                 }),
