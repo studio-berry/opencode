@@ -146,7 +146,7 @@ describe("agent(), agent.start() and llm() arguments", () => {
     )
     const startInvalid = await failure(`await agent.start({ unknown: true })`)
     expect(startInvalid).toContain("agent.start() options are invalid")
-    expect(startInvalid).toContain("valid options: agent, model, label")
+    expect(startInvalid).toContain("valid options: agent, model, effort, label")
     expect(await failure(`await llm("x", { schema: "string" })`)).toContain("schema must be a JSON Schema object")
     expect(await failure(`await llm("x", { effort: "low" })`)).toContain("valid options:")
   })
