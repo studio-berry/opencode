@@ -346,6 +346,15 @@ impl SettingsHost for App {
         self.composer_ext.pickers.prefs.set_visibility([key], visible);
     }
 
+    fn provider_order(&self) -> &[String] {
+        &self.composer_ext.pickers.prefs.providers
+    }
+
+    fn set_provider_order(&mut self, order: Vec<String>) {
+        crate::model_prefs::ensure_loaded(self);
+        self.composer_ext.pickers.prefs.set_providers(order);
+    }
+
     fn mcp_row_trailing(&self, p: &Pal, dir: &str, server: &McpServer) -> El {
         split::mcp_row_trailing(self, p, dir, server)
     }

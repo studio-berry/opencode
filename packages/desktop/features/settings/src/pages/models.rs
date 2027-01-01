@@ -5,6 +5,7 @@
 mod cache;
 #[cfg(target_arch = "wasm32")]
 pub mod split_bridge;
+mod order;
 mod view;
 
 use std::cell::{Cell, RefCell};

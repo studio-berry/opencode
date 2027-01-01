@@ -1,7 +1,7 @@
 //! Model picker sections and provider ordering.
 
 use crate::order::{collapse_aliases, dedup_aliases, newest_first, same_name};
-use crate::{FAVORITES, FREE, Item, Model, Pickers, RECENT, search, workspace};
+use crate::{FAVORITES, FREE, Item, Model, ModelPrefs, Pickers, RECENT, search, workspace};
 
 /// Groups `models` by provider id in the order each provider first appears.
 fn group_by_provider<'a>(models: impl IntoIterator<Item = &'a Model>) -> Vec<(String, Vec<&'a Model>)> {
@@ -16,9 +16,9 @@ fn group_by_provider<'a>(models: impl IntoIterator<Item = &'a Model>) -> Vec<(St
 }
 
 /// Sorts browse models by provider rank, newest first, then original order, and groups by provider.
-fn rank_and_group(models: Vec<&Model>) -> Vec<(String, Vec<&Model>)> {
+fn rank_and_group<'a>(prefs: &ModelPrefs, models: Vec<&'a Model>) -> Vec<(String, Vec<&'a Model>)> {
     let mut ranked: Vec<(usize, &Model)> = models.into_iter().enumerate().collect();
-    ranked.sort_unstable_by(|&(ia, a), &(ib, b)| cmp_provider_rank(a, b).then_with(|| newest_first(a, b)).then_with(|| ia.cmp(&ib)));
+    ranked.sort_unstable_by(|&(ia, a), &(ib, b)| cmp_provider_rank(prefs, a, b).then_with(|| newest_first(a, b)).then_with(|| ia.cmp(&ib)));
     group_by_provider(ranked.into_iter().map(|(_, m)| m))
 }
 
@@ -37,7 +37,8 @@ fn rank_and_group(models: Vec<&Model>) -> Vec<(String, Vec<&Model>)> {
 /// listed once.
 ///
 /// With no search, each provider's shown models go newest first and the providers in Desktop's
-/// order (`select-dialog.tsx:85-98`, `:496`): its popular ones first, then the rest by name.
+/// order (`select-dialog.tsx:85-98`, `:496`): its popular ones first, then the rest by name, unless
+/// the person ordered them on Settings › Models.
 pub(super) fn model_items(pk: &Pickers, current: &str, in_drawer: bool) -> Vec<Item> {
     // Rows are grouped by the provider's id; the header says its name as sent.
     let item = |m: &Model, group: &str, heading: &str, note: bool| Item {
@@ -94,7 +95,7 @@ pub(super) fn model_items(pk: &Pickers, current: &str, in_drawer: bool) -> Vec<I
             current,
             &pk.prefs,
         );
-        (Vec::new(), Vec::new(), rank_and_group(models))
+        (Vec::new(), Vec::new(), rank_and_group(&pk.prefs, models))
     } else {
         let prefs = &pk.prefs;
         let find = |k: &str| {
@@ -117,7 +118,7 @@ pub(super) fn model_items(pk: &Pickers, current: &str, in_drawer: bool) -> Vec<I
             current,
             prefs,
         );
-        (favorites, recent, rank_and_group(rest))
+        (favorites, recent, rank_and_group(prefs, rest))
     };
 
     let split = opencode_kit::model::split_free_models(raw_groups);
@@ -155,7 +156,12 @@ fn cmp_fold(a: &str, b: &str) -> std::cmp::Ordering {
     a.chars().flat_map(char::to_lowercase).cmp(b.chars().flat_map(char::to_lowercase))
 }
 
-pub(crate) fn cmp_provider_rank(a: &Model, b: &Model) -> std::cmp::Ordering {
+/// The order the person gave the providers, then Desktop's.
+pub(crate) fn cmp_provider_rank(prefs: &ModelPrefs, a: &Model, b: &Model) -> std::cmp::Ordering {
+    let placed = prefs.provider_place(a.provider()).cmp(&prefs.provider_place(b.provider()));
+    if placed.is_ne() {
+        return placed;
+    }
     let pa = POPULAR.iter().position(|p| *p == a.provider()).unwrap_or(POPULAR.len());
     let pb = POPULAR.iter().position(|p| *p == b.provider()).unwrap_or(POPULAR.len());
     pa.cmp(&pb).then_with(|| if pa == POPULAR.len() { cmp_fold(&a.group, &b.group) } else { std::cmp::Ordering::Equal })

@@ -48,6 +48,9 @@ read keeps the last good settings and is never overwritten.
 - **An agent's effort is optional.** One saved with its model wins over the effort asked for with a task.
 - **Templates are untrusted input.** An archive with a link, a password, a path outside its folder, or more than 200 MB
   or 2,000 files is refused.
+- **The order of providers is a person's own**, kept by the app beside their favorite models, not by the server. Move up
+  and Move down sit in each provider's menu on the Models page, and the chat's model picker follows. Free models stay
+  last, and a provider that is not connected keeps its place.
 - **Model sizes on the computer page are estimates**: 0.56 bytes a weight, as common four-bit formats average, plus
   1.5 GB.
 

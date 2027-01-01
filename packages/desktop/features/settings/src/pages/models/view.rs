@@ -22,6 +22,7 @@ use rune::{Align, Color, Drag, DragHandler, El, Phase, PointerButton, TextEdit, 
 use rune_kit::Switch;
 use rune_theme_opencode::icons as ic;
 
+use super::order::{self, Step};
 #[cfg(target_arch = "wasm32")]
 use super::split_bridge;
 use super::{CONSOLE_GROUP_KEY, ConsoleIds, Folds, console_ids_resolved, group_models_resolved, model_row_frame};
@@ -169,7 +170,29 @@ pub(super) fn view_any<H: 'static>(host: &dyn Any, p: &Pal) -> El {
 /// The models the search finds, each provider's together by name.
 fn groups(s: &dyn SettingsHost) -> Vec<(String, Vec<&Model>)> {
     let query = s.settings_pages().search.text.trim();
-    group_models_resolved(s.models(), query)
+    let mut groups = group_models_resolved(s.models(), query);
+    order::apply(s, &mut groups);
+    groups
+}
+
+/// The provider order after `provider` takes one step among the groups the page shows.
+#[inline(never)]
+fn provider_moved(s: &dyn SettingsHost, provider: &str, step: Step) -> Option<Vec<String>> {
+    // A search hides groups, so a step among the rest would not say where the provider lands.
+    if !s.settings_pages().search.text.trim().is_empty() {
+        return None;
+    }
+    let split = opencode_kit::model::split_free_models(groups(s));
+    let shown: Vec<String> = split.groups.iter().map(|g| g.category.clone()).collect();
+    order::moved(&shown, console_ids_resolved(s).as_ref(), s.provider_order(), provider, step)
+}
+
+#[inline(never)]
+fn move_provider(s: &mut dyn SettingsHost, provider: &str, step: Step, tx: &mut Tx) {
+    if let Some(next) = provider_moved(s, provider, step) {
+        tx.instant();
+        s.set_provider_order(next);
+    }
 }
 
 fn toggle_provider_fold(s: &mut dyn SettingsHost, provider: &str, tx: &mut Tx) {
@@ -332,6 +355,8 @@ fn apply_provider_visibility_pick(s: &mut dyn SettingsHost, pid: &str, free: boo
     match picked {
         Some("enable") => set_provider_visibility(s, pid, true, free, tx),
         Some("disable") => set_provider_visibility(s, pid, false, free, tx),
+        Some("up") => move_provider(s, pid, Step::Up, tx),
+        Some("down") => move_provider(s, pid, Step::Down, tx),
         _ => {}
     }
 }
@@ -539,10 +564,18 @@ fn console_provider_card_frame(p: &Pal, trigger: El, dots: El, menu_open: bool, 
 }
 
 #[inline(never)]
-fn build_provider_visibility_menu() -> Menu {
-    Menu::new(t!("common.moreOptions")).align(Align::End).gap(4.0)
+fn build_provider_menu(s: Option<&dyn SettingsHost>, provider: &str, free: bool) -> Menu {
+    let menu = Menu::new(t!("common.moreOptions")).align(Align::End).gap(4.0)
         .item(Item::new("enable", t!("settings.models.enableAll")))
-        .item(Item::new("disable", t!("settings.models.disableAll")))
+        .item(Item::new("disable", t!("settings.models.disableAll")));
+    // Free models are always the last group.
+    let Some(s) = s.filter(|_| !free) else { return menu };
+    let (up, down) = (provider_moved(s, provider, Step::Up).is_some(), provider_moved(s, provider, Step::Down).is_some());
+    if !up && !down {
+        return menu;
+    }
+    menu.item(Item::new("up", t!("sidebar.recent.moveUp")).enabled(up))
+        .item(Item::new("down", t!("sidebar.recent.moveDown")).enabled(down))
 }
 
 #[inline(never)]
@@ -559,16 +592,17 @@ fn build_console_provider_card<H: ModelsHost>(
     console_provider_card_frame(p, trigger, dots, menu_open, rows, trailing_mb)
 }
 
-/// Provider header `⋯` menu offering bulk Enable all / Disable all models
+/// Provider header `⋯` menu offering bulk Enable all / Disable all models, and steps up or down the list
 /// (`ProviderVisibilityMenu`, `provider-group.tsx:250-271`, `opencode#67756`).
 #[inline(never)]
 fn provider_visibility_menu<H: ModelsHost>(p: &Pal, anchor: String, provider: &str, free: bool, menu_open: bool) -> El {
     let (provider_for_menu, anchor_click) = (provider.to_owned(), anchor.clone());
     <H as ModelsHost>::dots_menu_button(p, anchor, t!("common.moreOptions"), 24.0, menu_open, move |s: &mut H, tx: &mut Tx| {
         let pid = provider_for_menu.clone();
+        let menu = build_provider_menu(<H as ModelsHost>::as_settings_host(s), &pid, free);
         <H as ModelsHost>::open_menu(
             s,
-            build_provider_visibility_menu(),
+            menu,
             anchor_click.clone(),
             tx,
             move |h: &mut dyn SettingsHost, picked: Option<&str>, tx: &mut Tx| {
