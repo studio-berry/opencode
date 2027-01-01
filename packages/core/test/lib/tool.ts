@@ -9,6 +9,7 @@ import { toSessionError } from "@opencode/core/session/to-session-error"
 import type { SessionError } from "@opencode/schema/session-error"
 import { Tool } from "@opencode/core/tool"
 import type { Context } from "@opencode/plugin/effect/plugin"
+import type { Rpc } from "@opencode/schema/rpc"
 import type { LayerNode } from "@opencode/util/effect/layer-node"
 import { Effect, type Layer, type Scope } from "effect"
 import { host } from "../plugin/host"
@@ -87,9 +88,14 @@ export const registerToolPlugin = <R>(
       rpc:
         overrides.rpc ??
         Object.assign(
-          () => {
-            throw new Error("registerToolPlugin does not support rpc clients")
-          },
+          // As on a server where no plugin serves the RPC, each call fails.
+          (definition: Rpc.Definition) =>
+            Object.fromEntries(
+              Object.keys(definition.methods).map((name) => [
+                name,
+                () => Effect.fail(new Error(`RPC is unavailable: ${definition.id}`)),
+              ]),
+            ) as never,
           { register: () => Effect.succeed({ dispose: Effect.void, events: { emit: () => Effect.void } }) },
         ),
       session: {
