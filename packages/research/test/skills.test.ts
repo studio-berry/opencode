@@ -25,6 +25,10 @@ import {
 } from "../src/skills.js"
 import { FILES } from "../src/skill-files.js"
 import { Tools } from "../src/tools.js"
+import { underCurrent } from "./fixture/harness.js"
+
+// What only the current harness requires.
+underCurrent()
 
 /** The pins every receipt carried before the skills moved to SKILL.md files: moving them changes none. */
 const BEFORE = {

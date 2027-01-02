@@ -9,7 +9,8 @@ export * as Harness from "./harness.js"
  * every sub-question and the run's limits are the same in both.
  *
  * Set by `OPENCODE_RESEARCH_HARNESS` in the environment of the server and of `opencode research run`, so a runner sets it
- * per process. Any other value is an error: a misspelt setting would otherwise run the wrong harness unseen.
+ * per process. Unset or empty is `minimal`. Any other value is an error: a misspelt setting would otherwise run the
+ * wrong harness unseen.
  *
  * A run keeps its setting: a minimal run's protocol says `harness: minimal` in its budgets, and what the program
  * requires of a run is read from there, never from the environment, so a later read or replay finds the same answer.
@@ -20,9 +21,12 @@ export type Name = (typeof NAMES)[number]
 
 export const VARIABLE = "OPENCODE_RESEARCH_HARNESS"
 
+/** The setting of a run when the variable is unset or empty. */
+export const DEFAULT: Name = "minimal"
+
 export function current(env: Record<string, string | undefined> = process.env): Name {
   const given = env[VARIABLE]?.trim().toLowerCase() ?? ""
-  if (given === "") return "current"
+  if (given === "") return DEFAULT
   const found = NAMES.find((name) => name === given)
   if (found === undefined) throw new Error(`${VARIABLE} is ${given}, which is not one of ${NAMES.join(", ")}`)
   return found

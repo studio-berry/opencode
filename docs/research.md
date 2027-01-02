@@ -32,8 +32,8 @@ and the server's own auth. The SDK has them as `client.experimental.research.sta
 - `id` is the lead session's id that `start` returned, or the record's run id (`run-...`) once the protocol is written.
 - A run started with an `effort` is held to it: the session carries it as the metadata `research.effort`, and
   `research_protocol` writes the protocol at that effort whatever the lead passes. Without one, the lead chooses.
-- The run is the same as one `opencode research run` starts: the `research` agent, the same first message (the lean arm
-  follows `OPENCODE_RESEARCH_PROMPTS` in the server's environment), and a session marked unattended, so nothing waits
+- The run is the same as one `opencode research run` starts: the `research` agent, the same first message (it follows
+  `OPENCODE_RESEARCH_HARNESS` and `OPENCODE_RESEARCH_PROMPTS` in the server's environment), and a session marked unattended, so nothing waits
   on a permission prompt and every denial is kept on the record. The CLI's checks that the config does not deny a tool
   the team needs are not run here.
 - Status fields: `stage` (`scoping` before the protocol, `researching`, `answered`), `running` and `outcome` (from the
@@ -53,6 +53,10 @@ and the server's own auth. The SDK has them as `client.experimental.research.sta
   a source that should reach a run comes in through the library, where its response is stored and checkable.
 
 ## How a run works
+
+By default the lead decides how to work, and the program holds it to the record, the checks and the limits: see
+[The minimal harness](#the-minimal-harness). The steps below are the fixed workflow of `OPENCODE_RESEARCH_HARNESS=current`.
+What this page says of quotes, checks, gaps and limits holds for both, except where that section says otherwise.
 
 1. **Scope.** The lead restates the question, splits it into sub-questions, and writes the protocol with
    `research_protocol` before searching: question, scope, sub-questions, criteria, plan and effort. The record's hash
@@ -290,12 +294,12 @@ system prompt, and every receipt pins the skills it worked under.
 
 ### The minimal harness
 
-`OPENCODE_RESEARCH_HARNESS` says how much of the work the program prescribes. `current`, the default, is the team this page
-describes. `minimal` leaves the way of working to the lead:
+`OPENCODE_RESEARCH_HARNESS` says how much of the work the program prescribes. `minimal`, the default, leaves the way of
+working to the lead. `current` is the team this page describes:
 
 |                        | `current`                                                           | `minimal`                                               |
 | ---------------------- | ------------------------------------------------------------------- | ------------------------------------------------------- |
-| Who submits the answer | the writer only                                                     | the lead, or a writer if one is sent                    |
+| Who submits the answer | the writer only                                                     | the lead                                                |
 | Critic                 | must judge each sub-question's evidence                             | optional; its verdict counts if it gives one            |
 | Budget                 | a share kept for each critic, readers stopped at half the time left | one budget for everything, no shares                    |
 | Instructions           | a workflow for each role, with its skills pasted in                 | a few sentences; the skills load through the skill tool |
@@ -311,8 +315,11 @@ instructions as `minimal-prompt`. An answer whose evidence no critic judged says
 passed check for it. A run whose protocol says nothing was a current one.
 
 Set it in the environment of the server and of `opencode research run`, which stops when the two differ. Any other value
-is an error, and so is `minimal` together with `OPENCODE_RESEARCH_PROMPTS=lean`, which shortens the current harness's
-instructions and changes nothing else.
+is an error, and so is `OPENCODE_RESEARCH_PROMPTS=lean` without `OPENCODE_RESEARCH_HARNESS=current`: it shortens the
+current harness's instructions and changes nothing else.
+
+A run started under `current` keeps that setting's requirements, so its answer must come from a writer. A server with the
+default setting cannot finish it, and says so when the lead submits: set `OPENCODE_RESEARCH_HARNESS=current` for that run.
 
 ### Method skills
 

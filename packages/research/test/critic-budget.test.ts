@@ -8,6 +8,10 @@ import path from "node:path"
 import { Evidence } from "../src/evidence.js"
 import { sources } from "../src/skills.js"
 import { Tools } from "../src/tools.js"
+import { underCurrent } from "./fixture/harness.js"
+
+// What only the current harness requires.
+underCurrent()
 
 // An evaluation (16 standard runs): readers spent the budget, 15 of 16 runs reached the wrap-up, and only 11 of 54 sub-questions
 // got the critic's judgment. The budget now keeps a critic's share for each sub-question not judged yet.

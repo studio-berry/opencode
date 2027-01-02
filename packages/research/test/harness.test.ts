@@ -88,13 +88,15 @@ async function started(setting: Harness.Name) {
 }
 
 describe("the harness setting", () => {
-  test("is current unless set, and an unknown value is refused", () => {
-    expect(Harness.current({})).toBe("current")
-    expect(Harness.current({ [Harness.VARIABLE]: "" })).toBe("current")
+  test("is minimal unless set, and an unknown value is refused", () => {
+    expect(Harness.current({})).toBe("minimal")
+    expect(Harness.current({ [Harness.VARIABLE]: "" })).toBe("minimal")
+    expect(Harness.current({ [Harness.VARIABLE]: " Current " })).toBe("current")
     expect(Harness.current({ [Harness.VARIABLE]: " Minimal " })).toBe("minimal")
     expect(() => Harness.current({ [Harness.VARIABLE]: "minimum" })).toThrow("is minimum, which is not one of")
     expect(Arm.current({ [Harness.VARIABLE]: "minimal" })).toBe("minimal")
     expect(() => Arm.current({ [Harness.VARIABLE]: "minimal", [Arm.VARIABLE]: "lean" })).toThrow("current harness")
+    expect(() => Arm.current({ [Arm.VARIABLE]: "lean" })).toThrow(`set ${Harness.VARIABLE}=current`)
   })
 
   test("minimal replaces every agent's instructions and the first message, and pins what it gave instead", () => {

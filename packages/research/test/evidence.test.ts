@@ -16,6 +16,10 @@ import { Integrity } from "../src/integrity.js"
 import { Tools } from "../src/tools.js"
 import { sources } from "../src/skills.js"
 import { makePdf, PAPER as PDF_PAPER } from "../../research-library/test/fixture/pdf.js"
+import { underCurrent } from "./fixture/harness.js"
+
+// What only the current harness requires.
+underCurrent()
 
 // Every admission and commit flushes to disk, which is slow on Windows.
 setDefaultTimeout(30_000)

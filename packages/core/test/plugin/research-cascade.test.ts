@@ -11,6 +11,10 @@ import { CASES, draft, paper, refusers, type Case, type Way } from "../../../res
 import { tmpdirScoped } from "../fixture/tmpdir"
 import { testEffect } from "../lib/effect"
 import { researchApp } from "../lib/research"
+import { underCurrent } from "../../../research/test/fixture/harness"
+
+// What only the current harness requires.
+underCurrent()
 
 // The other half of `packages/research/test/cascade.test.ts`: whole runs, in which a refusal makes a writer rewrite. The
 // checks are all on, and the writer is a script that sends the truth first and then takes the easiest way out.

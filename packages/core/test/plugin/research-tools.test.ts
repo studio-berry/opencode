@@ -14,6 +14,10 @@ import { tmpdirScoped } from "../fixture/tmpdir"
 import { testEffect } from "../lib/effect"
 import { permissionLayer } from "../lib/permission"
 import { executeTool, registerToolPlugin, toolIdentity, toolNodeReplacements } from "../lib/tool"
+import { underCurrent } from "../../../research/test/fixture/harness"
+
+// What only the current harness requires.
+underCurrent()
 
 const it = testEffect(
   AppNodeBuilder.build(Tool.node, toolNodeReplacements(permissionLayer({ assert: () => Effect.void }))),

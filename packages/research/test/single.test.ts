@@ -15,6 +15,10 @@ import { sources } from "../src/skills.js"
 import { Switches } from "../src/switches.js"
 import { Team } from "../src/team.js"
 import { Tools } from "../src/tools.js"
+import { underCurrent } from "./fixture/harness.js"
+
+// What only the current harness requires.
+underCurrent()
 
 // Every admission and commit flushes to disk, which is slow on Windows.
 setDefaultTimeout(30_000)

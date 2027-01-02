@@ -8,6 +8,7 @@ import os from "node:os"
 import path from "node:path"
 import { Api } from "../src/api.js"
 import { Evidence } from "../src/evidence.js"
+import { Harness } from "../src/harness.js"
 import { Integrity } from "../src/integrity.js"
 import { sources } from "../src/skills.js"
 import { Tools } from "../src/tools.js"
@@ -291,6 +292,6 @@ describe("research API", () => {
     expect(written.content).toContain("at effort deep")
     const protocol = Evidence.protocolOf(api.open().graph(), written.output.run)
     expect(protocol?.body.effort).toBe("deep")
-    expect(protocol?.body.budgets).toEqual(Evidence.budgets("deep"))
+    expect(protocol?.body.budgets).toEqual({ ...Evidence.budgets("deep"), ...Harness.budgets() })
   })
 })

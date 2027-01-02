@@ -37,7 +37,7 @@ last add, and do not re-run the build against a pinned store.
 `research_answer` also runs the integrity check before it writes an answer: every number a sentence states
 must be in a quote or computation result of its claim (years in context, page and section labels are skipped); a
 sentence about the run's own method ("we searched X", "a systematic review", "we found N studies") must match the
-protocol and the run's receipts; the critic (a model, not a rule) must have judged each sub-question's evidence
+protocol and the run's receipts; in a run of the `current` harness the critic (a model, not a rule) must have judged each sub-question's evidence
 enough as it now stands (`evidence_thin`, an `integrity` judgment of mode `thin-evidence`), unless a gap recorded after
 a "thin" judgment names the OpenAlex search or fetch that failed to find better (once the budget is spent, unjudged or
 thin evidence is disclosed instead); no sentence may cite a claim of tier `unsupported` (version 3): a sentence
