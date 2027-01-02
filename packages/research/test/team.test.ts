@@ -12,6 +12,11 @@ import { sources } from "../src/skills.js"
 import { Missing } from "../src/missing.js"
 import { Team } from "../src/team.js"
 import { Tools } from "../src/tools.js"
+import { Harness } from "../src/harness.js"
+import { underCurrent } from "./fixture/harness.js"
+
+// What only the current harness requires.
+underCurrent()
 
 // Issue #22: the writer sees claims and cards, never a reader's prose; every reader, critic and writer works in a
 // fresh context; every receipt pins the skills its agent was given.
@@ -290,6 +295,23 @@ describe("what the writer reads", () => {
     const answered = await run.execute("answer", sentences, "ses-writer", "writer")
     expect(answered.content).toContain("Union decline explains about a fifth of the rise.")
   })
+
+  test("a server on the minimal harness tells the lead of a run begun under the current one how to finish it", async () => {
+    const run = await harness()
+    const team = await run.team()
+    process.env[Harness.VARIABLE] = "minimal"
+    try {
+      await run.install()
+      const sentences = {
+        sentences: [{ text: "Union decline explains about a fifth of the rise.", claim: team.claim }],
+      }
+      await expect(run.execute("answer", sentences, "ses-lead", "research")).rejects.toThrow(
+        `the server must run with ${Harness.VARIABLE}=current`,
+      )
+    } finally {
+      process.env[Harness.VARIABLE] = "current"
+    }
+  })
 })
 
 describe("skill pins", () => {
@@ -367,7 +389,9 @@ async function harness() {
         Effect.sync(() => edit({ namespace: () => {}, add: (tool: { name: string }) => tools.set(tool.name, tool) })),
     },
   }
-  await Effect.runPromise(Tools.install(ctx as never, () => store) as Effect.Effect<unknown>)
+  /** Installs the tools as the process is set now, as a server started on the same record would. */
+  const install = () => Effect.runPromise(Tools.install(ctx as never, () => store) as Effect.Effect<unknown>)
+  await install()
   await Effect.runPromise(Team.install(ctx as never, () => store) as Effect.Effect<unknown>)
   let calls = 0
   const trigger = (name: string, event: unknown) =>
@@ -451,6 +475,7 @@ async function harness() {
   return {
     store,
     tools,
+    install,
     execute,
     team,
     context: (event: { agent: string; tools: Record<string, unknown> }) => trigger("session.context", event),

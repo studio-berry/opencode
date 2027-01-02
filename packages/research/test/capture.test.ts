@@ -8,6 +8,10 @@ import path from "node:path"
 import { Capture } from "../src/capture.js"
 import { Evidence } from "../src/evidence.js"
 import { Tools } from "../src/tools.js"
+import { underCurrent } from "./fixture/harness.js"
+
+// What only the current harness requires.
+underCurrent()
 
 setDefaultTimeout(30_000)
 

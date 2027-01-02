@@ -8,12 +8,12 @@ import { Harness } from "./harness.js"
  * runtime does and what an accepted answer must hold, and nothing about how to work: no order of steps, no tactics.
  * Tools, permissions, budgets and integrity checks are the same in both arms, so the prompts are the only difference.
  *
- * Set by `OPENCODE_RESEARCH_PROMPTS=lean` in the environment of the server and of `opencode research run`. Anything
- * else, or nothing, is the full arm. An environment variable, not config, so an A/B runner sets it per process and a
- * config file a user forgot about cannot change the arm.
+ * Set by `OPENCODE_RESEARCH_PROMPTS=lean`, with `OPENCODE_RESEARCH_HARNESS=current`, in the environment of the server and
+ * of `opencode research run`. Anything else, or nothing, is the full arm of that harness. An environment variable, not
+ * config, so an A/B runner sets it per process and a config file a user forgot about cannot change the arm.
  *
- * A minimal run (`harness.ts`) has instructions of its own, the third arm here. The lean arm is a way to run the current
- * harness, so asking for both is an error.
+ * A minimal run (`harness.ts`), the default, has instructions of its own, the third arm here. The lean arm is a way to
+ * run the current harness, so asking for both is an error.
  */
 export type Name = "full" | "lean" | "minimal"
 
@@ -23,7 +23,9 @@ export function current(env: Record<string, string | undefined> = process.env): 
   const lean = env[VARIABLE]?.trim().toLowerCase() === "lean"
   if (Harness.current(env) !== "minimal") return lean ? "lean" : "full"
   if (lean)
-    throw new Error(`${VARIABLE}=lean is for the current harness: leave it out with ${Harness.VARIABLE}=minimal`)
+    throw new Error(
+      `${VARIABLE}=lean is for the current harness: set ${Harness.VARIABLE}=current with it, or leave it out`,
+    )
   return "minimal"
 }
 

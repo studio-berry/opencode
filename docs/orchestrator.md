@@ -19,8 +19,8 @@ Every chat opens with the `orchestrator` agent instead of `build`. The desktop a
 The orchestrator's edit ban is a permission rule, so `"edit": "allow"` in its agent config re-enables editing,
 as for Plan.
 
-With the `research` flag on, the orchestrator is also the lead researcher: a research question in any chat runs the
-reader, critic and writer team (see [research.md](research.md)).
+With the `research` flag on, the orchestrator is also the lead researcher: it answers a research question
+in any chat, with helpers where it wants them (see [research.md](research.md)).
 
 ## Threads
 

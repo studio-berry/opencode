@@ -2008,7 +2008,10 @@ export const install = Effect.fn("ResearchTools.install")(function* (
               ? Effect.fail(
                   new Tool.Error({
                     message:
-                      "Only the writer composes a run's answer. Send the writer with the claim ids to compose from.",
+                      // A minimal lead has no writer to send, so a run begun under the other setting cannot end here.
+                      minimal && roleOf(tool.agent) === "research"
+                        ? `This run was started under the current harness, where only the writer composes the answer. To finish it, the server must run with ${Harness.VARIABLE}=current.`
+                        : "Only the writer composes a run's answer. Send the writer with the claim ids to compose from.",
                   }),
                 )
               : Effect.void,

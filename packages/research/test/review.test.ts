@@ -15,6 +15,10 @@ import { Review } from "../src/review.js"
 import { sources } from "../src/skills.js"
 import { REVIEWER_TOOLS, reviewBrief } from "../src/team.js"
 import { Tools } from "../src/tools.js"
+import { underCurrent } from "./fixture/harness.js"
+
+// What only the current harness requires.
+underCurrent()
 
 setDefaultTimeout(30_000)
 

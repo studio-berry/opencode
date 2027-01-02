@@ -2,17 +2,19 @@ import { describe, expect, test } from "bun:test"
 import { Arm } from "../src/arm.js"
 import { instructions } from "../src/agents.js"
 import { Critic } from "../src/critic.js"
+import { Harness } from "../src/harness.js"
 import { LEAN_PIN, method, of, optional, sources } from "../src/skills.js"
 
 const roles = ["research", "reader", "critic", "writer", "reviewer"] as const
 
 describe("the lean-prompt arm", () => {
   test("is chosen only by OPENCODE_RESEARCH_PROMPTS=lean", () => {
-    expect(Arm.current({})).toBe("full")
-    expect(Arm.current({ [Arm.VARIABLE]: "lean" })).toBe("lean")
-    expect(Arm.current({ [Arm.VARIABLE]: " LEAN " })).toBe("lean")
-    expect(Arm.current({ [Arm.VARIABLE]: "full" })).toBe("full")
-    expect(Arm.current({ [Arm.VARIABLE]: "short" })).toBe("full")
+    const current = { [Harness.VARIABLE]: "current" }
+    expect(Arm.current(current)).toBe("full")
+    expect(Arm.current({ ...current, [Arm.VARIABLE]: "lean" })).toBe("lean")
+    expect(Arm.current({ ...current, [Arm.VARIABLE]: " LEAN " })).toBe("lean")
+    expect(Arm.current({ ...current, [Arm.VARIABLE]: "full" })).toBe("full")
+    expect(Arm.current({ ...current, [Arm.VARIABLE]: "short" })).toBe("full")
   })
 
   test("the full arm is the instructions as they were: workflow plus skills", () => {

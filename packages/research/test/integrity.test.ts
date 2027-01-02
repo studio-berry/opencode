@@ -14,6 +14,10 @@ import { Integrity } from "../src/integrity.js"
 import { Ratings } from "../src/ratings.js"
 import { Tools } from "../src/tools.js"
 import { sources } from "../src/skills.js"
+import { underCurrent } from "./fixture/harness.js"
+
+// What only the current harness requires.
+underCurrent()
 
 setDefaultTimeout(30_000)
 
