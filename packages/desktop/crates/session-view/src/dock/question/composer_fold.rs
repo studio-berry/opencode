@@ -347,7 +347,13 @@ fn header_layout(total: usize, minimized: bool) -> (ProgressMode, f32, bool) {
 pub(super) fn prompt_width(total: usize, minimized: bool) -> f32 {
     let (_, actions_w, stacked) = header_layout(total, minimized);
     let chrome = if stacked { 28.0 } else { COMPOSER_HEADER_CHROME + actions_w };
-    (crate::style::dock_w() - chrome).max(MIN_PROMPT_W)
+    // The card stops at the pane's sides, short of a column wider than the pane.
+    let room = |r: [f32; 4]| (r[2] > 0.0).then_some((r[2] / 16.0).floor() * 16.0);
+    let card = rune::memo::layout_with("question", room)
+        .flatten()
+        .or_else(|| rune::memo::layout_with("composer", room).flatten())
+        .unwrap_or(f32::INFINITY);
+    (crate::style::dock_w().min(card) - chrome).max(MIN_PROMPT_W)
 }
 
 #[inline(never)]

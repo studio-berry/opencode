@@ -1,5 +1,8 @@
 //! Settings › General: display language, spellcheck, app lifecycle (background service, Windows
-//! tray), and plugin-contributed app sections (`Updates`).
+//! tray), the command-line tool, the version and its release channel, and plugin-contributed app
+//! sections (`Updates`).
+
+pub mod cli;
 
 use opencode_i18n::{key, t};
 use opencode_ui::focus::FocusExt;
@@ -9,7 +12,7 @@ use rune::{El, Tx, col, row, text};
 
 use super::{header_with, page_with};
 use crate::host::SettingsHost;
-use crate::list;
+use crate::{list, setting};
 use crate::preferences::{self, ChoiceCurrent, ChoiceWrite, PreferenceKey, PreferencePage, PreferenceRow, RowDescription};
 
 const APP: opencode_i18n::Key = key!("rune.settings.general.section.app");
@@ -102,6 +105,16 @@ fn help_feedback_link<H: SettingsHost + 'static>(p: &Pal) -> El {
     help_feedback_link_face(p).on_press(|s: &mut H, tx: &mut Tx| crate::open_external(s, URL, tx))
 }
 
+/// The version this build runs and the channel it updates on.
+#[inline(never)]
+fn version_row(s: &dyn SettingsHost, p: &Pal) -> El {
+    let info = s.about_info();
+    let version = if info.version.is_empty() { crate::build_version().to_owned() } else { info.version };
+    let channel = t!("rune.settings.general.row.version.description", channel = crate::build_channel());
+    let value = text(version).font(super::NAME_REGULAR).color(p.muted);
+    setting(p, "settings-version", t!("rune.settings.general.row.version.title"), &channel, value)
+}
+
 #[inline(never)]
 pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     let shared_inputs = (
@@ -112,7 +125,9 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         (opencode_ui::style::touch_controls(), opencode_ui::style::hover_none(), opencode_ui::style::settled_software()),
     );
     let app = rune::region_with("settings-general-section", shared_inputs, || {
-        let rows = preferences::render_rows(s, p, PREFERENCES);
+        let mut rows = preferences::render_rows(s, p, PREFERENCES);
+        rows.extend(cli::row(s, p).map(|r| (cli::TARGET, r)));
+        rows.push(("settings-version", version_row(s, p)));
         super::section(
             p,
             "settings-general-section",

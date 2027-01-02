@@ -3,7 +3,8 @@
 //! project's avatar and name over its menu, then Project name (saved when the field loses
 //! focus), Icon (an image chosen or dropped, or the custom one taken off), Color (while no image
 //! is set), Auto-accept permissions (the default, On or Off for this project) and the Worktree
-//! startup script; a save that fails says so under its field with Retry.
+//! startup script, and the project's folder with a button that reveals it; a save that fails says
+//! so under its field with Retry.
 
 mod avatar;
 mod menu;
@@ -268,6 +269,7 @@ struct ProjectPageSlots {
     color_picker: Option<El>,
     auto_accept: El,
     startup: El,
+    reveal: El,
 }
 
 #[inline(never)]
@@ -287,6 +289,7 @@ fn build_project_page(s: &dyn SettingsHost, p: &Pal, x: &Project, slots: Project
     }
     rows.push(("settings-project-auto-accept-permissions", setting_op(p, "settings-project-auto-accept-permissions", t!("command.permissions.autoaccept.enable"), t!("project.settings.autoAccept.description"), slots.auto_accept)));
     rows.push(("settings-project-startup", slots.startup));
+    rows.push(("settings-project-folder", setting_op(p, "settings-project-folder", t!("deepLink.open.folder"), &x.directory, slots.reveal)));
     let card = list_op(p, "settings-project-list", rows_op(s, p, 20.0, rows));
     let body = col().w_full().gap(16.0).children(s.settings_pages().project.missing.then(|| folder_missing_op(p, &x.directory))).child(card);
     page_op(p, "settings-project-page", head, body)
@@ -378,8 +381,17 @@ fn general<H: ProjectHost>(s: &H, p: &Pal, x: &Project) -> El {
             color_picker: x.icon.override_url.is_empty().then(|| avatar::colors::<H>(p, x)),
             auto_accept: auto_accept(s, host, p, x),
             startup: startup::<H>(host, p),
+            reveal: reveal_button::<H>(host, p, x),
         },
     )
+}
+
+fn reveal_button<H: ProjectHost>(host: &dyn SettingsHost, p: &Pal, x: &Project) -> El {
+    let (dir, id) = (x.directory.clone(), x.id.clone());
+    opencode_ui::widgets::button(host.reveal_label(), rune_kit::ButtonVariant::Neutral)
+        .on_press(move |s: &mut H| <H as ProjectHost>::with_host_mut(s, |h| menu::reveal(h, &dir, &id)))
+        .build(&kit(p))
+        .key("settings-project-folder-reveal")
 }
 
 fn pick_project_auto_accept(s: &mut dyn SettingsHost, id: &str, _tx: &mut Tx) {

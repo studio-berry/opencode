@@ -132,6 +132,12 @@ export interface Several {
 export interface Options {
   readonly allow: Fetch.Options["allow"]
   readonly mode?: Mode
+  /**
+   * The databases the user allows. In `auto` the others are left out and listed in `missed`, so the record shows the
+   * search was narrowed; without a general index among them, `auto` tries what is allowed. A named one is the caller's
+   * to check. All, when absent.
+   */
+  readonly allowed?: readonly Provider[]
   readonly fetch?: typeof fetch
   /** The endpoints, for tests. */
   readonly openalex?: string
@@ -209,8 +215,11 @@ export async function find(query: string, limit: number, options: Options): Prom
   const wanted = options.mode ?? mode()
   const now = options.now ?? Date.now
   const size = Math.min(Math.max(Math.round(limit), 1), 50)
-  const order: readonly Provider[] = wanted === "auto" ? SOURCES : [wanted]
-  const missed: Miss[] = []
+  const off = wanted === "auto" ? SOURCES.filter((source) => options.allowed?.includes(source) === false) : []
+  const general = SOURCES.filter((source) => !off.includes(source))
+  const order: readonly Provider[] =
+    wanted !== "auto" ? [wanted] : general.length > 0 ? general : (options.allowed ?? SOURCES)
+  const missed: Miss[] = off.map((source) => ({ source, reason: "turned off in settings" }))
   for (const source of order) {
     const key = cacheKey(source, query, size)
     const hit = cache.get(key)

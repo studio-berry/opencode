@@ -90,6 +90,7 @@ fn sync_window_palette_inner(
     crate::themes::set_raised_contrast(cx.system_increased_contrast());
     let dilated = matches!(s.settings.text_renderer.mode(), Some(rune::FontSmoothing::On | rune::FontSmoothing::Windfoil));
     opencode_ui::readability::set_frame(s.settings.readability(), dilated);
+    opencode_ui::readability::set_colored_markdown(s.settings.colored_markdown);
     opencode_ui::odometer::set_reduced_motion(s.effective_reduced_motion(cx.system_reduced_motion()));
     let _render_tier = opencode_ui::style::enter_render_tier(cx.render_tier());
     let _system_accent = opencode_ui::enter_system_accent(cx.core.system_accent);

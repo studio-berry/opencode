@@ -78,13 +78,16 @@ pub(crate) const PREFERENCES: &[PreferenceRow] = &[
         |x, id| x.timeline_width = TimelineWidth::parse(Some(id)),
     )
     .section(TIMELINE)
-    .keywords("timeline width column line length measure narrow focused comfortable wide readability"),
+    .keywords("timeline width column line length measure narrow focused comfortable wide full readability"),
     timeline_switch("settings-fold-user-messages", "fold-user-switch", key!("settings.timeline.row.foldUserMessages.title"), key!("settings.timeline.row.foldUserMessages.description"), |s| s.fold_user, |x, on| x.fold_user = on)
         .keywords("fold collapse long messages prompts read more")
         .label_static(),
     timeline_switch("settings-show-turn-diffs", "turn-diffs-switch", key!("settings.timeline.row.turnDiffs.title"), key!("settings.timeline.row.turnDiffs.description"), |s| s.turn_diffs, |x, on| x.turn_diffs = on),
     timeline_switch("settings-wrap-code-blocks", "wrap-code-blocks-switch", key!("settings.timeline.row.wrapCodeBlocks.title"), key!("settings.timeline.row.wrapCodeBlocks.description"), |s| s.wrap_code_blocks, |x, on| x.wrap_code_blocks = on)
         .keywords("code wrap lines horizontal scroll")
+        .label_static(),
+    timeline_switch("settings-colored-markdown", "colored-markdown-switch", key!("rune.settings.timeline.row.coloredMarkdown.title"), key!("rune.settings.timeline.row.coloredMarkdown.description"), |s| s.colored_markdown, |x, on| x.colored_markdown = on)
+        .keywords("markdown color colour syntax highlight heading bold italic link quote list theme")
         .label_static(),
     timeline_switch("settings-mobile-diff-wrap", "mobile-diff-wrap-switch", key!("plugin.review.settings.wrapLines.title"), key!("plugin.review.settings.wrapLines.description"), |s| s.mobile_diff_wrap, |x, on| x.mobile_diff_wrap = on)
         .keywords("diff wrap lines mobile")

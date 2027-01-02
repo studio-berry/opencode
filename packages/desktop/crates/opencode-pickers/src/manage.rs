@@ -81,7 +81,7 @@ impl Pickers {
             .filter(|m| !m.is_speed())
             .filter(|m| query_matches(&query, &[m.group.as_ref(), m.name.as_ref(), m.id()]))
             .collect();
-        models.sort_by(|a, b| cmp_models(a, b));
+        models.sort_by(|a, b| cmp_models(&self.prefs, a, b));
         let mut groups: Vec<(String, Vec<&Model>)> = Vec::new();
         for m in models {
             match groups.last_mut() {
@@ -146,8 +146,8 @@ fn query_matches(query: &search::Query, fields: &[&str]) -> bool {
 }
 
 #[inline]
-fn cmp_models(a: &Model, b: &Model) -> std::cmp::Ordering {
-    host::cmp_provider_rank(a, b).then_with(|| super::order::newest_first(a, b))
+fn cmp_models(prefs: &super::ModelPrefs, a: &Model, b: &Model) -> std::cmp::Ordering {
+    host::cmp_provider_rank(prefs, a, b).then_with(|| super::order::newest_first(a, b))
 }
 
 #[inline]

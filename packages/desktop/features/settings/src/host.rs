@@ -269,6 +269,11 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
         !model.hidden()
     }
     fn set_model_visibility(&mut self, _key: &str, _visible: bool) {}
+    /// The provider ids in the order the person gave them; empty until they move one.
+    fn provider_order(&self) -> &[String] {
+        &[]
+    }
+    fn set_provider_order(&mut self, _order: Vec<String>) {}
 
     // ── MCP & Extensions ──────────────────────────────────────────────────────────────────────
 

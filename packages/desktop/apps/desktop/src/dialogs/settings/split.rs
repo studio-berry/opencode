@@ -334,6 +334,8 @@ fn spawn_job_impl(s: &mut App, job: SettingsJob) {
         SettingsJob::ForServer { server, request } => {
             crate::servers::runtime::with_server(s, &server, |s| run(s, request));
         }
+        SettingsJob::InspectCli => crate::install_cli::inspect(s),
+        SettingsJob::InstallCli => s.install_cli(),
     }
 }
 

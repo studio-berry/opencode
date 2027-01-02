@@ -23,6 +23,8 @@ pub struct ModelPrefs {
     pub recent: Vec<String>,
     /// `provider:id` keys Manage models showed (true) or hid (false), in the order first set.
     pub user: Vec<(String, bool)>,
+    /// Provider ids in the order Settings › Models put them; empty until one is moved.
+    pub providers: Vec<String>,
     /// The effort last chosen for each model, by `provider:id`: one of its efforts, or
     /// `default` for none (`ModelState.variant`, keyed `provider/model` there).
     variants: BTreeMap<String, String>,
@@ -52,7 +54,18 @@ impl ModelPrefs {
         let speeds = v["speed"].as_object().into_iter().flatten()
             .filter_map(|(k, speed)| Some((k.split_once('/').map(|(p, m)| [p, ":", m].concat())?, speed.as_str()?.to_owned())))
             .collect();
-        ModelPrefs { favorites: keys(&v["favorite"]), recent, user, variants, speeds, write }
+        let providers = v["providerOrder"].as_array().into_iter().flatten().filter_map(|id| Some(id.as_str()?.to_owned())).collect();
+        ModelPrefs { favorites: keys(&v["favorite"]), recent, user, providers, variants, speeds, write }
+    }
+
+    /// Where the person put a provider; one they never placed comes after those they did.
+    pub fn provider_place(&self, provider: &str) -> usize {
+        self.providers.iter().position(|id| id == provider).unwrap_or(usize::MAX)
+    }
+
+    pub fn set_providers(&mut self, order: Vec<String>) {
+        self.providers = order;
+        self.save();
     }
 
     pub fn is_favorite(&self, key: &str) -> bool {
@@ -252,6 +265,9 @@ impl ModelPrefs {
         for (k, _) in &self.user {
             total = total.saturating_add(k.capacity());
         }
+        for id in &self.providers {
+            total = total.saturating_add(size_of::<String>()).saturating_add(id.capacity());
+        }
         for (k, v) in &self.variants {
             total = total.saturating_add(k.capacity()).saturating_add(v.capacity());
         }
@@ -385,15 +401,18 @@ struct PrefsWire<'a>(&'a ModelPrefs);
 impl Serialize for PrefsWire<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         // Destructure exhaustively so adding a field to `ModelPrefs` updates this serializer.
-        let ModelPrefs { favorites, recent, user, variants, speeds, write: _ } = self.0;
+        let ModelPrefs { favorites, recent, user, providers, variants, speeds, write: _ } = self.0;
         let has_speed = speeds.keys().any(|k| k.contains(':'));
-        let mut s = serializer.serialize_struct("ModelPrefs", if has_speed { 5 } else { 4 })?;
+        let mut s = serializer.serialize_struct("ModelPrefs", 4 + usize::from(has_speed) + usize::from(!providers.is_empty()))?;
         s.serialize_field("favorite", &RefListWire(favorites))?;
         s.serialize_field("recent", &RefListWire(recent))?;
         s.serialize_field("user", &UserListWire(user))?;
         s.serialize_field("variant", &SlashMapWire(variants))?;
         if has_speed {
             s.serialize_field("speed", &SlashMapWire(speeds))?;
+        }
+        if !providers.is_empty() {
+            s.serialize_field("providerOrder", providers)?;
         }
         s.end()
     }
