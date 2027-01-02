@@ -144,7 +144,6 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
                     crate::plugin_host::services::timeline::highlighted_row(s, shown),
                     if shown == id { session_chrome_id } else { session_chrome_stamp(s, shown) },
                     s.session_executing(shown),
-                    session_view::TimelineHost::full_codemode(s, shown),
                     session_view::TimelineHost::mcp_apps_enabled(s, shown),
                     session_view::TimelineHost::mcp_apps_stamp(s, shown),
                     fork_origin_stamp(s, shown),
@@ -171,7 +170,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
     // once `goal` is running, settling `{ output: null }` never changes the timeline or pills;
     // while dormant, waking it only needs `dormant::want_now` until the VM starts and bumps
     // `composer_surfaces_ver`.
-    let child = s.session_untracked(id).is_some_and(|i| i.parent.is_some());
+    let child = s.session_untracked(id).is_some_and(opencode_kit::model::SessionInfo::is_helper);
     let plugins_untracked = rune::Tracked::untracked(&s.plugins);
     let dormant_goal_wake = !plugins_untracked.is_builtin_plugin("goal")
         && !plugins_untracked.is_disabled("goal")
@@ -377,6 +376,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         .map(|bar| if opening_inert { bar.inert() } else { bar });
     let hide_composer = crate::shell::focus_mode::is_active_for_shell(s, p)
         || crate::panels::leaving_panel_w(s).is_some();
+    let checklist = (!hide_composer).then(|| crate::session::checklist::view(s, p, id)).flatten();
     let dock = if hide_composer {
         let gap_h = rune::memo::layout_with("composer-dock", |r| r[3].max(0.0))
             .filter(|h| h.is_finite())
@@ -410,6 +410,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         })
         .children(narrow_find)
         .child(timeline_stack)
+        .children(checklist)
         .child(dock);
     if *s.diag.debug {
         col()
@@ -589,6 +590,7 @@ fn todo_pill_stamp(s: &App, id: &str) -> Option<(u64, bool)> {
     let _paused = rune::tracked::Paused::new();
     if !rune::Tracked::untracked(&s.running).contains(id)
         || !rune::Tracked::untracked(&s.transcripts).contains_key(id)
+        || crate::session::checklist::shows(s, id)
     {
         return None;
     }
@@ -778,7 +780,7 @@ pub(crate) fn story_header(s: &App, p: &Pal) -> El {
 #[cfg_attr(all(not(target_arch = "wasm32"), not(feature = "stories")), allow(dead_code))]
 pub(crate) fn story_composer(s: &App, p: &Pal) -> El {
     let Route::Session { id, .. } = &*s.route else { return composer_dock(s, p) };
-    let pills = if s.session(id).is_some_and(|i| i.parent.is_some()) { Vec::new() } else { pills(s, p, id) };
+    let pills = if s.session(id).is_some_and(opencode_kit::model::SessionInfo::is_helper) { Vec::new() } else { pills(s, p, id) };
     col().key("session")
         .w_full()
         .children((!pills.is_empty()).then(|| col().key("activity").w_full().center().px(DOCK_SIDE).pb(8.0)

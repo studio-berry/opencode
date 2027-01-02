@@ -230,7 +230,11 @@ export const Plugin = define({
 
     yield* ctx.session.hook("generate", (event) =>
       Effect.sync(() => {
-        if (!pending.has(event.sessionID)) return
+        if (!pending.has(event.sessionID)) {
+          // As in the hook above, so other `generate` calls read the chat's prompt cache.
+          if (advisorFor(event.model, settings, event.agent, harnessRun) === undefined) delete event.tools[NAME]
+          return
+        }
         event.options.maxTokens = MAX_TOKENS
       }),
     )

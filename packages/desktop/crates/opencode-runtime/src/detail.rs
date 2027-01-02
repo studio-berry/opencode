@@ -197,6 +197,8 @@ pub fn notice_placement(n: &opencode_kit::model::Notice, d: &Detail) -> Placemen
         // Failed background job notices (including failed Code Mode scripts) remain visible even
         // when Notices are hidden (`timelineNoticeRequired` in `session-ui/src/timeline/detail.ts`).
         (NoticeKind::Job { required: true, .. }, Placement::Hidden) => Placement::Separate,
+        // Another session's words are part of the conversation, whatever the setting.
+        (NoticeKind::Message(_), _) => Placement::Separate,
         // What changed the session always stands on its own, whatever the setting
         // (`timeline-next/rules.ts`'s `sessionEvent`).
         (NoticeKind::Agent { .. } | NoticeKind::Model { .. } | NoticeKind::Moved { .. }, _) => Placement::Separate,

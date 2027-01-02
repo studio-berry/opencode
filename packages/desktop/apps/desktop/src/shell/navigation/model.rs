@@ -125,6 +125,9 @@ pub struct NavSession {
     pub server: ServerKey,
     pub id: SharedStr,
     pub parent_id: OptParentId,
+    /// A thread's agent, which is its type. A thread stays listed under its chat once finished;
+    /// a helper (none here) doesn't.
+    pub thread: Option<&'static str>,
     pub title: Box<str>,
     pub directory: InternedDir,
     pub project_id: Option<Rc<str>>,
@@ -150,6 +153,7 @@ impl Clone for NavSession {
             server: self.server.clone(),
             id: self.id.clone(),
             parent_id: self.parent_id.clone(),
+            thread: self.thread,
             title: self.title.clone(),
             directory: self.directory.share(),
             project_id: self.project_id.clone(),
@@ -225,6 +229,8 @@ pub struct ViewInput {
     /// Group by Project's groups in the order they were dragged to (`tabs::sections`
     /// `group_order`, shared with Manual's Group by Project).
     pub group_order: Rc<[String]>,
+    /// Pinned projects' section ids (`project:<server>\0<id>`), in the pins' order.
+    pub pinned_projects: Rc<[String]>,
 }
 
 #[inline]
@@ -247,6 +253,7 @@ impl ViewInput {
             && rc_eq(&self.subagents, &other.subagents)
             && (Rc::ptr_eq(&self.user_sections, &other.user_sections) || self.user_sections == other.user_sections)
             && (Rc::ptr_eq(&self.group_order, &other.group_order) || self.group_order == other.group_order)
+            && (Rc::ptr_eq(&self.pinned_projects, &other.pinned_projects) || self.pinned_projects == other.pinned_projects)
             && (self.sessions.ptr_eq(&other.sessions)
                 || self.sessions.iter().zip(other.sessions.iter()).all(|(a, b)| Rc::ptr_eq(a, b)))
     }
@@ -256,6 +263,8 @@ impl ViewInput {
 pub enum SectionKind {
     Drafts,
     Pinned,
+    /// A pinned project with its sessions, under the pinned sessions.
+    PinnedProject,
     /// A person's own section, right under the pins.
     User,
     Group,

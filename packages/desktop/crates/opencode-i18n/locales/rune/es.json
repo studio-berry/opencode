@@ -564,5 +564,14 @@
   "rune.sections.addTo": "Añadir a sección",
   "rune.sidebar.unsentDraft": "Borrador sin enviar",
   "rune.settings.appearance.row.screenReader.title": "Lector de pantalla",
-  "rune.settings.appearance.row.screenReader.description": "Anuncia el estado del chat y activa la compatibilidad con lectores de pantalla, o detéctalo automáticamente"
+  "rune.settings.appearance.row.screenReader.description": "Anuncia el estado del chat y activa la compatibilidad con lectores de pantalla, o detéctalo automáticamente",
+  "rune.overview.review": "Listo para revisar",
+  "rune.overview.artifacts": "Artefactos recientes",
+  "rune.overview.finished": "Terminado, aún sin abrir",
+  "rune.thread.work": "Trabajo",
+  "rune.composer.loop": "Bucle",
+  "rune.thread.messaged": "Mensaje a",
+  "rune.thread.from": "De",
+  "rune.thread.view": "Ver hilo",
+  "rune.thread.viewChat": "Ver chat"
 }

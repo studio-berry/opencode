@@ -800,5 +800,14 @@
   "rune.sections.addTo": "Adicionar à seção",
   "rune.sidebar.unsentDraft": "Rascunho não enviado",
   "rune.settings.appearance.row.screenReader.title": "Leitor de tela",
-  "rune.settings.appearance.row.screenReader.description": "Anunciar o status do chat e ativar o suporte a leitor de tela, ou detectar automaticamente"
+  "rune.settings.appearance.row.screenReader.description": "Anunciar o status do chat e ativar o suporte a leitor de tela, ou detectar automaticamente",
+  "rune.overview.review": "Pronto para revisão",
+  "rune.overview.artifacts": "Artefatos recentes",
+  "rune.overview.finished": "Concluído, ainda não aberto",
+  "rune.thread.work": "Trabalho",
+  "rune.composer.loop": "Loop",
+  "rune.thread.messaged": "Kemennadenn da",
+  "rune.thread.from": "Digant",
+  "rune.thread.view": "Gwelet an neudenn",
+  "rune.thread.viewChat": "Gwelet ar flapañ"
 }

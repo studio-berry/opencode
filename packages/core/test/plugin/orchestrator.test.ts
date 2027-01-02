@@ -139,14 +139,14 @@ describe("OrchestratorPlugin", () => {
     )
   })
 
-  it.effect("defaults to Sonnet leading and Haiku for subagents", () =>
+  it.effect("sets no agent's model without config, so the user's selection decides", () =>
     Effect.gen(function* () {
       const { agent } = yield* install()
       expect(yield* models(agent)).toEqual({
-        orchestrator: ref("claude-sonnet-5-5"),
-        build: ref("claude-sonnet-5-5"),
-        general: ref("claude-haiku-5-5"),
-        explore: ref("claude-haiku-5-5"),
+        orchestrator: undefined,
+        build: undefined,
+        general: undefined,
+        explore: undefined,
       })
       // Plan's plugin is not installed here; it is on the lead tier with Build.
       expect(OrchestratorPlugin.TIER_OF.plan).toBe(0)
@@ -197,6 +197,81 @@ describe("OrchestratorPlugin", () => {
     }),
   )
 
+  const sonnet = ref("claude-sonnet-5-5")
+  const haiku = ref("claude-haiku-5-5")
+  const qwen = { id: Model.ID.make("qwen"), providerID: Provider.ID.make("lmstudio") }
+  const all = [sonnet, haiku, go("mimo-v2.6-flash"), go("muse-ember-1.1"), qwen]
+  const own = (
+    agent: Parameters<typeof OrchestratorPlugin.ownModel>[0]["agent"],
+    experimental?: Parameters<typeof OrchestratorPlugin.ownModel>[0]["experimental"],
+    available: readonly Model.Ref[] = all,
+  ) => OrchestratorPlugin.ownModel({ agent, available, experimental })
+
+  it.effect("gives no agent a model of its own without config", () =>
+    Effect.sync(() => {
+      for (const id of ["general", "explore", "critic", "reviewer", "custom", "build"]) {
+        expect(own({ id })).toBeUndefined()
+        expect(
+          OrchestratorPlugin.startModel({ agent: { id }, available: all, experimental: undefined }),
+        ).toBeUndefined()
+      }
+    }),
+  )
+
+  it.effect("runs an agent on the model config sets for it, while that can be served", () =>
+    Effect.sync(() => {
+      expect(own({ id: "general", model: haiku })).toEqual(haiku)
+      expect(own({ id: "general", model: go("gone") })).toBeUndefined()
+      // Commands and automations keep a model the user set, so an unavailable one still fails by name.
+      expect(
+        OrchestratorPlugin.startModel({
+          agent: { id: "general", model: go("gone") },
+          available: all,
+          experimental: undefined,
+        }),
+      ).toEqual(go("gone"))
+      // The configured small model is gone: tier 1 stands in only when config names it too.
+      const critic = { id: "critic", model: go("gone") }
+      const configured = { small_model: "opencode-go/gone" }
+      const model_tiers = ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]
+      expect(own(critic, configured)).toBeUndefined()
+      expect(own(critic, { ...configured, model_tiers })).toEqual(haiku)
+      // A local model whose app is closed fails by name instead of taking a cloud parent's model.
+      const closed = { id: Model.ID.make("closed"), providerID: Provider.ID.make("ollama") }
+      expect(own({ id: "general", model: closed })).toEqual(closed)
+    }),
+  )
+
+  it.effect("runs a subagent on the parent's model at medium effort unless told otherwise", () =>
+    Effect.sync(() => {
+      const offers = (model: Model.Ref, ...efforts: string[]) => ({
+        ...model,
+        variants: efforts.map((id) => ({ id: Model.VariantID.make(id) })),
+      })
+      const at = (model: Model.Ref, effort: string) => ({ ...model, variant: Model.VariantID.make(effort) })
+      const deepseek = go("deepseek-v4.1-flash")
+      const available = [
+        offers(sonnet, "low", "medium", "high", "max"),
+        offers(deepseek, "none", "low", "high", "max"),
+        offers(qwen, "none", "thinking"),
+      ]
+      const model = (input: Omit<Parameters<typeof OrchestratorPlugin.subagentModel>[0], "available">) =>
+        OrchestratorPlugin.subagentModel({ ...input, available })
+      const inherit = { named: undefined }
+      // The lead's own effort stays with the lead.
+      expect(model({ ...inherit, parent: at(sonnet, "max") })).toEqual(at(sonnet, "medium"))
+      expect(model({ ...inherit, parent: sonnet, effort: "high" })).toEqual(at(sonnet, "high"))
+      // The nearest level stands in for one the model lacks, the higher on a tie, and never "none".
+      expect(model({ ...inherit, parent: deepseek })).toEqual(at(deepseek, "high"))
+      expect(model({ ...inherit, parent: deepseek, effort: "minimal" })).toEqual(at(deepseek, "low"))
+      expect(model({ ...inherit, parent: at(qwen, "thinking"), effort: "high" })).toEqual(at(qwen, "thinking"))
+      expect(model({ ...inherit, parent: undefined })).toBeUndefined()
+      // An effort a person set with the model wins over the one asked for.
+      expect(model({ named: at(deepseek, "max"), parent: sonnet, effort: "low" })).toEqual(at(deepseek, "max"))
+      expect(model({ named: deepseek, parent: sonnet, effort: "low" })).toEqual(at(deepseek, "low"))
+    }),
+  )
+
   it.effect("moves any agent to any tier with agent_tiers, the small one included", () =>
     Effect.gen(function* () {
       const { agent } = yield* install(undefined, undefined, {
@@ -204,8 +279,8 @@ describe("OrchestratorPlugin", () => {
         agent_tiers: { explore: "small", general: 0 },
       })
       expect(yield* models(agent)).toEqual({
-        orchestrator: ref("claude-sonnet-5-5"),
-        build: ref("claude-sonnet-5-5"),
+        orchestrator: undefined,
+        build: undefined,
         general: ref("claude-sonnet-5-5"),
         explore: go("deepseek-v4.1-flash"),
       })
@@ -267,13 +342,16 @@ describe("OrchestratorPlugin", () => {
   it.effect("adds its prompt after core's base prompt, once, keeping an agent's own addition last", () =>
     Effect.gen(function* () {
       const { hooks } = yield* install()
-      const base = SessionSystemPrompt.make(["read", "subagent", OrchestratorPlugin.MESSAGE_PARENT])
-      const head = `${base}\n\n${OrchestratorPlugin.PROMPT}`
+      const base = SessionSystemPrompt.BASE_PROMPT
+      const head = `${base}\n\n${OrchestratorPlugin.prompt(false)}`
       const plain = request(parentID, OrchestratorPlugin.ID, base)
       yield* Effect.forEach(hooks, (hook) => hook(plain))
       expect(plain.system[0]!.text).toBe(head)
       // Code Mode's catalog never lists subagent; the model must still know it can call it (live test A3).
-      expect(OrchestratorPlugin.PROMPT).toContain("never from inside an execute script")
+      expect(head).toContain("never from inside an execute script")
+      // Loop mode is off here, so the model must not hear of a thread it cannot start.
+      expect(head).not.toContain("- loop:")
+      expect(OrchestratorPlugin.prompt(true)).toContain("- loop:")
       // A request whose system is reused must not get the prompt twice.
       yield* Effect.forEach(hooks, (hook) => hook(plain))
       expect(plain.system[0]!.text).toBe(head)

@@ -76,6 +76,7 @@ const pluginSupervisor = makeLocationNode({
     Permission.node,
     PluginHooks.node,
     Session.node,
+    SessionStore.node,
     Shell.node,
     RipgrepBinary.node,
     ShellSelect.node,

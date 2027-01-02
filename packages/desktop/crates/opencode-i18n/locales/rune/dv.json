@@ -278,5 +278,14 @@
   "rune.sections.addTo": "ސެކްޝަނަށް އިތުރުކުރޭ",
   "rune.sidebar.unsentDraft": "ނުފޮނުވި ޑްރާފްޓް",
   "rune.settings.appearance.row.screenReader.title": "ސްކްރީން ރީޑަރ",
-  "rune.settings.appearance.row.screenReader.description": "ޗެޓްގެ ހާލަތު އިއުލާނުކޮށް ސްކްރީން ރީޑަރ ސަޕޯޓް ހުޅުވާލާ، ނުވަތަ އޮޓޮމެޓިކުން ދެނެގަނޭ"
+  "rune.settings.appearance.row.screenReader.description": "ޗެޓްގެ ހާލަތު އިއުލާނުކޮށް ސްކްރީން ރީޑަރ ސަޕޯޓް ހުޅުވާލާ، ނުވަތަ އޮޓޮމެޓިކުން ދެނެގަނޭ",
+  "rune.overview.review": "މުރާޖާއަށް ތައްޔާރު",
+  "rune.overview.artifacts": "އެންމެ ފަހުގެ ނަތީޖާތައް",
+  "rune.overview.finished": "ނިމިއްޖެ، އަދި ހުޅުވާފައެއް ނެތް",
+  "rune.thread.work": "މަސައްކަތް",
+  "rune.composer.loop": "ލޫޕް",
+  "rune.thread.messaged": "މެސެޖު ލިބޭ ފަރާތް",
+  "rune.thread.from": "ފޮނުވީ",
+  "rune.thread.view": "ތްރެޑް ބައްލަވާ",
+  "rune.thread.viewChat": "ޗެޓް ބައްލަވާ"
 }

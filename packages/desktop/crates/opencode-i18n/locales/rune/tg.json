@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Илова кардан ба бахш",
   "rune.sidebar.unsentDraft": "Сиёҳнависи нафиристода",
   "rune.settings.appearance.row.screenReader.title": "Хонандаи экран",
-  "rune.settings.appearance.row.screenReader.description": "Эълон кардани ҳолати чат ва фаъолсозии дастгирии хонандаи экран, ё муайянкунии худкор"
+  "rune.settings.appearance.row.screenReader.description": "Эълон кардани ҳолати чат ва фаъолсозии дастгирии хонандаи экран, ё муайянкунии худкор",
+  "rune.overview.review": "Барои баррасӣ омода",
+  "rune.overview.artifacts": "Натиҷаҳои охирин",
+  "rune.overview.finished": "Анҷом ёфт, ҳанӯз кушода нашудааст",
+  "rune.thread.work": "Кор",
+  "rune.composer.loop": "Давр",
+  "rune.thread.messaged": "Паём ба",
+  "rune.thread.from": "Аз",
+  "rune.thread.view": "Дидани ришта",
+  "rune.thread.viewChat": "Дидани чат"
 }

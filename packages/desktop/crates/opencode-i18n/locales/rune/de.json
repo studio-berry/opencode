@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Zu Abschnitt hinzufügen",
   "rune.sidebar.unsentDraft": "Nicht gesendeter Entwurf",
   "rune.settings.appearance.row.screenReader.title": "Screenreader",
-  "rune.settings.appearance.row.screenReader.description": "Chat-Status ansagen und Screenreader-Unterstützung aktivieren oder automatisch erkennen"
+  "rune.settings.appearance.row.screenReader.description": "Chat-Status ansagen und Screenreader-Unterstützung aktivieren oder automatisch erkennen",
+  "rune.overview.review": "Bereit zur Prüfung",
+  "rune.overview.artifacts": "Neueste Artefakte",
+  "rune.overview.finished": "Fertig, noch nicht geöffnet",
+  "rune.thread.work": "Arbeit",
+  "rune.composer.loop": "Schleife",
+  "rune.thread.messaged": "Nachricht an",
+  "rune.thread.from": "Von",
+  "rune.thread.view": "Thread anzeigen",
+  "rune.thread.viewChat": "Chat anzeigen"
 }

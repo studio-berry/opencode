@@ -83,6 +83,11 @@ export interface Store extends Reader {
 }
 
 export interface Options {
+  /**
+   * The project id of a record created by this call. An existing record keeps its own (`store.projectId`), whatever
+   * this names: OpenCode's id for a project changes when its origin remote does or its folder moves, and the record's
+   * refs and chain are hashed with the one it was created under.
+   */
   readonly projectId: string
   /**
    * The hash algorithm of a record created by this call; SHA-256 when left out. An existing record keeps its own, and
@@ -114,15 +119,14 @@ export function open(directory: string, options: Options): Store {
   fs.mkdirSync(layout.root, { recursive: true })
   const swept = Blobs.sweep(layout)
   const busyTimeoutMs = options.busyTimeoutMs ?? BUSY_TIMEOUT_MS
-  const db = Tables.openWriter(
+  const { db, projectId, algorithm } = Tables.openWriter(
     layout.database,
     options.projectId,
     busyTimeoutMs,
     options.algorithm,
     options.preferAlgorithm,
   )
-  const opened = read(db, layout, options.projectId, Tables.algorithmOf(db))
-  const algorithm = opened.reader.algorithm
+  const opened = read(db, layout, projectId, algorithm)
   // Small blobs admitted and not yet committed, by digest.
   const held = new Map<string, Uint8Array>()
   return {
@@ -136,7 +140,7 @@ export function open(directory: string, options: Options): Store {
     },
     commit: (request) => {
       opened.assertOpen()
-      return commit(db, layout, opened.cache, held, options.projectId, algorithm, busyTimeoutMs, request)
+      return commit(db, layout, opened.cache, held, projectId, algorithm, busyTimeoutMs, request)
     },
   }
 }

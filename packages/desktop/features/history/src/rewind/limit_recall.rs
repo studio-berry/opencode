@@ -54,7 +54,7 @@ fn recall_step_failure(host: &mut dyn RewindHost, session: &str, ty: &str, assis
             match item {
                 Message::Note { .. } | Message::Compaction(_) => return None,
                 Message::Notice(n)
-                    if matches!(n.kind, NoticeKind::Idle(_) | NoticeKind::Restart | NoticeKind::Finished(_) | NoticeKind::Job { .. }) =>
+                    if matches!(n.kind, NoticeKind::Idle(_) | NoticeKind::Restart | NoticeKind::Finished(_) | NoticeKind::Job { .. } | NoticeKind::Message(_)) =>
                 {
                     return None;
                 }

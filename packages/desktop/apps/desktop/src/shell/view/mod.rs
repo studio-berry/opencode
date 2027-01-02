@@ -41,6 +41,7 @@ mod settings_window;
 pub(crate) mod server_unavailable;
 pub(crate) mod sidebar;
 pub(crate) mod splash;
+pub(crate) mod status_icon;
 pub(crate) mod tab_strip;
 pub(crate) mod tab_preview;
 mod titlebar;
@@ -568,6 +569,7 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, zoom: f32) -> El {
         }
         let panel_body = draft_handoff(s, panel_body)
             .child(if s.settings_open() { settings_region(s, p, settings_sz) } else { match &*s.route {
+                Route::Home if home_needs_panel && crate::shell::overview::shown(s) => crate::shell::overview::region(s, p, panel_sz.0),
                 Route::Home if home_needs_panel => home_region(
                     s,
                     p,
@@ -649,16 +651,16 @@ fn shell(s: &App, p: &Pal, cx: &mut Cx<App>, zoom: f32) -> El {
     if let Some(dock) = dock {
         // Keep pin/motion/paint_contained on a thin wrapper so `bottom-dock`'s `region_with`
         // placeholder stays unmodified for Rune's `same_root_el` flattened-node reuse.
-        let wrap_spring = if sw {
-            Spring::NONE
-        } else {
-            crate::panels::view::SIDE_SPRING
-        };
-        let wrap = col()
+        let reduced = sw || *s.appearance_state.reduced_motion;
+        let wrap_spring = if reduced { Spring::NONE } else { crate::panels::view::SIDE_SPRING };
+        let mut wrap = col()
             .key("bottom-dock-wrap")
             .motion(wrap_spring)
             .paint_contained(main)
             .child(dock);
+        if reduced {
+            wrap = wrap.transition(rune::Transition::none());
+        }
         root = root.child(hide_covered(pin_to_main(s, wrap, live_main_w, measured_w, w, None, 0.0)));
     }
     // A plugin's cover over a tab whose server isn't ready (`PluginServerCover`): framed as the

@@ -3,6 +3,7 @@ import { Context, Deferred, Effect, Exit, Fiber, Layer, Schema, Scope, Stream } 
 import { AIError, StreamEvent } from "@opencode/ai/effect"
 import { ChatCompletions } from "@opencode/ai/apis"
 import { TestLLM } from "../../ai/test/lib/testing"
+import { execFileSync } from "node:child_process"
 import path from "path"
 import { Money } from "@opencode/schema/money"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
@@ -134,6 +135,7 @@ const subagentPluginSupervisor = makeLocationNode({
     Model.node,
     Permission.node,
     Session.node,
+    SessionStore.node,
     Job.node,
     SubagentJob.node,
     Tool.node,
@@ -745,6 +747,71 @@ describe("SubagentTool", () => {
     ),
   )
 
+  productionIt.live("starts work, plan and loop threads for the orchestrator only", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          for (const args of [
+            ["init", "-q"],
+            ["-c", "user.name=t", "-c", "user.email=t@test", "commit", "-qm", "base", "--allow-empty"],
+          ])
+            execFileSync("git", args, { cwd: dir.path })
+          yield* Effect.promise(() =>
+            Bun.write(path.join(dir.path, "opencode.json"), JSON.stringify({ experimental: { loop_mode: true } })),
+          )
+          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+          const sessions = yield* Session.Service
+          const orchestrator = Agent.ID.make("orchestrator")
+          const parent = yield* sessions.create({ location, model: parentModel, agent: orchestrator })
+          const locations = yield* LocationServiceMap.Service
+          yield* Plugin.Service.use((plugins) => plugins.awaitActivation).pipe(Effect.provide(locations.get(location)))
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(location)))
+          const start = (agent: string, prompt: string, caller = orchestrator, sessionID?: Session.ID) =>
+            executeTool(registry, {
+              sessionID: parent.id,
+              ...toolIdentity,
+              agent: caller,
+              call: {
+                type: "tool-call",
+                id: `call-${agent}-${caller}`,
+                name: SubagentTool.name,
+                input: { agent, description: `${agent} thread`, prompt, ...(sessionID ? { sessionID } : {}) },
+              },
+            })
+
+          expect(yield* start("build", "nested", Agent.ID.make("build"))).toMatchObject({
+            status: "error",
+            error: { message: "Agent build cannot run as a subagent" },
+          })
+          expect(yield* start("orchestrator", "itself")).toMatchObject({ status: "error" })
+          const plan = outputSessionID((yield* start("plan", "plan it")).metadata)
+          expect(yield* sessions.get(plan)).toMatchObject({ parentID: parent.id, agent: "plan", model: parentModel })
+          // An approved plan goes on as work in the same thread.
+          yield* start("build", "do it", orchestrator, plan)
+          expect(yield* sessions.get(plan)).toMatchObject({ agent: "build" })
+
+          const loop = outputSessionID((yield* start("loop", "Watch the loss and lower it")).metadata)
+          expect(yield* sessions.get(loop)).toMatchObject({ parentID: parent.id, agent: "loop", model: parentModel })
+          expect(
+            (yield* sessions.inbox(loop)).some(
+              (item) => item.type === "synthetic" && item.payload.text.includes("Goal: Watch the loss and lower it"),
+            ),
+          ).toBe(true)
+
+          // The user's own /loop leaves the chat with the orchestrator too, and a quick loop stays in the chat.
+          yield* sessions.command({ sessionID: parent.id, command: "loop", text: "Cut the build time" })
+          expect(yield* sessions.get(parent.id)).toMatchObject({ agent: "orchestrator" })
+          const threads = (yield* sessions.list({ parentID: parent.id })).data
+          // It runs on the chat's model, as a loop the orchestrator starts does.
+          expect(threads.find((thread) => thread.title === "Cut the build time")).toMatchObject({ model: parentModel })
+          expect(threads).toHaveLength(3)
+          yield* sessions.command({ sessionID: parent.id, command: "loop", text: "watch the deploy" })
+          expect((yield* sessions.list({ parentID: parent.id })).data).toHaveLength(3)
+        }),
+      ),
+    ),
+  )
+
   it.live("rejects unrelated children and switches agents on continuation", () =>
     tmpdirScoped().pipe(
       Effect.flatMap((dir) =>
@@ -890,6 +957,78 @@ describe("SubagentTool", () => {
           })
           const child = yield* sessions.get(outputSessionID(spawned.metadata))
           expect(child.model).toMatchObject({ id: Model.ID.make("plain"), providerID: Provider.ID.make("test") })
+        }),
+      ),
+    ),
+  )
+
+  it.live("runs subagents on the parent's model at medium effort unless the task asks for another", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+          const sessions = yield* Session.Service
+          const ref = (providerID: string, id: string) =>
+            Model.Ref.make({ providerID: Provider.ID.make(providerID), id: Model.ID.make(id) })
+          const local = ref("lmstudio", "qwen")
+          const haiku = ref("anthropic", "claude-haiku-5-5")
+          yield* withSubagent(location)
+          const locations = yield* LocationServiceMap.Service
+          yield* Provider.Service.use((providers) =>
+            providers.transform((editor) =>
+              [local, haiku].forEach((model) => {
+                editor.update(model.providerID, (provider) => void (provider.activation = "enabled"))
+                editor.models.update(model.providerID, model.id, (info) => {
+                  if (model === haiku)
+                    info.variants = ["low", "medium", "high"].map((id) => ({ id: Model.VariantID.make(id) }))
+                })
+              }),
+            ),
+          ).pipe(Effect.provide(locations.get(location)))
+          yield* Agent.Service.use((agents) =>
+            agents.transform((editor) =>
+              editor.update(Agent.ID.make("general"), (agent) => void (agent.mode = "subagent")),
+            ),
+          ).pipe(Effect.provide(locations.get(location)))
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(location)))
+          const spawn = Effect.fnUntraced(function* (
+            from: Model.Ref,
+            options: { model?: string; effort?: string } = {},
+          ) {
+            const parent = yield* sessions.create({ location, model: from })
+            return yield* executeTool(registry, {
+              sessionID: parent.id,
+              ...toolIdentity,
+              call: {
+                type: "tool-call" as const,
+                id: `call-${from.id}-${JSON.stringify(options)}`,
+                name: SubagentTool.name,
+                input: {
+                  agent: "general",
+                  description: "work",
+                  prompt: "do this",
+                  sessionID: "",
+                  model: "",
+                  ...options,
+                },
+              },
+            })
+          })
+          const child = (spawned: { metadata?: unknown }) =>
+            sessions.get(outputSessionID(spawned.metadata as never)).pipe(Effect.map((session) => session.model))
+
+          expect(yield* child(yield* spawn(local))).toMatchObject(local)
+          // Another connected cloud provider takes no work, and the parent's own effort stays with the parent.
+          expect(yield* child(yield* spawn(parentModel))).toMatchObject(parentModel)
+          const high = Model.Ref.make({ ...haiku, variant: Model.VariantID.make("high") })
+          expect(yield* child(yield* spawn(high))).toEqual({ ...high, variant: Model.VariantID.make("medium") })
+          expect(yield* child(yield* spawn(haiku, { effort: "low" }))).toEqual({
+            ...haiku,
+            variant: Model.VariantID.make("low"),
+          })
+          // The agent's own choice of a cloud model isn't the user's.
+          const refused = yield* spawn(local, { model: "anthropic/claude-haiku-5-5" })
+          expect(JSON.stringify(refused)).toContain("This session runs on a local model")
         }),
       ),
     ),
@@ -1233,76 +1372,78 @@ describe("SubagentJob cancellation", () => {
     }),
   )
 
-  completionIt.live("strips the inherited persistent variant for OpenAI subagents while preserving ordinary variants", () =>
-    tmpdirScoped().pipe(
-      Effect.flatMap((dir) =>
-        Effect.gen(function* () {
-          const sessions = yield* Session.Service
-          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
-          const persistentParent = yield* sessions.create({
-            location,
-            model: Model.Ref.make({
-              providerID: Provider.ID.openai,
-              id: Model.ID.make("gpt-6.3-astra"),
-              variant: Model.VariantID.make("persistent"),
-            }),
-            title: "Persistent parent",
-          })
-          const highParent = yield* sessions.create({
-            location,
-            model: Model.Ref.make({
-              providerID: Provider.ID.openai,
-              id: Model.ID.make("gpt-6.3-astra"),
-              variant: Model.VariantID.make("high"),
-            }),
-            title: "High parent",
-          })
-          yield* withSubagent(location)
-          const locations = yield* LocationServiceMap.Service
-          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(location)))
-          const snapshot = yield* registry.snapshot()
+  completionIt.live(
+    "strips the inherited persistent variant for OpenAI subagents while preserving ordinary variants",
+    () =>
+      tmpdirScoped().pipe(
+        Effect.flatMap((dir) =>
+          Effect.gen(function* () {
+            const sessions = yield* Session.Service
+            const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+            const persistentParent = yield* sessions.create({
+              location,
+              model: Model.Ref.make({
+                providerID: Provider.ID.openai,
+                id: Model.ID.make("gpt-6.3-astra"),
+                variant: Model.VariantID.make("persistent"),
+              }),
+              title: "Persistent parent",
+            })
+            const highParent = yield* sessions.create({
+              location,
+              model: Model.Ref.make({
+                providerID: Provider.ID.openai,
+                id: Model.ID.make("gpt-6.3-astra"),
+                variant: Model.VariantID.make("high"),
+              }),
+              title: "High parent",
+            })
+            yield* withSubagent(location)
+            const locations = yield* LocationServiceMap.Service
+            const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(location)))
+            const snapshot = yield* registry.snapshot()
 
-          const fromPersistent = yield* snapshot.execute({
-            sessionID: persistentParent.id,
-            agent: Agent.defaultID,
-            messageID: SessionMessage.ID.create(),
-            call: {
-              type: "tool-call",
-              id: "call-sub-persistent",
-              name: SubagentTool.name,
-              input: { agent: "fallback", description: "sub from persistent", prompt: "review" },
-            },
-          })
-          const persistentChild = yield* sessions.get(outputSessionID(fromPersistent.metadata))
-          expect(persistentChild.model).toEqual(
-            Model.Ref.make({
-              providerID: Provider.ID.openai,
-              id: Model.ID.make("gpt-6.3-astra"),
-              variant: Model.VariantID.make("default"),
-            }),
-          )
+            const fromPersistent = yield* snapshot.execute({
+              sessionID: persistentParent.id,
+              agent: Agent.defaultID,
+              messageID: SessionMessage.ID.create(),
+              call: {
+                type: "tool-call",
+                id: "call-sub-persistent",
+                name: SubagentTool.name,
+                input: { agent: "fallback", description: "sub from persistent", prompt: "review" },
+              },
+            })
+            const persistentChild = yield* sessions.get(outputSessionID(fromPersistent.metadata))
+            expect(persistentChild.model).toEqual(
+              Model.Ref.make({
+                providerID: Provider.ID.openai,
+                id: Model.ID.make("gpt-6.3-astra"),
+                variant: Model.VariantID.make("default"),
+              }),
+            )
 
-          const fromHigh = yield* snapshot.execute({
-            sessionID: highParent.id,
-            agent: Agent.defaultID,
-            messageID: SessionMessage.ID.create(),
-            call: {
-              type: "tool-call",
-              id: "call-sub-high",
-              name: SubagentTool.name,
-              input: { agent: "fallback", description: "sub from high", prompt: "review" },
-            },
-          })
-          const highChild = yield* sessions.get(outputSessionID(fromHigh.metadata))
-          expect(highChild.model).toEqual(
-            Model.Ref.make({
-              providerID: Provider.ID.openai,
-              id: Model.ID.make("gpt-6.3-astra"),
-              variant: Model.VariantID.make("high"),
-            }),
-          )
-        }),
+            const fromHigh = yield* snapshot.execute({
+              sessionID: highParent.id,
+              agent: Agent.defaultID,
+              messageID: SessionMessage.ID.create(),
+              call: {
+                type: "tool-call",
+                id: "call-sub-high",
+                name: SubagentTool.name,
+                input: { agent: "fallback", description: "sub from high", prompt: "review" },
+              },
+            })
+            const highChild = yield* sessions.get(outputSessionID(fromHigh.metadata))
+            expect(highChild.model).toEqual(
+              Model.Ref.make({
+                providerID: Provider.ID.openai,
+                id: Model.ID.make("gpt-6.3-astra"),
+                variant: Model.VariantID.make("high"),
+              }),
+            )
+          }),
+        ),
       ),
-    ),
   )
 })

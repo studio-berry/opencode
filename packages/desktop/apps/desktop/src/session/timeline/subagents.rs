@@ -352,7 +352,7 @@ pub mod reply {
 
     pub fn esc(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         let m = ev.mods;
-        ev.key == Key::Escape && !m.cmd && !m.ctrl && !m.alt && !m.shift && s.subagent_page().is_some() && s.open_parent(tx)
+        ev.key == Key::Escape && !m.cmd && !m.ctrl && !m.alt && !m.shift && s.subagent_page().is_some_and(opencode_kit::model::SessionInfo::is_helper) && s.open_parent(tx)
     }
 
     pub fn status_line(s: &App, p: &Pal, id: &str) -> Option<El> {

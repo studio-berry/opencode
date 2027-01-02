@@ -764,7 +764,7 @@ describe("the research agents' permissions", () => {
     ])
   })
 
-  test("Sonnet 5.5 leads, Haiku 5.5 reads and writes, and the small tier criticizes and reviews", () => {
+  test("name no model of their own: the session's model and core's tiers decide", () => {
     const agents = new Map<string, { model?: unknown; permissions: unknown[] }>()
     const editor = {
       get: (id: string) => agents.get(id),
@@ -776,12 +776,10 @@ describe("the research agents' permissions", () => {
     }
     Agents.install(editor as never, "/work/project")
     expect(agents.has("orchestrator")).toBe(false)
-    // Another family than the Claude tiers checks their work; core's tiers may swap it.
-    expect(agents.get("critic")?.model).toEqual({ id: "mimo-v2.6-flash", providerID: "opencode-go" })
-    expect(agents.get("reviewer")?.model).toEqual({ id: "mimo-v2.6-flash", providerID: "opencode-go" })
-    expect(agents.get("research")?.model).toEqual({ id: "claude-sonnet-5-5", providerID: "anthropic" })
-    expect(agents.get("reader")?.model).toEqual({ id: "claude-haiku-5-5", providerID: "anthropic" })
-    expect(agents.get("writer")?.model).toEqual({ id: "claude-haiku-5-5", providerID: "anthropic" })
+    for (const id of ["research", "reader", "critic", "writer", "reviewer"]) {
+      expect(agents.has(id)).toBe(true)
+      expect(agents.get(id)?.model).toBeUndefined()
+    }
   })
 
   test("make the orchestrator the lead researcher, and let readers and critics message it", () => {

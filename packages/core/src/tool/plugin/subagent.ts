@@ -10,9 +10,12 @@ import { Config } from "../../config.js"
 import { Job } from "../../job.js"
 import { Model } from "../../model.js"
 import { Permission } from "../../permission.js"
+import { LoopModel } from "../../plugin/loop/model.js"
 import { OrchestratorPlugin } from "../../plugin/orchestrator.js"
+import { ThreadMessage } from "../../plugin/thread-message.js"
 import { Session } from "../../session.js"
 import { SessionSchema } from "../../session/schema.js"
+import { SessionStore } from "../../session/store.js"
 import { SubagentDepth } from "../../session/subagent-depth.js"
 import { SubagentJob } from "../../session/subagent-job.js"
 
@@ -40,6 +43,9 @@ export const Input = Schema.Struct({
     description:
       'NEVER set this unless the user explicitly asks for a particular model or variant. It must be a chat model; image and decision models can\'t run subagents. The value is written as "providerID/modelID", or "providerID/modelID#variant" to include a variant, or "small" for the configured small model. Do not guess the ID: look the model up with the models tool, filtering to your own provider first.',
   }),
+  effort: Schema.optionalKey(Schema.Literals(OrchestratorPlugin.EFFORTS)).annotate({
+    description: OrchestratorPlugin.EFFORT_DESCRIPTION,
+  }),
   sessionID: Schema.optionalKey(SessionSchema.ID).annotate({
     description: "Send a follow-up to an existing subagent, running or finished. Omit to start a new one.",
   }),
@@ -62,6 +68,7 @@ export const Plugin = {
   id: "opencode.tool.subagent",
   effect: Effect.fn("SubagentTool.Plugin")(function* (ctx: Context) {
     const sessions = yield* Session.Service
+    const store = yield* SessionStore.Service
     const jobs = yield* Job.Service
     const agents = yield* Agent.Service
     const config = yield* Config.Service
@@ -70,13 +77,22 @@ export const Plugin = {
     const subagents = yield* SubagentJob.Service
 
     // Fork-only: "small" names the small tier (`experimental.small_model`), as `experimental.agent_tiers` does.
-    const resolveModel = (input: string) =>
+    const resolveModel = (input: string, from: Model.Ref | undefined) =>
       input === OrchestratorPlugin.SMALL_TIER
         ? Effect.flatMap(config.entries(), (entries) => {
-            const ref = OrchestratorPlugin.small(Config.latest(entries, "experimental")?.small_model)
-            return resolveModelRef(models, `${ref.providerID}/${ref.id}`)
+            const configured = Config.latest(entries, "experimental")?.small_model
+            if (configured === undefined)
+              return Effect.fail(
+                new ToolFailure({
+                  message:
+                    'No small model is configured. Omit model to use your own, or set "experimental.small_model".',
+                }),
+              )
+            const ref = OrchestratorPlugin.small(configured)
+            // A small model the user set in config is their selection, whatever the session runs on.
+            return resolveModelRef(models, `${ref.providerID}/${ref.id}`, undefined)
           })
-        : resolveModelRef(models, input)
+        : resolveModelRef(models, input, from)
 
     yield* ctx.tool
       .transform((editor) =>
@@ -106,7 +122,8 @@ export const Plugin = {
                 })
               const agent = yield* agents.resolve(input.agent)
               if (agent === undefined) return yield* new ToolFailure({ message: `Unknown agent: ${input.agent}` })
-              if (agent.mode === "primary")
+              // Fork-only: the orchestrator also starts threads on the primary agents it lists.
+              if (!OrchestratorPlugin.startable(agent, context.agent))
                 return yield* new ToolFailure({ message: `Agent ${input.agent} cannot run as a subagent` })
               yield* permission
                 .assert({
@@ -142,32 +159,30 @@ export const Plugin = {
                 return yield* new ToolFailure({
                   message: `Session ${existing.id} is a closed Code Mode agent() child and can't be continued. Start a new subagent instead (omit sessionID).`,
                 })
-              const override = input.model === undefined ? undefined : yield* resolveModel(input.model)
-              // The agent's own model only while its provider can serve it: an agent defaulted to a provider the user
-              // has not connected, such as the research agents' Anthropic models, runs on the parent's model instead.
+              // A session that never named a model keeps its subagents on the one its last step ran on.
+              const from = parent.model ?? (yield* store.lastModel(parent.id))
+              const override = input.model === undefined ? undefined : yield* resolveModel(input.model, from)
               const available = yield* models.available()
-              const serves = (ref: { readonly providerID: string; readonly id: string }) =>
-                available.some((item) => item.providerID === ref.providerID && item.id === ref.id)
-              // Fork-only: an agent on the small tier whose provider is not connected takes the deep subagent tier (1),
-              // where it ran before the small tier existed, rather than the parent's (often the lead's) bigger model.
-              const tiered = yield* Effect.map(config.entries(), (entries) =>
-                OrchestratorPlugin.models(Config.latest(entries, "experimental")),
-              )
-              const own =
-                agent.model === undefined
-                  ? undefined
-                  : serves(agent.model)
-                    ? agent.model
-                    : agent.model.providerID === tiered.small.providerID &&
-                        agent.model.id === tiered.small.id &&
-                        serves(tiered[1])
-                      ? tiered[1]
-                      : undefined
+              const own = OrchestratorPlugin.ownModel({
+                agent,
+                available,
+                experimental: Config.latest(yield* config.entries(), "experimental"),
+              })
               // Continuing with a different agent switches the child, mirroring create semantics
               // where an explicit model wins over the agent's configured model, which wins over the inherited one.
               if (existing !== undefined) {
                 const switched = existing.agent !== agent.id
-                const model = override ?? (switched ? own : undefined)
+                const named = override ?? (switched ? own : undefined)
+                const current = existing.model ?? (yield* store.lastModel(existing.id))
+                const model =
+                  named === undefined && input.effort === undefined
+                    ? undefined
+                    : OrchestratorPlugin.subagentModel({
+                        named,
+                        parent: current,
+                        available,
+                        effort: input.effort,
+                      })
                 yield* Effect.all([
                   switched ? sessions.switchAgent({ sessionID: existing.id, agent: agent.id }) : Effect.void,
                   model === undefined ? Effect.void : sessions.switchModel({ sessionID: existing.id, model }),
@@ -178,12 +193,12 @@ export const Plugin = {
                 )
               }
 
-              // A subagent is an independent conversation; don't implicitly inherit persistent reasoning.
-              const inherited =
-                parent.model?.variant === "persistent"
-                  ? Model.Ref.make({ id: parent.model.id, providerID: parent.model.providerID })
-                  : parent.model
-              const model = override ?? own ?? inherited
+              const model = OrchestratorPlugin.subagentModel({
+                named: override ?? own,
+                parent: from,
+                available,
+                effort: input.effort,
+              })
               const child =
                 existing ??
                 (yield* sessions
@@ -213,20 +228,55 @@ export const Plugin = {
                 ((yield* sessions.active).has(existing.id) || (yield* jobs.get(existing.id))?.status === "running")
               yield* context.progress({ sessionID: child.id, status: "running" })
 
-              yield* sessions
-                .prompt({
-                  sessionID: child.id,
-                  text:
-                    existing === undefined
-                      ? ["You are a subagent spawned by another session.", input.prompt].join("\n")
-                      : input.prompt,
-                  ...(running ? {} : { resume: false }),
-                })
-                .pipe(
-                  Effect.mapError(
-                    (error) => new ToolFailure({ message: `Failed to prompt subagent: ${child.id}`, error }),
-                  ),
-                )
+              // Fork-only: a loop is more than its agent, so a thread that becomes one starts through `/loop`.
+              const loop = agent.id === "loop" && existing?.agent !== agent.id
+              if (loop)
+                yield* sessions
+                  .command({ sessionID: child.id, command: "loop", text: LoopModel.goalText(input.prompt) })
+                  .pipe(
+                    Effect.tapError(() =>
+                      existing === undefined ? sessions.remove(child.id).pipe(Effect.ignore) : Effect.void,
+                    ),
+                    Effect.mapError(
+                      (error) => new ToolFailure({ message: `Failed to start the loop: ${error.message}`, error }),
+                    ),
+                  )
+
+              // Fork-only: the user reads a thread, so what the orchestrator writes there is marked as its own.
+              const steer =
+                existing !== undefined &&
+                context.agent === OrchestratorPlugin.ID &&
+                OrchestratorPlugin.THREADS.has(agent.id)
+              if (!loop && steer)
+                yield* sessions
+                  .synthetic({
+                    sessionID: child.id,
+                    ...ThreadMessage.make(
+                      { sessionID: parent.id, title: parent.title, agent: context.agent, message: input.prompt },
+                      { steer },
+                    ),
+                    ...(running ? {} : { resume: false }),
+                  })
+                  .pipe(
+                    Effect.mapError(
+                      (error) => new ToolFailure({ message: `Failed to message thread: ${child.id}`, error }),
+                    ),
+                  )
+              if (!loop && !steer)
+                yield* sessions
+                  .prompt({
+                    sessionID: child.id,
+                    text:
+                      existing === undefined
+                        ? ["You are a subagent spawned by another session.", input.prompt].join("\n")
+                        : input.prompt,
+                    ...(running ? {} : { resume: false }),
+                  })
+                  .pipe(
+                    Effect.mapError(
+                      (error) => new ToolFailure({ message: `Failed to prompt subagent: ${child.id}`, error }),
+                    ),
+                  )
 
               const recovery = {
                 kind: "subagent" as const,
@@ -268,7 +318,7 @@ export const Plugin = {
         const available = (yield* agents.list())
           .filter(
             (agent) =>
-              agent.mode !== "primary" &&
+              OrchestratorPlugin.startable(agent, event.agent) &&
               !agent.hidden &&
               Permission.evaluate(name, agent.id, selected.permissions).effect !== "deny",
           )
@@ -294,8 +344,9 @@ export const Plugin = {
 export const resolveModelRef = Effect.fn("SubagentTool.resolveModel")(function* (
   models: Model.Interface,
   input: string,
+  from?: Model.Ref,
 ) {
-  return yield* Model.resolveRef(models, input).pipe(
+  return yield* Model.resolveRef(models, input, from).pipe(
     Effect.mapError((error) => new ToolFailure({ message: error.reason })),
   )
 })

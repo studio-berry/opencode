@@ -30,6 +30,7 @@ import { Location } from "./location.js"
 import { CodeModeRepl } from "./codemode/repl.js"
 import { LocationLifecycle } from "./location-lifecycle.js"
 import { FileAccess } from "./file-access.js"
+import { ModelRefresh } from "./model-refresh.js"
 import { ModelResolver } from "./model-resolver.js"
 import { Mcp } from "./mcp/index.js"
 import { Permission } from "./permission.js"
@@ -88,6 +89,7 @@ const nodes = [
   Plugin.node,
   PluginHooks.node,
   ProviderRefresh.node,
+  ModelRefresh.node,
   InstancePlugins.node,
   PluginSupervisor.node,
   WorktreeStrategies.node,

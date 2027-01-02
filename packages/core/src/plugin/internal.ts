@@ -113,13 +113,14 @@ import { WebSearchTool } from "../tool/plugin/websearch.js"
 import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
-import BrowserPlugin from "@opencode/plugin-browser"
-import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
-import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
+import { BrowsePlugin } from "./browse.js"
+import { ChecklistPlugin } from "./checklist.js"
 import { CommandPlugin } from "./command.js"
 import { IdentityPlugin } from "./identity.js"
 import { OrchestratorPlugin } from "./orchestrator.js"
+import { ThreadsPlugin } from "./threads.js"
 import { LoopPlugin } from "./loop.js"
+import { GoalPlugin } from "./goal.js"
 import { ForkNoticePlugin } from "./fork-notice.js"
 import { HomeMemoryPlugin } from "./home-memory.js"
 import { PlanPlugin } from "./plan.js"
@@ -150,7 +151,6 @@ const nodes = [
   App.node,
   Artifact.node,
   AppProcess.node,
-  BrowserTunnelGateway.node,
   BlobStore.node,
   ClaudeWebSearch.node,
   CodeModeAgents.node,
@@ -171,6 +171,7 @@ const nodes = [
   Flag.node,
   Formatter.node,
   Generate.node,
+  GoalPlugin.locksNode,
   LocationWatcherPolicy.node,
   FileSystem.node,
   FSUtil.node,
@@ -279,24 +280,43 @@ const Delivery = {
   }),
 }
 
+// Fork-only: loop mode replaces upstream's GoalPlugin only while the opt-in `loop_mode` flag is on. Exactly one of the
+// two serves the goal RPC.
+const Loop = {
+  id: LoopPlugin.Plugin.id,
+  effect: Effect.fn("LoopPlugin")(function* (ctx: PluginContext) {
+    if (!(yield* Flag.enabled("loop_mode"))) return
+    yield* LoopPlugin.Plugin.effect(ctx)
+  }),
+}
+
+const Goal = {
+  id: GoalPlugin.Plugin.id,
+  effect: Effect.fn("GoalPlugin")(function* (ctx: PluginContext) {
+    if (yield* Flag.enabled("loop_mode")) return
+    yield* GoalPlugin.Plugin.effect(ctx)
+  }),
+}
+
 const pre = [
   ToolInputRepairPlugin.Plugin,
   ConfigObservers.worktree,
   ConfigMcpPlugin.Plugin,
+  BrowsePlugin.Plugin,
   McpCodeModeDefaultsPlugin.Plugin,
   WellKnownPlugin.Plugin,
   VcsGitPlugin.Plugin,
   AgentPlugin.Plugin,
   // Fork-only: makes the orchestrator the default agent and adds message_parent.
   OrchestratorPlugin.Plugin,
-  // Fork-only: loop mode, an OpenResearch-style experiment loop (loop.ts).
-  LoopPlugin.Plugin,
+  // Fork-only: loop mode, an experiment loop (loop.ts), behind the opt-in `loop_mode` flag.
+  Loop,
   ForkNoticePlugin.Plugin,
   HomeMemoryPlugin.Plugin,
   PlanPlugin.Plugin,
   CommandPlugin.Plugin,
-  // Fork-only: upstream GoalPlugin (goal.ts, kept unedited) is not registered. Loop mode supersedes it: /goal starts
-  // a quick loop, and loop serves the Goal RPC that the goal pill reads.
+  // Upstream's GoalPlugin, unless loop mode is on (see Goal above).
+  Goal,
   Delivery,
   SkillPlugin.Plugin,
   VcsHgPlugin.Plugin,
@@ -330,8 +350,12 @@ const pre = [
   ShellTool.Plugin,
   SkillTool.Plugin,
   SubagentTool.Plugin,
+  // Fork-only: threads of one chat list and message each other.
+  ThreadsPlugin.Plugin,
   CodeModeAgentsPlugin.Plugin,
   TodoTool.Plugin,
+  // Fork-only: the task checklist clients show. After TodoTool, whose tool it replaces.
+  ChecklistPlugin.Plugin,
   WebSearchTool.Plugin,
   WriteTool.Plugin,
   Research,
@@ -351,7 +375,6 @@ const post = [
   ConfigInstructionPlugin.Plugin,
   ConfigReferencePlugin.Plugin,
   ConfigAgentPlugin.Plugin,
-  BrowserPlugin,
   ConfigCommandPlugin.Plugin,
   ConfigObservers.compaction,
   ConfigFormatterPlugin.Plugin,
@@ -379,20 +402,12 @@ export const guarded: ReadonlySet<string> = new Set([OpencodePlugin.id, ConfigPo
 export const list = Effect.fn("PluginInternal.list")(function* () {
   // Capture only services; activation supplies the child Scope and batching context.
   const context = Context.pick(...nodes.map((node) => node.service))(yield* Effect.context<Requirements>())
-  const gateway = Context.get(context, BrowserTunnelGateway.Service)
-  const flags = Context.get(context, Flag.Service)
-  const browserContext = Context.add(
-    context,
-    BrowserTunnelHost.Reference,
-    gateway.hostForLocation(flags.enabled("browser_stream_tunnel")),
-  )
   const resolve = (plugins: readonly InternalPlugin[]) =>
     plugins.map(
       (plugin) =>
         ({
           id: plugin.id,
-          effect: (host) =>
-            plugin.effect(host).pipe(Effect.provide(plugin.id === BrowserPlugin.id ? browserContext : context)),
+          effect: (host) => plugin.effect(host).pipe(Effect.provide(context)),
           revision: "internal",
           source: { type: "builtin" },
         }) satisfies Generation,

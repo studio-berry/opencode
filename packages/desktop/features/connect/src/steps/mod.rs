@@ -76,6 +76,8 @@ pub(crate) fn connection_groups_ref<'a>(host: &'a dyn ConnectHost, id: &str) -> 
     if infos.is_empty() && models.iter().any(|m| m.provider() == id) {
         infos.push(Cow::Owned(ProviderInfo { id: id.to_owned(), name: crate::provider_name(host, id), integration: None }));
     }
+    // Enter takes the first model listed, so a connection that brings OpenCode Go starts on Go's.
+    infos.sort_by_key(|p| p.id != "opencode-go");
     infos
         .into_iter()
         .filter_map(|p| {
@@ -85,7 +87,7 @@ pub(crate) fn connection_groups_ref<'a>(host: &'a dyn ConnectHost, id: &str) -> 
         .collect()
 }
 
-/// The providers a connection to `id` brings and their models, in the server's order.
+/// The providers a connection to `id` brings, OpenCode Go first, and their models in the server's order.
 pub fn connection_groups(host: &dyn ConnectHost, id: &str) -> Vec<(ProviderInfo, Vec<Model>)> {
     connection_groups_ref(host, id)
         .into_iter()

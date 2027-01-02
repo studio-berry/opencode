@@ -403,5 +403,14 @@
   "rune.sections.addTo": "ကဏ္ဍသို့ ထည့်ရန်",
   "rune.sidebar.unsentDraft": "မပို့ရသေးသော မူကြမ်း",
   "rune.settings.appearance.row.screenReader.title": "မျက်နှာပြင်ဖတ်စက်",
-  "rune.settings.appearance.row.screenReader.description": "ချတ်အခြေအနေကို ကြေညာပြီး မျက်နှာပြင်ဖတ်စက် ပံ့ပိုးမှုကို ဖွင့်ပါ သို့မဟုတ် အလိုအလျောက် ရှာဖွေပါ"
+  "rune.settings.appearance.row.screenReader.description": "ချတ်အခြေအနေကို ကြေညာပြီး မျက်နှာပြင်ဖတ်စက် ပံ့ပိုးမှုကို ဖွင့်ပါ သို့မဟုတ် အလိုအလျောက် ရှာဖွေပါ",
+  "rune.overview.review": "ပြန်လည်စစ်ဆေးရန် အသင့်",
+  "rune.overview.artifacts": "လတ်တလော ရလဒ်များ",
+  "rune.overview.finished": "ပြီးပါပြီ၊ မဖွင့်ရသေးပါ",
+  "rune.thread.work": "အလုပ်",
+  "rune.composer.loop": "ကွင်းဆက်",
+  "rune.thread.messaged": "လက်ခံသူ",
+  "rune.thread.from": "ပေးပို့သူ",
+  "rune.thread.view": "စာတွဲကို ကြည့်ရန်",
+  "rune.thread.viewChat": "ချတ်ကို ကြည့်ရန်"
 }

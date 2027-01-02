@@ -402,6 +402,7 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx) -> bool {
 /// A new profile's first window, on Home with no tabs and only the built-in sidecar server:
 /// Desktop's first launch (`lifecycle/onboarding.ts`, `renderer/onboarding/index.tsx`) makes
 /// `Documents/Default Project`, adds it as a project, and opens a new session draft there.
+/// The setup that asks where models run then opens over the draft, once.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn first_launch(s: &mut App, tx: &mut Tx) {
     if !eligible_for_onboarding(s) {
@@ -489,6 +490,7 @@ pub(crate) fn first_launch(s: &mut App, tx: &mut Tx) {
                     if crate::auto_focus_composer(tx) {
                         s.composer.focused = true;
                     }
+                    crate::connect::setup::open(s, tx);
                     crate::view::splash::onboarding_settled(s, tx);
                 }
                 Err(err) => {

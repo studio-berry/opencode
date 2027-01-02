@@ -24,6 +24,10 @@ export const MAX_REPAIRS = 2
 /** Continuations without any change to the loop before it pauses. */
 export const MAX_STALLS = 3
 export const MAX_REPLICATES = 5
+/** A retest runs each version at least this often, whatever the contract says: one run each cannot show noise. */
+export const MIN_RETEST_REPLICATES = 3
+/** Batches a retest may take: a second one only when the first is too close to call. */
+export const MAX_RETEST_BATCHES = 2
 /** Objective loops: the backstop on reviewer rounds, as upstream /goal's MAX_ROUNDS. */
 export const MAX_JUDGED = 50
 /** The API's minimum task budget. */
@@ -36,6 +40,13 @@ export type Direction = typeof Direction.Type
 
 export const Limits = Schema.Struct({ rounds: Schema.Finite, minutes: Schema.Finite, usd: Schema.Finite })
 export type Limits = typeof Limits.Type
+
+/** The words after `/loop` that act on the session's loop instead of naming a goal. */
+const CONTROLS = new Set("status tree runs logs prune pause resume clear budget adopt reject watch".split(" "))
+
+/** Text for `/loop` that always reads as a goal, for one that starts with a control's word ("watch the loss fall"). */
+export const goalText = (goal: string) =>
+  CONTROLS.has(goal.trim().split(/\s+/)[0]?.toLowerCase() ?? "") ? `Goal: ${goal.trim()}` : goal
 
 /** All-time spend in USD of the lead (`own`) and of the `sessions` at any depth below it (`below`). */
 export type Tally = { readonly own: number; readonly below: number; readonly sessions: number }
@@ -68,6 +79,8 @@ export const Run = Schema.Struct({
   logs: Schema.Array(Schema.String),
   answered: Schema.Boolean,
   heldout: Schema.optionalKey(Schema.Boolean),
+  /** Set on a retest's runs, to the node whose win is being retested: on that node and on its parent. */
+  retest: Schema.optionalKey(Schema.String),
   error: Schema.optionalKey(Schema.String),
   startedAt: Schema.Finite,
   endedAt: Schema.optionalKey(Schema.Finite),
@@ -192,23 +205,39 @@ export function lastRun(item: Node) {
 /** The mean of a run's values, `null` when any replicate printed `nan`, `undefined` when it answered nothing. */
 export function mean(run: Run | undefined): number | null | undefined {
   if (run === undefined || !run.answered || run.values.length === 0) return undefined
-  if (run.values.some((value) => value === null)) return null
-  const values = run.values as ReadonlyArray<number>
-  return values.reduce((sum, value) => sum + value, 0) / values.length
+  return average(run.values)
+}
+
+/** `null` when any value is `nan`. */
+function average(values: ReadonlyArray<number | null>) {
+  return values.reduce((sum, value) => (sum === null || value === null ? null : sum + value / values.length), 0)
+}
+
+/** The standard deviation within groups of runs, pooled over the groups; 0 when no group has two values. */
+function spread(groups: ReadonlyArray<ReadonlyArray<number | null>>) {
+  const known = groups.map((group) => group.filter((value) => value !== null)).filter((group) => group.length > 1)
+  const freedom = known.reduce((sum, group) => sum + group.length - 1, 0)
+  if (freedom === 0) return 0
+  const squares = known.flatMap((group) => {
+    const center = group.reduce((sum, value) => sum + value, 0) / group.length
+    return group.map((value) => (value - center) ** 2)
+  })
+  return Math.sqrt(squares.reduce((sum, value) => sum + value, 0) / freedom)
 }
 
 /** The baseline's spread across replicates: a gain inside it is noise, whatever the threshold says. */
 export function noise(loop: State) {
-  const run = lastAnswered(baseline(loop))
-  if (run === undefined) return 0
-  const values = run.values.filter((value): value is number => value !== null)
-  if (values.length < 2) return 0
-  const average = values.reduce((sum, value) => sum + value, 0) / values.length
-  return Math.sqrt(values.reduce((sum, value) => sum + (value - average) ** 2, 0) / (values.length - 1))
+  return spread([lastAnswered(baseline(loop))?.values ?? []])
 }
 
+/** The last answered run of the node's own round: held-out checks and retests are kept apart from it. */
 export function lastAnswered(item: Node | undefined) {
-  return item?.runs.findLast((run) => run.answered && run.heldout !== true)
+  return item?.runs.findLast((run) => run.answered && run.heldout !== true && run.retest === undefined)
+}
+
+/** The run a review must cover: the node's last retest, or its only result when it was never retested. */
+export function decidingRun(item: Node) {
+  return item.runs.findLast((run) => run.answered && run.retest === item.id) ?? lastAnswered(item)
 }
 
 export interface Comparison {
@@ -217,28 +246,82 @@ export interface Comparison {
   /** Improvement in the contract's direction; positive is better. */
   readonly gain: number | undefined
   readonly threshold: number
+  /** The node beat its parent's stored result, and a retest of both versions has yet to decide. */
+  readonly pending: boolean
+  /** The node won its retest. */
   readonly wins: boolean
 }
 
+/**
+ * A node that beats its parent's stored result only earns a retest: the best of several noisy results is partly luck,
+ * and the parent might have done as well on another try. The retest runs both versions again, and its fresh runs alone
+ * decide. No gain loses, a gain over the threshold wins, and anything between gets one more batch, because a strict
+ * rule on few runs turns down real improvements.
+ */
 export function compare(loop: State, item: Node): Comparison {
   const contract = loop.contract
-  const threshold = Math.max(contract?.minGain ?? 0, noise(loop))
   const parentNode = item.parent === undefined ? undefined : node(loop, item.parent)
-  const parent = mean(lastAnswered(parentNode))
+  const threshold = Math.max(contract?.minGain ?? 0, noise(loop))
+  const parent = standing(parentNode)
   const child = mean(lastAnswered(item))
   if (contract === undefined || typeof parent !== "number" || typeof child !== "number")
-    return { parent, child, gain: undefined, threshold, wins: false }
+    return { parent, child, gain: undefined, threshold, pending: false, wins: false }
   const gain = contract.direction === "max" ? child - parent : parent - child
-  return { parent, child, gain, threshold, wins: gain > threshold }
+  if (gain <= threshold) return { parent, child, gain, threshold, pending: false, wins: false }
+  const batches = retests(item, parentNode!)
+  if (batches.length === 0) return { parent, child, gain, threshold, pending: true, wins: false }
+  return decide(contract, batches)
+}
+
+function decide(contract: Contract, batches: ReadonlyArray<{ readonly parent: Run; readonly child: Run }>): Comparison {
+  const parents = batches.flatMap((batch) => batch.parent.values)
+  const children = batches.flatMap((batch) => batch.child.values)
+  const parent = average(parents)
+  const child = average(children)
+  // Twice the runs make the means steadier, so the noise a gain must clear shrinks with the number of batches.
+  const threshold = Math.max(contract.minGain, spread([parents, children]) / Math.sqrt(batches.length))
+  if (parent === null || child === null)
+    return { parent, child, gain: undefined, threshold, pending: false, wins: false }
+  const gain = contract.direction === "max" ? child - parent : parent - child
+  const wins = gain > threshold
+  return { parent, child, gain, threshold, pending: !wins && gain > 0 && batches.length < MAX_RETEST_BATCHES, wins }
+}
+
+/** The retest batches in which both versions answered. A batch adds one run to the node and one to its parent. */
+function retests(item: Node, parent: Node) {
+  const theirs = parent.runs.filter((run) => run.retest === item.id)
+  return item.runs
+    .filter((run) => run.retest === item.id)
+    .flatMap((child, index) => {
+      const run = theirs[index]
+      return run?.answered && child.answered ? [{ parent: run, child }] : []
+    })
+}
+
+/** What a node's children are compared with: its own retest when it has one, since the result that earned it was lucky. */
+function standing(item: Node | undefined) {
+  const own = item?.runs.filter((run) => run.answered && run.retest === item.id) ?? []
+  return own.length > 0 ? average(own.flatMap((run) => run.values)) : mean(lastAnswered(item))
+}
+
+/** Whether loop_run owes the node a retest, also after one was cut short. */
+export function awaitsRetest(loop: State, item: Node) {
+  return item.status === "answered" && compare(loop, item).pending
+}
+
+export function retestReplicates(contract: Contract) {
+  return Math.max(contract.replicates, MIN_RETEST_REPLICATES)
 }
 
 /** Why `promote` is refused, or undefined when it may go ahead. */
 export function promoteBlocker(loop: State, item: Node) {
   if (item.parent === undefined) return "The baseline is already the first focus; promote a child instead."
   if (item.status !== "answered") return `Node ${item.id} is ${item.status}; only an answered node can be promoted.`
-  const run = lastAnswered(item)
+  const run = decidingRun(item)
   if (run === undefined) return `Node ${item.id} has no answered run.`
   const comparison = compare(loop, item)
+  if (comparison.pending)
+    return `Node ${item.id} still needs its retest against ${item.parent}: call loop_run on it again.`
   if (!comparison.wins)
     return `Node ${item.id} does not beat its parent by more than ${format(comparison.threshold)} (gain ${format(comparison.gain)}). Reject it or refill the round instead.`
   if (item.review?.runID !== run.id)
@@ -251,7 +334,7 @@ export function promoteBlocker(loop: State, item: Node) {
 export function runBlocker(loop: State, item: Node) {
   if (loop.status !== "active") return `The loop is ${loop.status}.`
   if (loop.contract === undefined) return "Fix the contract with loop_contract first."
-  if (item.status !== "provisional")
+  if (item.status !== "provisional" && !awaitsRetest(loop, item))
     return `Node ${item.id} is ${item.status}: a node a run has answered is frozen. Branch a child instead.`
   if (item.repairs >= MAX_REPAIRS)
     return `Node ${item.id} has failed to answer ${MAX_REPAIRS} times. Ask the user before trying again.`
@@ -370,14 +453,21 @@ export function nextStep(loop: State) {
   if (ready.length > 0)
     return `Have a worker commit the change for ${ready.map((item) => item.id).join(", ")} in its worktree, then loop_run it. A run that answered nothing needs a repair in place first.`
   const answered = loop.nodes.filter((item) => item.parent === loop.focus && item.status === "answered")
-  const unreviewed = answered.filter(
-    (item) => compare(loop, item).wins && item.review?.runID !== lastAnswered(item)?.id,
-  )
+  const pending = answered.filter((item) => awaitsRetest(loop, item))
+  if (pending.length > 0)
+    return `Finish the retest of ${pending.map((item) => item.id).join(", ")} with loop_run: a win counts only after both versions ran again.`
+  const unreviewed = answered.filter((item) => compare(loop, item).wins && item.review?.runID !== decidingRun(item)?.id)
   if (unreviewed.length > 0)
-    return `Send the loop-critic subagent to review ${unreviewed.map((item) => item.id).join(", ")}, which beat the parent. Then promote or reject.`
+    return `Send the loop-critic subagent to review ${unreviewed.map((item) => item.id).join(", ")}, which beat the parent in a retest. Then promote or reject.`
   if (answered.length > 0)
     return `Decide on ${answered.map((item) => item.id).join(", ")} with loop_move: promote a reviewed win, reject the rest.`
   return `Form round ${loop.round}: the co-equal options of one decision, each a loop_node under ${loop.focus}. Or stop with loop_move if the goal is met or the tree is exhausted.`
+}
+
+/** What a run was for, when it is not a node's own result. */
+export function label(run: Run) {
+  if (run.heldout) return " (held-out)"
+  return run.retest ? ` (retest of ${run.retest})` : ""
 }
 
 export function format(value: number | null | undefined) {
@@ -421,7 +511,7 @@ export function runs(loop: State, nodeID?: string) {
       const values = run.values.map((value) => format(value)).join(", ")
       const codes = run.exitCodes.join(", ")
       const seconds = run.endedAt === undefined ? "?" : ((run.endedAt - run.startedAt) / 1000).toFixed(0)
-      return `- ${item.id} ${run.id}${run.heldout ? " (held-out)" : ""} @${run.commit.slice(0, 8)}: ${metric}=${values || "none"} · exit ${codes || "?"} · ${seconds}s · ${run.answered ? "answered" : "no answer"}${run.error ? ` · ${run.error}` : ""}`
+      return `- ${item.id} ${run.id}${label(run)} @${run.commit.slice(0, 8)}: ${metric}=${values || "none"} · exit ${codes || "?"} · ${seconds}s · ${run.answered ? "answered" : "no answer"}${run.error ? ` · ${run.error}` : ""}`
     })
   return lines.length > 0 ? lines.join("\n") : nodeID ? `No runs of ${nodeID} yet.` : "No runs yet."
 }
@@ -488,7 +578,7 @@ export function report(loop: State, spent: number | Tally, now: number) {
       `- ${loop.contract?.metric ?? "metric"}: ${format(comparison.child)}${item.parent ? ` vs parent ${format(comparison.parent)}, gain ${format(comparison.gain)}, threshold ${format(comparison.threshold)}` : ""}`,
       ...item.runs.map(
         (run) =>
-          `- Run ${run.id}${run.heldout ? " (held-out)" : ""} at ${run.commit.slice(0, 12)}: ${run.answered ? `values ${run.values.map(format).join(", ")}` : `no answer${run.error ? ` (${run.error})` : ""}`}; logs ${run.logs.map((log) => `\`${log}\``).join(", ")}`,
+          `- Run ${run.id}${label(run)} at ${run.commit.slice(0, 12)}: ${run.answered ? `values ${run.values.map(format).join(", ")}` : `no answer${run.error ? ` (${run.error})` : ""}`}; logs ${run.logs.map((log) => `\`${log}\``).join(", ")}`,
       ),
       item.review
         ? `- Review (${item.review.model ?? "unknown model"}): ${item.review.verdict}, ${item.review.reason}`
@@ -551,7 +641,7 @@ export function proposalBlocker(
   const found = nodes as ReadonlyArray<Node>
   const reviewedWin = found.some(
     (item) =>
-      item.status === "promoted" && item.review?.verdict === "agree" && item.review.runID === lastAnswered(item)?.id,
+      item.status === "promoted" && item.review?.verdict === "agree" && item.review.runID === decidingRun(item)?.id,
   )
   const rejected = found.filter((item) => item.status === "rejected" && lastAnswered(item) !== undefined)
   const repeatedFailure = rejected.length >= 2 || rejected.some((item) => (lastAnswered(item)?.values.length ?? 0) >= 2)

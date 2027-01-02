@@ -2,12 +2,12 @@ export * as SessionRunnerModel from "./model.js"
 
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import type { Model as AIModel } from "@opencode/ai/effect"
-import { Model } from "@opencode/schema/model"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { SessionRequestKind } from "@opencode/plugin/effect/session"
 import { Agent } from "../../agent.js"
 import { Identity } from "../../identity.js"
 import { Integration } from "../../integration.js"
+import { Model } from "../../model.js"
 import { ModelResolver } from "../../model-resolver.js"
 import { PluginHooks } from "../../plugin/hooks.js"
 import { Provider } from "../../provider.js"
@@ -19,7 +19,7 @@ export class ModelNotSelectedError extends Schema.TaggedError<ModelNotSelectedEr
   { sessionID: SessionSchema.ID },
 ) {
   override get message() {
-    return `No model is available for session ${this.sessionID}`
+    return `No model is selected for session ${this.sessionID}. Select a model to start.`
   }
 }
 
@@ -66,6 +66,7 @@ export const resolved = (
   options: {
     readonly capabilities: Model.Capabilities
     readonly variant?: Model.VariantID
+    readonly family?: Model.Info["family"]
     readonly credentialID?: Resolved["credentialID"]
     readonly cost: Model.Info["cost"]
     readonly limit: Model.Info["limit"]
@@ -79,6 +80,7 @@ export const resolved = (
     providerID: Provider.ID.make(model.provider),
     ...(options.variant === undefined ? {} : { variant: options.variant }),
   }),
+  ...(options.family === undefined ? {} : { family: options.family }),
   credentialID: options.credentialID,
   capabilities: options.capabilities,
   cost: options.cost,
@@ -117,11 +119,17 @@ const layer = Layer.effect(
       const agent = (yield* agents.select(session.agent)).info?.model
       const preferred = agent && (yield* find(agent))
       if (preferred) return { info: preferred, variant: agent.variant }
+      // Fork-only: a local model that is gone, such as when its app is closed, fails by name here and below. Falling
+      // through could move the session to a cloud model nobody selected for it.
+      if (agent && Model.isLocal(agent))
+        return yield* new ModelUnavailableError({ providerID: agent.providerID, modelID: agent.id })
       // The server default follows the latest Session used anywhere, so a Session without a model stays on the model
       // its last step ran on instead of moving to a newer default mid-conversation.
       const ran = yield* store.lastModel(session.id)
       const previous = ran && (yield* find(ran))
       if (previous) return { info: previous, variant: ran.variant }
+      if (ran && Model.isLocal(ran))
+        return yield* new ModelUnavailableError({ providerID: ran.providerID, modelID: ran.id })
       const info = yield* resolver.fallback()
       if (info) return { info, variant: undefined }
       return yield* new ModelNotSelectedError({ sessionID: session.id })

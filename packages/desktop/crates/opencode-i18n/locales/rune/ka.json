@@ -403,5 +403,14 @@
   "rune.sections.addTo": "სექციაში დამატება",
   "rune.sidebar.unsentDraft": "გაუგზავნელი მონახაზი",
   "rune.settings.appearance.row.screenReader.title": "ეკრანის წამკითხველი",
-  "rune.settings.appearance.row.screenReader.description": "ჩატის სტატუსის გამოცხადება და ეკრანის წამკითხველის მხარდაჭერის ჩართვა, ან ავტომატური ამოცნობა"
+  "rune.settings.appearance.row.screenReader.description": "ჩატის სტატუსის გამოცხადება და ეკრანის წამკითხველის მხარდაჭერის ჩართვა, ან ავტომატური ამოცნობა",
+  "rune.overview.review": "მზადაა განსახილველად",
+  "rune.overview.artifacts": "ბოლო შედეგები",
+  "rune.overview.finished": "დასრულდა, ჯერ არ გახსნილა",
+  "rune.thread.work": "სამუშაო",
+  "rune.composer.loop": "ციკლი",
+  "rune.thread.messaged": "შეტყობინების მიმღები",
+  "rune.thread.from": "გამგზავნი",
+  "rune.thread.view": "თემის ნახვა",
+  "rune.thread.viewChat": "ჩატის ნახვა"
 }

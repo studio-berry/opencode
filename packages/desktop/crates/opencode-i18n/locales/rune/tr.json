@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Bölüme ekle",
   "rune.sidebar.unsentDraft": "Gönderilmemiş taslak",
   "rune.settings.appearance.row.screenReader.title": "Ekran okuyucu",
-  "rune.settings.appearance.row.screenReader.description": "Sohbet durumunu duyurun ve ekran okuyucu desteğini etkinleştirin veya otomatik algılayın"
+  "rune.settings.appearance.row.screenReader.description": "Sohbet durumunu duyurun ve ekran okuyucu desteğini etkinleştirin veya otomatik algılayın",
+  "rune.overview.review": "İncelemeye hazır",
+  "rune.overview.artifacts": "Son çıktılar",
+  "rune.overview.finished": "Tamamlandı, henüz açılmadı",
+  "rune.thread.work": "İş",
+  "rune.composer.loop": "Döngü",
+  "rune.thread.messaged": "Mesaj alıcısı",
+  "rune.thread.from": "Gönderen",
+  "rune.thread.view": "İleti dizisini görüntüle",
+  "rune.thread.viewChat": "Sohbeti görüntüle"
 }

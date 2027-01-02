@@ -325,6 +325,7 @@ fn render_route<S: TimelineHost>(
         ops::ToolRoute::Webfetch => lists::webfetch(s, p, cx, c),
         ops::ToolRoute::Websearch => lists::websearch(s, p, cx, c),
         ops::ToolRoute::Skill => lists::skill_group(s, p, cx, &[*c]),
+        ops::ToolRoute::Message => lists::message(s, p, cx, c),
         ops::ToolRoute::Media => media::tool(s, p, cx, c),
         ops::ToolRoute::Mcp => codemode::mcp_tool(s, p, cx, c),
         ops::ToolRoute::Generic => lists::generic(s, p, cx, c),
@@ -343,7 +344,7 @@ pub(crate) fn view_in<S: TimelineHost>(
     // shimmers while the command runs (`SessionShellMessage` passes its own status).
     let (cx, is_shell_msg) = ops::normalize_shell_ctx(cx, c);
     cached_with(s, p, cx, &[*c], after_changes, (0, inset.to_bits() as u64), || {
-        render_route(s, p, cx, c, ops::classify_tool(s, cx, c, is_shell_msg), (after_changes, inset))
+        render_route(s, p, cx, c, ops::classify_tool(s, c, is_shell_msg), (after_changes, inset))
     })
 }
 

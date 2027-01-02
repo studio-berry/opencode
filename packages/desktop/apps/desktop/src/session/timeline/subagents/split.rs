@@ -502,7 +502,7 @@ pub(super) mod lazy {
     pub(in super::super) fn request_open(s: &mut App, tx: Option<&mut Tx>) {
         let Route::Session { id, .. } = Tracked::untracked(&s.route) else { return };
         if Tracked::untracked(&s.settings).background_activity == crate::settings::BackgroundActivity::Off
-            || s.session_untracked(id).is_some_and(|i| i.parent.is_some()) || crate::location_missing::replaces_composer(s) { return; }
+            || s.session_untracked(id).is_some_and(opencode_kit::model::SessionInfo::is_helper) || crate::location_missing::replaces_composer(s) { return; }
         let return_focus = tx.as_deref().and_then(|t| t.focused()).map(str::to_owned)
             .filter(|k| !matches!(k.as_str(), "subagents-split-retry" | "subagents-split-reload" | "subagents-split-close"));
         let composer_focused = Tracked::untracked(&s.composer).focused;

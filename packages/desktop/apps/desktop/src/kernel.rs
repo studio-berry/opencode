@@ -233,7 +233,7 @@ pub fn build() -> Kernel<App> {
     #[cfg(not(target_arch = "wasm32"))]
     b.with_feature(&crate::surfaces::browser::BrowserFeature);
     #[cfg(not(target_arch = "wasm32"))]
-    b.with_feature(&crate::surfaces::browser::BrowserRpcFeature);
+    b.with_feature(&crate::surfaces::browser::BrowseBridgeFeature);
     b.with_feature(&crate::line_comments::AnnotationsFeature);
     b.with_feature(&crate::attachments::ComposerInputFeature);
     b.with_feature(&crate::connect::ConnectFeature);
@@ -483,6 +483,7 @@ fn register_core_systems(b: &mut KernelBuilder<App>) {
         .after("panels.sync_composer");
 
     b.schedule(stage::DERIVE_TIMELINE, "turn_errors.poll", |s, _, tx| crate::turn_errors::poll(s, tx));
+    crate::shell::overview::register(b);
     b.register_slot(&crate::session::media::INDEX);
     b.schedule(stage::DERIVE_TIMELINE, "session_media.poll", |s, _, _| crate::session::media::poll(s));
     b.schedule(stage::INGEST_SESSION_PRE, "flags.poll", |s, _, tx| crate::session::meta::flags::poll(s, tx));

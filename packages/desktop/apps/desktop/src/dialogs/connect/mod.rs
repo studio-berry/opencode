@@ -43,7 +43,7 @@ fn pick_model(s: &mut App, scope: String, key: &str, provider: String, id: Strin
     } else if let Some(pick) = s.composer_ext.pickers.selections.get(&scope).cloned() {
         s.with_inherited(pick)
     } else {
-        let agent = s.composer_ext.pickers.effective_agent(session.map_or("", |i| i.agent.as_str()), s.settings.show_agent).to_owned();
+        let agent = s.composer_ext.pickers.effective_agent(session.map_or("", |i| i.agent.as_str()), s.agent_enabled_for(&scope)).to_owned();
         let effort = if session.and_then(|i| i.model.as_deref()).is_some_and(|m| !m.id.is_empty()) {
             opencode_pickers::Effort::Chosen
         } else {
@@ -212,7 +212,7 @@ impl ConnectHost for App {
         (!m.id.is_empty()).then(|| format!("{}:{}", m.provider, m.id))
     }
 
-    fn select_free_model(&mut self, provider: &str, id: &str, _tx: &mut Tx) {
+    fn select_composer_model(&mut self, provider: &str, id: &str, _tx: &mut Tx) {
         let scope = crate::pickers::PickerHost::picker_scope(self);
         pick_model(self, scope, &format!("{provider}:{id}"), provider.to_owned(), id.to_owned(), String::new());
     }
@@ -446,6 +446,7 @@ impl App {
         }
         split::close_mcp_for_server(self, key, permanent, tx);
         crate::session::media::forget_server(self, key, permanent);
+        crate::session::checklist::reconnected(self);
         crate::automations::source::forget_server(self, key, permanent);
         self.forget_server_queues(key);
         self.forget_server_jobs(key);
@@ -485,7 +486,7 @@ impl App {
             crate::session::meta::flags::connection_replaced(self, key);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        crate::surfaces::browser::rpc::on_server_replaced(self, key, old_base);
+        crate::surfaces::browser::tunnel::on_server_replaced(self, key);
     }
 }
 
@@ -549,5 +550,14 @@ impl Feature<App> for ConnectFeature {
         builder.register_overlay(dialog_overlay!(WELCOME_OVERLAY_ID, OVERLAY_ID, SplitOverlay::Welcome));
         builder.register_overlay(dialog_overlay!(USAGE_LIMIT_OVERLAY_ID, WELCOME_OVERLAY_ID, SplitOverlay::UsageLimit));
         builder.register_overlay(dialog_overlay!(UNPAID_OVERLAY_ID, USAGE_LIMIT_OVERLAY_ID, SplitOverlay::Unpaid));
+        #[cfg(not(target_arch = "wasm32"))]
+        builder.register_overlay(
+            OverlayRegistration::<App>::new(setup::OVERLAY_ID)
+                .with_is_open(|s| s.kernel.slots.get(&CONNECT).setup().is_some())
+                .with_render(crate::overlays::layer::DIALOG, |s, cx| setup::layer(s, &crate::palette::pal(s.dark(cx)), cx))
+                .above(UNPAID_OVERLAY_ID)
+                .with_dismiss(|s, tx| setup::close(s, tx))
+                .with_key(|s, ev, tx| setup::key(s, ev, tx)),
+        );
     }
 }
