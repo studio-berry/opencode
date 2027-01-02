@@ -83,6 +83,8 @@ pub struct State {
     pub servers: servers::State,
     /// The server the per-server pages show, and their Retry while it can't be reached.
     pub server: servers::Scope,
+    /// General's Command-line tool row.
+    pub cli: general::cli::Cli,
     /// Preferences' Timeline section.
     pub timeline: timeline::State,
     /// A project's own pages.
@@ -181,6 +183,8 @@ pub fn show_page(host: &mut dyn SettingsHost, page: Page) {
             host.settings_pages_mut().fonts = fields;
             servers::load(host);
         }
+        #[cfg(target_os = "macos")]
+        Page::General => general::cli::load(host),
         #[cfg(target_arch = "wasm32")]
         Page::About => about::request_brush_on_open(host.waker()),
         Page::Servers => servers::load(host),

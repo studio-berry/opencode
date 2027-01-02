@@ -142,6 +142,15 @@ rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
     ("settings-projects", |s| on(s, Page::Projects)),
     ("settings-worktrees", |s| on(s, Page::Worktrees)),
     ("settings-preferences", |s| on(s, Page::General)),
+    // Preferences' Command-line tool row, which only macOS finds by itself: missing, then installed.
+    ("settings-cli-missing", |s| {
+        on(s, Page::General);
+        super::pages::general::cli::step(s, super::pages::general::cli::Event::NotFound);
+    }),
+    ("settings-cli-installed", |s| {
+        on(s, Page::General);
+        super::pages::general::cli::step(s, super::pages::general::cli::Event::Found { path: "/usr/local/bin/opencode".into() });
+    }),
     // Preferences with new sessions in a new worktree of the current project.
     ("settings-new-session-worktree", |s| {
         on(s, Page::General);

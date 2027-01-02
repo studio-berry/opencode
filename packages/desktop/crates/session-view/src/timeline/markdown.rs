@@ -9,7 +9,7 @@ use std::rc::Rc;
 use rune::El;
 
 use super::super::{group_hash, row_build, row_height};
-use super::{markdown_style, markdown_tinted, ui};
+use super::{markdown_tinted, reply_markdown_style, ui};
 use crate::TimelineHost;
 use crate::palette::Pal;
 
@@ -260,7 +260,7 @@ fn table_bleed_style_inner(
         }
         None => s.md_width(session, body),
     };
-    (markdown_style(p, p.text, width), bool_code_ov, col_w, 0.0)
+    (reply_markdown_style(p, width), bool_code_ov, col_w, 0.0)
 }
 
 /// A reply's markdown, `message` being the reply it is: a right-click on it (or on one of its
@@ -647,7 +647,7 @@ fn markdown_view_outlined(
             &prep.seg_scope,
             &prep.segment,
             fade,
-            markdown_style(p, p.text, width),
+            reply_markdown_style(p, width),
             bool_code_ov,
             &highlights,
             false,

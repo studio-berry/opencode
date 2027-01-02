@@ -1,0 +1,12 @@
+#:schema ../plugin.schema.json
+id = "workbench"
+name = "Workbench"
+version = "1.0.0"
+contract = "1.22"
+description = "Settings for what the server keeps: instructions, skills, environment variables, literature databases, paper templates, a project's defaults and removal, publishing to GitHub, Overleaf sync, and this computer's hardware and storage"
+
+# Instructions and skills being written but not saved yet, so they outlive the page. Environment
+# variables are never kept here.
+[[stores]]
+name = "drafts"
+scope = "global"

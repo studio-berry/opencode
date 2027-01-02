@@ -338,8 +338,8 @@ fn provider_order<'a>(pk: &Pickers, valid: &[ValidPreset<'a>]) -> ProviderOrder<
     (account_rank, valid_place)
 }
 
-fn cmp_models(a: &Model, b: &Model) -> std::cmp::Ordering {
-    crate::host::cmp_provider_rank(a, b)
+fn cmp_models(prefs: &crate::ModelPrefs, a: &Model, b: &Model) -> std::cmp::Ordering {
+    crate::host::cmp_provider_rank(prefs, a, b)
         .then_with(|| rune::text::compare_names(&a.name, &b.name))
 }
 
@@ -353,7 +353,7 @@ fn sort_by_provider<'a, T>(
         return items;
     }
     if valid.is_empty() {
-        items.sort_by(|a, b| cmp_models(model_of(a), model_of(b)));
+        items.sort_by(|a, b| cmp_models(&pk.prefs, model_of(a), model_of(b)));
         return items;
     }
     let (account_rank, valid_place) = provider_order(pk, valid);
@@ -377,7 +377,7 @@ fn sort_by_provider<'a, T>(
     keyed.sort_by(|a, b| {
         a.0.cmp(&b.0)
             .then_with(|| a.1.cmp(&b.1))
-            .then_with(|| cmp_models(model_of(&a.2), model_of(&b.2)))
+            .then_with(|| cmp_models(&pk.prefs, model_of(&a.2), model_of(&b.2)))
     });
     keyed.into_iter().map(|(_, _, item)| item).collect()
 }

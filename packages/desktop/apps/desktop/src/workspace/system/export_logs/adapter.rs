@@ -498,6 +498,7 @@ mod imp {
         );
         s.insert("showTurnDiffs".into(), st.turn_diffs.into());
         s.insert("wrapCodeBlocks".into(), st.wrap_code_blocks.into());
+        s.insert("coloredMarkdown".into(), st.colored_markdown.into());
         s.insert(
             "scrollToBottomOnSubmit".into(),
             st.scroll_to_bottom_on_submit.into(),

@@ -43,6 +43,20 @@ fn build_options_menu(s: &dyn SettingsHost, used: bool, unread: bool, row_menu: 
     menu.hug()
 }
 
+/// Shows the project's folder in the system file manager, or says why it can't.
+pub(super) fn reveal(s: &mut dyn SettingsHost, dir: &str, id: &str) {
+    let Err(e) = s.reveal_path(dir) else { return };
+    if e == "Path doesn't exist" {
+        let name = project_by_id(s, id)
+            .map(|p| p.name.clone())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| opencode_kit::path::basename(dir).to_owned());
+        s.toast_fail(t!("home.project.missing.title").into(), t!("home.project.missing.description", name = name));
+    } else {
+        s.toast_fail(t!("common.requestFailed").into(), e);
+    }
+}
+
 fn handle_option_pick(s: &mut dyn SettingsHost, picked: Option<&str>, dir: &str, id: &str, tx: &mut Tx) {
     match picked {
         Some("add") => {
@@ -60,19 +74,7 @@ fn handle_option_pick(s: &mut dyn SettingsHost, picked: Option<&str>, dir: &str,
             st.rename.set_selection(0, end);
             st.rename.focused = true;
         }
-        Some("reveal") => {
-            if let Err(e) = s.reveal_path(dir) {
-                if e == "Path doesn't exist" {
-                    let name = project_by_id(s, id)
-                        .map(|p| p.name.clone())
-                        .filter(|n| !n.is_empty())
-                        .unwrap_or_else(|| opencode_kit::path::basename(dir).to_owned());
-                    s.toast_fail(t!("home.project.missing.title").into(), t!("home.project.missing.description", name = name));
-                } else {
-                    s.toast_fail(t!("common.requestFailed").into(), e);
-                }
-            }
-        }
+        Some("reveal") => reveal(s, dir, id),
         Some("clear") => {
             if let Some(x) = s.projects().iter().find(|p| p.directory == dir).cloned() { s.clear_project_notifications(&x, tx); }
         }

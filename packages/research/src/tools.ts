@@ -125,6 +125,8 @@ export const install = Effect.fn("ResearchTools.install")(function* (
    * dispatch in every project, and a project that never researches must not get a `.research/` from them.
    */
   existing: () => Store.Store | undefined = store,
+  /** The databases the user allows searches in this project to use, read at each search. None when any may be used. */
+  databases: Effect.Effect<readonly Search.Provider[] | undefined> = Effect.succeed(undefined),
 ) {
   const runOf = (sessionID: Session.ID) =>
     resolveRun(store, sessionID, (id) =>
@@ -796,6 +798,18 @@ export const install = Effect.fn("ResearchTools.install")(function* (
               }),
             )
           const wanted = searchMode === "auto" ? asked : searchMode
+          // The user's choice of databases never reaches a pinned run, whose cell must stay what its runner set.
+          const allowed = searchMode === "auto" ? yield* databases : undefined
+          const refused =
+            allowed === undefined || wanted === "auto"
+              ? []
+              : (typeof wanted === "string" ? [wanted] : wanted).filter((provider) => !allowed.includes(provider))
+          if (allowed !== undefined && refused.length > 0)
+            return yield* Effect.fail(
+              new Tool.Error({
+                message: `the user turned off ${refused.map((provider) => Search.NAME[provider]).join(" and ")} in settings; this project may search ${allowed.map((provider) => Search.NAME[provider]).join(", ")}`,
+              }),
+            )
           const input = {
             query: raw.query,
             limit,
@@ -803,9 +817,9 @@ export const install = Effect.fn("ResearchTools.install")(function* (
           }
           const call = yield* callOf(tool)
           const started = Receipt.now(call)
-          const allowed = yield* allow(tool)
+          const permitted = yield* allow(tool)
           const quiet = yield* unattendedSession(tool.sessionID)
-          const options = { allow: (url: URL) => allowed(url).catch(() => false) }
+          const options = { allow: (url: URL) => permitted(url).catch(() => false), allowed }
           const found = yield* Effect.tryPromise({
             try: () =>
               pinned(quiet, () =>

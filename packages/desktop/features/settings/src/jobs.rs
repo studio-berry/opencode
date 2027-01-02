@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::host::SettingsHost;
 use crate::pages::extensions;
+use crate::pages::general::cli;
 use crate::pages::plugin_update;
 use crate::pages::project::Field as ProjectField;
 use crate::pages::project_extensions::{Lsp, SkillPairs, configured_lsps_entries};
@@ -28,6 +29,10 @@ pub enum SettingsJob {
     ActiveServer(SettingsRequest),
     /// Run `request` against a specific server identified by `server`.
     ForServer { server: ServerKey, request: SettingsRequest },
+    /// Look for the `opencode` command on this computer ([`SettingsReply::CliInspected`]).
+    InspectCli,
+    /// Install the `opencode` command on this computer, as the app menu does.
+    InstallCli,
 }
 
 /// Off-thread server work executed by [`execute_request`].
@@ -160,6 +165,9 @@ pub enum FlagSaveError {
 
 #[derive(Clone, Debug)]
 pub enum SettingsReply {
+    CliInstallStarted,
+    /// Where the `opencode` command is, when it's installed.
+    CliInspected { path: Option<String> },
     ExtensionsLoaded {
         server: ServerKey,
         plugins: Result<Vec<PluginInfo>, ()>,
@@ -542,6 +550,10 @@ fn finish_flag_save(host: &mut dyn SettingsHost, outcome: Result<(), FlagSaveErr
 /// Applies a completed [`SettingsReply`] back onto `host` on the UI thread.
 pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut Tx) {
     match reply {
+        SettingsReply::CliInstallStarted => cli::step(host, cli::Event::InstallStarted),
+        SettingsReply::CliInspected { path } => {
+            cli::step(host, path.map_or(cli::Event::NotFound, |path| cli::Event::Found { path }));
+        }
         SettingsReply::ExtensionsLoaded { server, plugins, skills, sources, remote_gui_plugins } => {
             if !check_extensions_server(host, &server, tx) {
                 return;

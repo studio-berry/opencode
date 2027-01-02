@@ -332,6 +332,39 @@ describe("library_find's limit", () => {
   })
 })
 
+describe("library_find and the databases the user allows", () => {
+  test("refuses one that is turned off, naming what may be searched, before anything is asked", async () => {
+    const store = Store.open(directory(), { projectId: "project-1" })
+    opened.push(store)
+    const tools: { name: string; execute: (input: unknown, tool: unknown) => Effect.Effect<unknown, Error> }[] = []
+    const ctx = {
+      location: { directory: "/unused", project: { id: "project-1" } },
+      permission: {},
+      session: { get: () => Effect.succeed({ parentID: undefined, tokens: none }), hook: () => Effect.void },
+      tool: {
+        hook: () => Effect.void,
+        transform: (edit: (editor: unknown) => void) =>
+          Effect.sync(() =>
+            edit({ namespace: () => {}, add: (tool: (typeof tools)[number]) => void tools.push(tool) }),
+          ),
+      },
+    }
+    await Effect.runPromise(
+      Tools.install(
+        ctx as never,
+        () => store,
+        undefined,
+        Effect.succeed(["crossref" as const]),
+      ) as Effect.Effect<unknown>,
+    )
+    const find = tools.find((tool) => tool.name === "find")!
+    const error = await Effect.runPromise(
+      find.execute({ query: "q", provider: "europepmc,crossref" }, {}).pipe(Effect.flip),
+    )
+    expect(error.message).toBe("the user turned off Europe PMC in settings; this project may search Crossref")
+  })
+})
+
 describe("model-call capture", () => {
   test("a model receipt stores the exact bytes, verifies, and replays from its stored response", () => {
     const store = Store.open(directory(), { projectId: "project-1" })

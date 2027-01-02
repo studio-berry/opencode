@@ -497,6 +497,9 @@ fn plugin_entries(s: &dyn SettingsHost, items: &[PluginSearchItem], resolved: &[
 type Row = (Page, &'static str, opencode_i18n::Key, Option<opencode_i18n::Key>, Option<opencode_i18n::Key>, &'static str);
 
 const CUSTOM_ROWS: &[Row] = &[
+    #[cfg(target_os = "macos")]
+    (Page::General, "settings-cli", key!("rune.settings.general.row.cli.title"), None, Some(key!("rune.settings.general.row.cli.missing")), "command line tool cli terminal shell path install reinstall opencode"),
+    (Page::General, "settings-version", key!("rune.settings.general.row.version.title"), None, None, "version build release channel stable beta about"),
     (Page::Chat, "settings-timeline-detail", key!("settings.timeline.detail"), Some(key!("settings.timeline.title")), None, "thinking reasoning tools timeline detail summary detailed"),
     (Page::Appearance, "settings-theme", key!("settings.general.row.theme.title"), None, None, ""),
     (Page::Appearance, "settings-ui-font", key!("settings.general.row.uiFont.title"), None, None, "interface typeface"),

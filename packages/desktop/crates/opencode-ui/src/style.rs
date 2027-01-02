@@ -1,6 +1,7 @@
 //! Shared OpenCode UI typography, layout metrics, pointer/safe-area frame state, Markdown styling,
 //! Find marks, disclosure arrows, and the Soft Radar activity spinner.
 
+mod ink;
 mod table;
 
 use std::ops::Range;
@@ -187,14 +188,20 @@ thread_local! {
 }
 
 /// Settings › Preferences › Timeline width (`timelineWidth`), as `--container-session` less its
-/// 24 px sides: Focused 488, Comfortable 744 (Desktop's default) and Wide 1000.
+/// 24 px sides: Focused 488, Comfortable 744 (Desktop's default) and Wide 1000. Full has no
+/// column of its own: rows fill the pane between its sides.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Width {
     Focused,
     #[default]
     Comfortable,
     Wide,
+    Full,
 }
+
+/// Wider than any pane, so [`Width::Full`]'s rows stop at the pane's sides instead. Finite, since
+/// row measures skip a width that isn't.
+const FULL_CONTENT_W: f32 = 8192.0;
 
 impl Width {
     pub fn content(self) -> f32 {
@@ -202,6 +209,7 @@ impl Width {
             Width::Focused => 488.0 - 48.0,
             Width::Comfortable => CONTENT_W,
             Width::Wide => 1000.0 - 48.0,
+            Width::Full => FULL_CONTENT_W,
         }
     }
 }
@@ -537,6 +545,13 @@ pub fn markdown_style(p: &Pal, color: Color, width: f32) -> MarkdownStyle {
     } else {
         md
     }
+}
+
+/// [`markdown_style`] for an assistant's reply: in the theme's Markdown colours while Colored
+/// Markdown is on. A contrast theme keeps its own few colours.
+pub fn reply_markdown_style(p: &Pal, width: f32) -> MarkdownStyle {
+    let md = markdown_style(p, p.text, width);
+    if crate::readability::colored_markdown() && !p.forced { ink::apply(md, p) } else { md }
 }
 
 /// Shared spacing metrics for [`user_markdown_style`] and `session_view::user_markdown` height math.

@@ -135,6 +135,7 @@ impl ModelItemsStamp {
         prefs.favorites.hash(&mut h);
         prefs.recent.hash(&mut h);
         prefs.user.hash(&mut h);
+        prefs.providers.hash(&mut h);
         Self {
             catalog_id: Tracked::id(&pk.catalog),
             catalog_ver: Tracked::version(&pk.catalog),

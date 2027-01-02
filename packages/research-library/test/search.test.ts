@@ -95,6 +95,35 @@ describe("Search.find", () => {
     expect(net.seen[0]!.url.searchParams.get("per-page")).toBe("5")
   })
 
+  test("auto: a database the user turned off is not asked, and the record says so", async () => {
+    const net = network({ "api.crossref.org": { status: 200, body: CROSSREF } })
+    const result = await Search.find("remote teams", 5, {
+      allow,
+      mode: "auto",
+      allowed: ["crossref", "europepmc"],
+      fetch: net.fetch,
+    })
+    expect(net.hosts()).toEqual(["api.crossref.org"])
+    expect(result.source).toBe("crossref")
+    expect(result.missed).toEqual([
+      { source: "openalex", reason: "turned off in settings" },
+      { source: "semanticscholar", reason: "turned off in settings" },
+    ])
+  })
+
+  test("auto: with no general index allowed, it asks what is", async () => {
+    const net = network({ "www.ebi.ac.uk": { status: 500 }, "clinicaltrials.gov": { status: 500 } })
+    const asked = Search.find("statins", 5, {
+      allow,
+      mode: "auto",
+      allowed: ["europepmc", "clinicaltrials"],
+      fetch: net.fetch,
+    })
+    expect(asked).rejects.toThrow("turned off in settings")
+    await asked.catch(() => undefined)
+    expect(new Set(net.hosts())).toEqual(new Set(["www.ebi.ac.uk", "clinicaltrials.gov"]))
+  })
+
   test("auto: spent OpenAlex credit moves to Crossref, and OpenAlex is not asked again until 00:00 UTC", async () => {
     const net = network({ "api.openalex.org": SPENT, "api.crossref.org": { status: 200, body: CROSSREF } })
     let now = Date.UTC(2026, 11, 10, 6, 0)
