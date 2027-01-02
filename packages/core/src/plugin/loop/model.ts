@@ -23,9 +23,12 @@ export const MAX_FAILURES = 3
 export const MAX_REPAIRS = 2
 /** Continuations without any change to the loop before it pauses. */
 export const MAX_STALLS = 3
+/**
+ * Fewest runs per version. With fewer, a loop that only tries changes that do nothing credits one too often (the table in
+ * docs/loop-mode.md). Loops stored with a smaller contract still load, and their retests use this minimum.
+ */
+export const MIN_REPLICATES = 3
 export const MAX_REPLICATES = 5
-/** A retest runs each version at least this often, whatever the contract says: one run each cannot show noise. */
-export const MIN_RETEST_REPLICATES = 3
 /** Batches a retest may take: a second one only when the first is too close to call. */
 export const MAX_RETEST_BATCHES = 2
 /** Objective loops: the backstop on reviewer rounds, as upstream /goal's MAX_ROUNDS. */
@@ -310,7 +313,7 @@ export function awaitsRetest(loop: State, item: Node) {
 }
 
 export function retestReplicates(contract: Contract) {
-  return Math.max(contract.replicates, MIN_RETEST_REPLICATES)
+  return Math.max(contract.replicates, MIN_REPLICATES)
 }
 
 /** Why `promote` is refused, or undefined when it may go ahead. */
