@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Додај во секција",
   "rune.sidebar.unsentDraft": "Неиспратен нацрт",
   "rune.settings.appearance.row.screenReader.title": "Читач на екран",
-  "rune.settings.appearance.row.screenReader.description": "Објавувај го статусот на разговорот и вклучи поддршка за читач на екран или откривај автоматски"
+  "rune.settings.appearance.row.screenReader.description": "Објавувај го статусот на разговорот и вклучи поддршка за читач на екран или откривај автоматски",
+  "rune.overview.review": "Подготвено за преглед",
+  "rune.overview.artifacts": "Неодамнешни резултати",
+  "rune.overview.finished": "Завршено, сè уште не е отворено",
+  "rune.thread.work": "Работа",
+  "rune.composer.loop": "Циклус",
+  "rune.thread.messaged": "Порака до",
+  "rune.thread.from": "Од",
+  "rune.thread.view": "Прикажи нишка",
+  "rune.thread.viewChat": "Прикажи разговор"
 }

@@ -11,6 +11,12 @@ The research record on disk: content-addressed blobs and a hash-chained commit l
   staging/<pid>-<random>.tmp
 ```
 
+## Project id
+
+A record keeps the project id it is created with, in `meta` as `project_id`. Every ref names it and the chain's genesis is hashed with it, so it cannot change. `open`'s `projectId` names only a record that open creates; an existing record opens under its own id, given on the handle as `store.projectId`, and everything written to it uses that id. A revision made for another project is still refused.
+
+OpenCode's own id for a project does change: it follows the origin remote, else the root commit, else the folder. Adding or changing a remote, or moving a folder outside git, gives the project a new id, and the record in its `.research/` goes on under the old one.
+
 ## Hash algorithm
 
 A record hashes with one algorithm, fixed when it is created and kept in `meta` as `hash_algorithm`: `sha256` unless `open` is given `algorithm: "sha3-256"` (the research plugin reads `OPENCODE_RESEARCH_HASH` for a new record). A record made before the choice existed names none and is SHA-256. A record that is not SHA-256 is marked schema 3, so a build from before the choice refuses it with `unsupported-schema` instead of reporting each of its ids as damaged; a SHA-256 record stays at schema 2. The two must agree: a schema 3 record that names SHA-256 or no algorithm, or a schema 1 or 2 record that names another, is refused with `store-corrupt`, so editing `meta` cannot change a record's algorithm, even while it is empty. Reopening a record names its algorithm on the handle (`store.algorithm`); asking for another with `algorithm` is refused with `algorithm-mismatch`, never converted. `preferAlgorithm` names the algorithm only for a record this open creates, inside the transaction that creates it, and opens an existing record as it is: the research plugin passes the variable this way. Revisions written to it are made with `ResearchRecord.create(preimage, store.algorithm)` and `admit` hashes blobs with it; a commit holding a revision of the other algorithm is refused with `algorithm-mismatch`. See the contract's Hash algorithm section for why and when.

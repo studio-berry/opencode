@@ -81,6 +81,9 @@ pub enum NoticeKind {
     /// `body`: trimmed report output/error for a finished Code Mode script (bounded at
     /// `MAX_JOB_BODY_BYTES`; stays smaller than `Finished` so `size_of::<NoticeKind>()` is unchanged).
     Job { id: String, description: String, script: Option<Outcome>, required: bool, body: Option<Box<str>> },
+    /// Another chat, thread or helper wrote to this session (`list_threads`, `message_thread`,
+    /// `message_parent`): shown whole, with a link to its sender.
+    Message(Box<SessionMessage>),
     Text(String),
     /// The run ended (an `idle` message): never shown as a notice, it closes the turn whose changed
     /// files Changed files lists, and carries the structured error on `outcome: "failed"` when the
@@ -133,6 +136,48 @@ fn idle_created(v: &Value) -> i64 {
         .or_else(|| v.as_f64().filter(|f| f.is_finite()).map(|f| f as i64))
         .filter(|&t| t > 0)
         .unwrap_or(0)
+}
+
+/// What one session wrote to another (`packages/core/src/plugin/thread-message.ts`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SessionMessage {
+    /// The sending session.
+    pub session: Box<str>,
+    /// Its title when it wrote; empty when the message doesn't say.
+    pub title: Box<str>,
+    /// Its agent when it wrote (`build`, `orchestrator`).
+    pub agent: Box<str>,
+    /// Markdown.
+    pub body: Box<str>,
+}
+
+impl SessionMessage {
+    pub fn heap_bytes(&self) -> usize {
+        std::mem::size_of_val(self) + self.session.len() + self.title.len() + self.agent.len() + self.body.len()
+    }
+}
+
+/// The words between a message's opening tag line and its closing tag; what follows tells the
+/// model how to reply.
+fn fenced<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
+    let rest = text.strip_prefix('<')?.strip_prefix(tag)?.strip_prefix(' ')?;
+    let (_, rest) = rest.split_once('\n')?;
+    Some(rest.rfind(&["\n</", tag, ">\n"].concat()).map_or(rest, |end| &rest[..end]))
+}
+
+fn session_message(m: &Value, source: Option<&str>) -> Option<NoticeKind> {
+    let (tag, from) = match source? {
+        "thread-message" => ("thread-message", "sessionID"),
+        "subagent-message" => ("subagent-message", "childID"),
+        _ => return None,
+    };
+    let meta = &m["metadata"];
+    let boxed = |k: &str| Box::<str>::from(meta[k].as_str().unwrap_or_default().trim());
+    let session = boxed(from);
+    let body = cap_body(fenced(m["text"].as_str()?, tag)?, true, false).0?;
+    (!session.is_empty()).then(|| {
+        NoticeKind::Message(Box::new(SessionMessage { session, title: boxed("title"), agent: boxed("agent"), body }))
+    })
 }
 
 /// Retained output and exit metadata from a finished background shell notice.
@@ -395,6 +440,9 @@ fn kind(ty: &str, m: &Value) -> Option<NoticeKind> {
             }
             let bg = m["text"].as_str().and_then(super::parse_background_result);
             let source = m["metadata"]["source"].as_str();
+            if let Some(message) = session_message(m, source) {
+                return Some(message);
+            }
             let is_subagent = source == Some("subagent")
                 || (source.is_none() && matches!(&bg, Some(b) if b.kind == super::BackgroundResultKind::Subagent));
             let is_shell = source == Some("shell")

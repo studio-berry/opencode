@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Хэсэгт нэмэх",
   "rune.sidebar.unsentDraft": "Илгээгээгүй ноорог",
   "rune.settings.appearance.row.screenReader.title": "Дэлгэц уншигч",
-  "rune.settings.appearance.row.screenReader.description": "Чатын төлөвийг зарлаж, дэлгэц уншигчийн дэмжлэгийг идэвхжүүлэх эсвэл автоматаар таних"
+  "rune.settings.appearance.row.screenReader.description": "Чатын төлөвийг зарлаж, дэлгэц уншигчийн дэмжлэгийг идэвхжүүлэх эсвэл автоматаар таних",
+  "rune.overview.review": "Хянахад бэлэн",
+  "rune.overview.artifacts": "Сүүлийн үр дүн",
+  "rune.overview.finished": "Дууссан, хараахан нээгээгүй",
+  "rune.thread.work": "Ажил",
+  "rune.composer.loop": "Давталт",
+  "rune.thread.messaged": "Хүлээн авагч",
+  "rune.thread.from": "Илгээгч",
+  "rune.thread.view": "Хэлхээг харах",
+  "rune.thread.viewChat": "Чатыг харах"
 }

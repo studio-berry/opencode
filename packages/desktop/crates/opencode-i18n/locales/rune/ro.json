@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Adaugă în secțiune",
   "rune.sidebar.unsentDraft": "Ciornă netrimisă",
   "rune.settings.appearance.row.screenReader.title": "Cititor de ecran",
-  "rune.settings.appearance.row.screenReader.description": "Anunță starea conversației și activează suportul pentru cititor de ecran, sau detectează automat"
+  "rune.settings.appearance.row.screenReader.description": "Anunță starea conversației și activează suportul pentru cititor de ecran, sau detectează automat",
+  "rune.overview.review": "Gata de revizuire",
+  "rune.overview.artifacts": "Artefacte recente",
+  "rune.overview.finished": "Finalizat, încă nedeschis",
+  "rune.thread.work": "Lucru",
+  "rune.composer.loop": "Buclă",
+  "rune.thread.messaged": "Mesaj către",
+  "rune.thread.from": "De la",
+  "rune.thread.view": "Vezi firul",
+  "rune.thread.viewChat": "Vezi chatul"
 }

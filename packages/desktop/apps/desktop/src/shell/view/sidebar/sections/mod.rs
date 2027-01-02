@@ -15,7 +15,7 @@ mod story;
 
 pub(crate) use header::{end_slot as head_end_slot, project_end_slot, recent as recent_header};
 pub(crate) use row::SLOT;
-pub(crate) use row::session_facts;
+pub(crate) use row::{session_facts, status_mark};
 pub(super) use row::touch_action_buckets;
 pub(crate) use menu::{run_session_menu, run_tab_menu, session_add_to, tab_menu_lines};
 

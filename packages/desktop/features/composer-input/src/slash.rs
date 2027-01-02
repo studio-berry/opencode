@@ -3,6 +3,7 @@
 //! then the app's own (those with a `/name`), filtered by the draft's first word.
 //! Picking an app command runs it at once; a server command fills in `/name `.
 
+mod fill;
 mod view;
 mod wire;
 
@@ -15,10 +16,11 @@ use opencode_kit::client::Server;
 use opencode_kit::integration::location_query;
 use opencode_kit::servers::ServerKey;
 use rune::machine::{Attempt, Seq};
-use rune::{Chord, Mark, MarkRange, TextEdit, Tx, Waker};
+use rune::{Chord, TextEdit, Tx, Waker};
 
 use crate::suggestions::Suggest;
 
+pub use fill::{fill_command, loop_goal};
 pub use view::commands_view;
 pub use wire::commands;
 use wire::{SlotKey, SlotKeyRef};
@@ -457,11 +459,11 @@ pub fn slash_query(host: &dyn SlashHost) -> Option<String> {
 
 /// Every `/` command, as Desktop lists them (`composer/model.ts:261-291`): the server's, then
 /// the app's in Desktop's order ([`ORDER`]), each with its description only (none for
-/// `/new` and `/terminal`) and its keys.
+/// `/new` and `/terminal`) and its keys. `/loop` works typed out, but the + menu is what offers it.
 pub fn slash_list(host: &dyn SlashHost) -> Vec<Item> {
     let server_key = host.slash_server_key();
     let dir = host.slash_directory();
-    let server = host.slash().active_commands(host.slash_is_live(), &server_key, &dir).iter().map(|c| Item {
+    let server = host.slash().active_commands(host.slash_is_live(), &server_key, &dir).iter().filter(|c| c.name != "loop").map(|c| Item {
         id: c.name.clone(),
         name: c.name.clone(),
         title: c.name.clone(),
@@ -632,34 +634,7 @@ pub fn pick_command(host: &mut dyn SlashHost, id: &str, menu: bool, tx: &mut Tx)
         host.run_builtin_command(command, tx);
         return;
     }
-    let composer = host.slash_composer_mut();
-    let len = composer.text.len();
-    let trimmed_start = composer.text.trim_start();
-    let trim_start = len - trimmed_start.len();
-    let trimmed = trimmed_start.trim_end();
-    let trim_end = trim_start + trimmed.len();
-    let prefix = format!("/{} ", item.name);
-    let (text, shifted_marks) = if menu && trim_start < trim_end {
-        let marks: Vec<MarkRange> = composer
-            .pills()
-            .filter(|(r, _)| r.start >= trim_start && r.end <= trim_end)
-            .map(|(r, id)| {
-                let start = prefix.len() + (r.start - trim_start);
-                let end = prefix.len() + (r.end - trim_start);
-                MarkRange::new(start..end, Mark::Pill(id.to_owned()))
-            })
-            .collect();
-        (format!("{prefix}{trimmed}"), marks)
-    } else {
-        (prefix, Vec::new())
-    };
-    composer.undo_group(|c| {
-        c.set_selection(0, len);
-        c.insert(&text);
-        if !shifted_marks.is_empty() {
-            c.set_marks(shifted_marks);
-        }
-    });
+    fill_command(host.slash_composer_mut(), &item.name, menu);
 }
 
 /// A sent `/name` naming an app command and no server one runs it, and the draft clears; a
@@ -781,7 +756,7 @@ pub fn poll_commands(host: &mut dyn SlashHost, tx: &mut Tx) -> bool {
     slash.step_gate(FetchGateEvent::Armed);
     slash.fetch.request(active_dir, move |directory| async move {
         let path = format!("/api/command{}", location_query((!directory.is_empty()).then_some(directory.as_str())));
-        let result = server.get_json_within_with(&path, wire::COMMANDS_TIMEOUT, wire::parse_commands_bytes).await.ok();
+        let result = server.get_ready_json_with(&path, wire::parse_commands_bytes).await.ok();
         (active_server, directory, attempt, result)
     });
     changed

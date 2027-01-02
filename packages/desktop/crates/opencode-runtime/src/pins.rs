@@ -110,10 +110,18 @@ pub enum PinItem {
     Group(PinGroup),
 }
 
-/// Persisted `navigation.pins` document (`PinsStateSchema`).
+/// A pinned project: its section shows under the pins in the Recent sidebar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectPin {
+    pub server: ServerKey,
+    pub project_id: String,
+}
+
+/// Persisted `navigation.pins` document (`PinsStateSchema`), plus pinned `projects`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PinsDoc {
     pub items: Vec<PinItem>,
+    pub projects: Vec<ProjectPin>,
     pub collapsed: BTreeMap<String, bool>,
 }
 
@@ -140,10 +148,18 @@ impl PinsDoc {
                 }),
             })
             .collect();
-        json!({
+        let mut doc = json!({
             "items": items,
             "collapsed": self.collapsed,
-        })
+        });
+        if !self.projects.is_empty() {
+            doc["projects"] = self
+                .projects
+                .iter()
+                .map(|p| json!({ "server": p.server.as_str(), "projectId": p.project_id }))
+                .collect();
+        }
+        doc
     }
 
     pub fn from_json(v: &Value) -> Self {
@@ -185,9 +201,46 @@ impl PinsDoc {
             .flatten()
             .filter_map(|(k, b)| Some((k.clone(), b.as_bool()?)))
             .collect();
-        let mut doc = Self { items, collapsed };
+        let mut doc = Self { items, projects: Vec::new(), collapsed };
+        for entry in v["projects"].as_array().into_iter().flatten() {
+            if let (Some(server), Some(id)) = (entry["server"].as_str(), entry["projectId"].as_str()) {
+                doc.pin_project(&ServerKey::new(server), id);
+            }
+        }
         doc.prune_collapsed();
         doc
+    }
+
+    pub fn is_project_pinned(&self, server: &ServerKey, id: &str) -> bool {
+        self.projects.iter().any(|p| p.server == *server && p.project_id == id)
+    }
+
+    pub fn pin_project(&mut self, server: &ServerKey, id: &str) -> bool {
+        if self.is_project_pinned(server, id) {
+            return false;
+        }
+        self.projects.push(ProjectPin { server: server.clone(), project_id: id.to_owned() });
+        true
+    }
+
+    pub fn unpin_project(&mut self, server: &ServerKey, id: &str) -> bool {
+        let before = self.projects.len();
+        self.projects.retain(|p| p.server != *server || p.project_id != id);
+        self.projects.len() != before
+    }
+
+    /// Puts the pinned projects `at` ranks in that order, in the places they hold now, leaving
+    /// the ones it doesn't rank (on a hidden server, or closed) where they are.
+    pub fn reorder_projects(&mut self, at: impl Fn(&ProjectPin) -> Option<usize>) -> bool {
+        let slots: Vec<usize> = (0..self.projects.len()).filter(|&i| at(&self.projects[i]).is_some()).collect();
+        let mut moved: Vec<ProjectPin> = slots.iter().map(|&i| self.projects[i].clone()).collect();
+        moved.sort_by_key(&at);
+        let mut changed = false;
+        for (i, pin) in slots.into_iter().zip(moved) {
+            changed |= self.projects[i] != pin;
+            self.projects[i] = pin;
+        }
+        changed
     }
 
     pub fn is_pinned(&self, r: &PinRef) -> bool {

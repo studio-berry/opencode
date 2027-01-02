@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Lisa jaotisesse",
   "rune.sidebar.unsentDraft": "Saatmata mustand",
   "rune.settings.appearance.row.screenReader.title": "Ekraanilugeja",
-  "rune.settings.appearance.row.screenReader.description": "Teata vestluse olekust ja luba ekraanilugeja tugi või tuvasta automaatselt"
+  "rune.settings.appearance.row.screenReader.description": "Teata vestluse olekust ja luba ekraanilugeja tugi või tuvasta automaatselt",
+  "rune.overview.review": "Ülevaatuseks valmis",
+  "rune.overview.artifacts": "Hiljutised tulemid",
+  "rune.overview.finished": "Lõpetatud, veel avamata",
+  "rune.thread.work": "Töö",
+  "rune.composer.loop": "Tsükkel",
+  "rune.thread.messaged": "Sõnum saajale",
+  "rune.thread.from": "Saatja",
+  "rune.thread.view": "Vaata lõime",
+  "rune.thread.viewChat": "Vaata vestlust"
 }

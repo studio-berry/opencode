@@ -1,0 +1,11 @@
+<system-reminder>
+This is an automatic request, not a message from the user. Do not call tools. Write the task checklist the user will see for the work under way in this conversation.
+
+Reply with JSON only:
+{"title":"<one sentence: what you will do for the user>","steps":[{"content":"<step>","done":false}]}
+
+- List 3 to 8 steps that cover the user's whole current request, in the order they happen.
+- Each step is a short phrase that starts with a verb and names something that can be seen to be finished, such as "Write failing tests for the parser".
+- Set "done" to true only for steps the conversation shows are already finished.
+- If the request is a question, a lookup or a single small change, reply {"steps":[]}.
+</system-reminder>

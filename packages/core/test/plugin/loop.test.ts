@@ -8,14 +8,18 @@ import type { Tool } from "@opencode/schema/tool"
 import { Agent } from "@opencode/core/agent"
 import { Bus } from "@opencode/core/bus"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
+import { Config } from "@opencode/core/config"
 import { Flag } from "@opencode/core/flag"
 import { Location } from "@opencode/core/location"
+import { Model } from "@opencode/core/model"
 import { Permission } from "@opencode/core/permission"
 import { AgentPlugin } from "@opencode/core/plugin/agent"
 import { LoopPlugin } from "@opencode/core/plugin/loop"
 import { LoopModel } from "@opencode/core/plugin/loop/model"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
+import { SessionStore } from "@opencode/core/session/store"
+import { SubagentJob } from "@opencode/core/session/subagent-job"
 import { ShellSelect } from "@opencode/core/shell/select"
 import { Project } from "@opencode/core/project"
 import { AppProcess } from "@opencode/util/process"
@@ -26,18 +30,30 @@ import { location } from "../fixture/location"
 import { testEffect } from "../lib/effect"
 import { agentHost, host } from "./host"
 
+// The lead's session is not one the orchestrator leads, so /loop runs in it; tool-subagent.test.ts covers loop threads.
+const threads = Layer.mergeAll(
+  Layer.mock(Session.Service, { get: (id) => Effect.succeed({ id, agent: "build" } as never), revert: {} as never }),
+  Layer.mock(Model.Service, {}),
+  Layer.mock(SessionStore.Service, {}),
+  Layer.mock(SubagentJob.Service, {}),
+  Config.testLayer(),
+)
+
 const it = testEffect(
-  AppNodeBuilder.build(
-    LayerNode.group([Agent.node, Bus.node, Location.node, AppProcess.node, ShellSelect.node, Flag.node]),
-    [
-      Flag.node.replace(Flag.testLayer()),
-      Global.node.replace(
-        Layer.succeed(Global.Service, Global.Service.of(Global.make({ data: "/d", config: "/c", tmp: "/t" }))),
-      ),
-      Location.node.replace(
-        Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make("/project") }))),
-      ),
-    ],
+  Layer.merge(
+    threads,
+    AppNodeBuilder.build(
+      LayerNode.group([Agent.node, Bus.node, Location.node, AppProcess.node, ShellSelect.node, Flag.node]),
+      [
+        Flag.node.replace(Flag.testLayer()),
+        Global.node.replace(
+          Layer.succeed(Global.Service, Global.Service.of(Global.make({ data: "/d", config: "/c", tmp: "/t" }))),
+        ),
+        Location.node.replace(
+          Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make("/project") }))),
+        ),
+      ],
+    ),
   ) as unknown as Layer.Layer<unknown, never>,
 )
 
@@ -200,6 +216,36 @@ const install = Effect.fnUntraced(function* (
   }
 })
 
+/**
+ * A loop whose command takes its next score from a list, whichever version runs, so a test decides each run's luck. The
+ * baseline has scored 5, and n1 is ready to run with a commit that changes nothing.
+ */
+const scripted = Effect.fnUntraced(function* () {
+  const dir = (yield* tmpdirScoped()).path
+  const scores = path.join((yield* tmpdirScoped()).path, "scores").replaceAll("\\", "/")
+  repo(dir)
+  writeFileSync(
+    path.join(dir, "score.sh"),
+    `read -r s < '${scores}'; sed -i 1d '${scores}'; [ "$s" = crash ] && exit 3; echo "score=$s"`,
+  )
+  sh(dir, "commit", "-qam", "scores from a list")
+  const play = (...values: (number | "crash")[]) => writeFileSync(scores, `${values.join("\n")}\n`)
+  const loop = yield* install(dir)
+  yield* loop.command("raise the score")
+  yield* loop.call("loop_contract", {
+    command: "sh score.sh",
+    metric: "score",
+    direction: "max",
+    min_gain: 0,
+    replicates: 1,
+  })
+  play(5)
+  yield* loop.call("loop_run", { node: "n0" })
+  yield* loop.call("loop_node", { parent: "n0", title: "No change", hypothesis: "Nothing changes." })
+  sh(loop.state()!.nodes[1]!.worktree, "commit", "-q", "--allow-empty", "-m", "nothing")
+  return { loop, play }
+})
+
 const fails = <A, E extends { message: string }>(effect: Effect.Effect<A, E>) =>
   effect.pipe(
     Effect.flip,
@@ -254,7 +300,20 @@ describe("LoopPlugin", () => {
       sh(node.worktree, "commit", "-qam", "value 3")
       const result = yield* loop.call("loop_run", { node: "n1" })
       expect(result.content).toContain("gain 2")
-      expect(result.content).toContain("candidate win")
+      expect(result.content).toContain("held up when both versions ran again")
+      // Three fresh runs of each version, although the contract asks for two.
+      expect(
+        loop.state()!.nodes.map((item) => item.runs.map((run) => [run.id, run.retest, run.values.length])),
+      ).toEqual([
+        [
+          ["r1", undefined, 2],
+          ["r2-n1", "n1", 3],
+        ],
+        [
+          ["r1", undefined, 2],
+          ["r2", "n1", 3],
+        ],
+      ])
       expect(readFileSync(loop.state()!.nodes[1]!.runs[0]!.logs[0]!, "utf8")).toContain("config: value=3")
 
       // A win needs the critic, which records its verdict from its own session below the lead.
@@ -282,7 +341,9 @@ describe("LoopPlugin", () => {
       yield* loop.command("tree")
       expect(loop.sent.at(-1)?.text).toContain("- n1 Value 3 [promoted] score=3 (gain 2) ← focus")
       yield* loop.command("runs n1")
-      expect(loop.sent.at(-1)?.text).toMatch(/^- n1 r\S* @\w{8}: score=3, 3 · exit 0, 0 · \d+s · answered$/)
+      expect(loop.sent.at(-1)?.text).toMatch(
+        /^- n1 r1 @\w{8}: score=3, 3 · exit 0, 0 · \d+s · answered\n- n1 r2 \(retest of n1\) @\w{8}: score=3, 3, 3 · /,
+      )
       yield* loop.command("logs n1")
       expect(loop.sent.at(-1)?.text).toContain("config: value=3")
       yield* loop.call("loop_node", { parent: "n1", title: "Value 9", hypothesis: "Even bigger." })
@@ -337,6 +398,45 @@ describe("LoopPlugin", () => {
       yield* loop.command("adopt p1")
       expect(readFileSync(skillFile, "utf8")).toContain("origin: loop")
       expect(loop.state()!.proposals[0]!.status).toBe("adopted")
+    }),
+  )
+
+  it.live("does not credit a lucky first run of a change that does nothing", () =>
+    Effect.gen(function* () {
+      const { loop, play } = yield* scripted()
+      // A first run of 9 beats the stored 5, but the fresh runs show no gain.
+      play(9, 5, 5, 6, 6, 4, 4)
+      const lucky = yield* loop.call("loop_run", { node: "n1" })
+      expect(lucky.content).toContain("gain 0 against a threshold of 1: not a win")
+      expect(lucky.content).not.toContain("send the loop-critic")
+      // The versions take turns and swap who goes first: n1 n0, n0 n1, n1 n0.
+      expect(loop.state()!.nodes.map((item) => item.runs.at(-1)!.values)).toEqual([
+        [5, 6, 4],
+        [5, 6, 4],
+      ])
+      yield* loop.call("loop_move", { node: "n1", move: "reject", reason: "no gain" })
+      expect(loop.state()!.failures).toBe(1)
+    }),
+  )
+
+  it.live("repeats only the retest after a crash, and only on the code that was measured", () =>
+    Effect.gen(function* () {
+      const { loop, play } = yield* scripted()
+      play(9, 9, "crash")
+      expect((yield* loop.call("loop_run", { node: "n1" })).content).toContain("The retest of n1 answered nothing")
+      // n1 ran and n0 crashed, so the batch counts for neither.
+      expect(loop.state()!.nodes[1]).toMatchObject({ status: "answered", repairs: 1 })
+      expect(loop.state()!.nodes[1]!.runs.map((run) => run.answered)).toEqual([true, false])
+      expect(yield* fails(loop.call("loop_move", { node: "n1", move: "promote", reason: "won" }))).toContain(
+        "needs its retest",
+      )
+      const baseline = loop.state()!.nodes[0]!.worktree
+      writeFileSync(path.join(baseline, "value.txt"), "7\n")
+      expect(yield* fails(loop.call("loop_run", { node: "n1" }))).toContain("n0's worktree")
+      sh(baseline, "checkout", "-q", "value.txt")
+      play(8, 5, 5, 8, 8, 5)
+      expect((yield* loop.call("loop_run", { node: "n1" })).content).toContain("held up when both versions ran again")
+      expect(loop.state()!.nodes[1]!.runs.map((run) => run.answered)).toEqual([true, false, true])
     }),
   )
 
@@ -589,6 +689,12 @@ describe("LoopPlugin", () => {
       expect(loop.state()).toMatchObject({ status: "paused", reason: "Paused by the user" })
       expect(loop.sent.slice(sent).some((message) => message.text.includes("Continue working"))).toBe(false)
 
+      // Another agent has none of a metric loop's tools, but an objective loop runs on any agent.
+      yield* loop.command("resume", "goal")
+      yield* loop.emit({ type: "session.agent.selected", data: { sessionID: lead, agent: "plan" } })
+      expect(loop.state()?.status).toBe("active")
+      yield* loop.command("pause", "goal")
+
       // A user stop pauses a running loop; a shutdown does not.
       yield* loop.command("resume", "goal")
       yield* loop.emit({ type: "session.execution.interrupted", data: { sessionID: lead, reason: "shutdown" } })
@@ -597,6 +703,21 @@ describe("LoopPlugin", () => {
       expect(loop.state()).toMatchObject({ status: "paused", reason: "Stopped by the user" })
       yield* loop.emit({ type: "session.deleted", data: { sessionID: lead } })
       expect(loop.state()).toBeUndefined()
+    }),
+  )
+
+  it.live("pauses a metric loop when its thread becomes another type, and resuming makes it Loop again", () =>
+    Effect.gen(function* () {
+      const dir = (yield* tmpdirScoped()).path
+      repo(dir)
+      const loop = yield* install(dir)
+      yield* loop.command("raise the score")
+      yield* loop.emit({ type: "session.agent.selected", data: { sessionID: lead, agent: "build" } })
+      expect(loop.state()?.status).toBe("paused")
+      loop.switched.length = 0
+      yield* loop.command("resume")
+      expect(loop.switched).toEqual(["loop"])
+      expect(loop.state()?.status).toBe("setup")
     }),
   )
 

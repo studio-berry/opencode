@@ -5,7 +5,7 @@ import path from "node:path"
 import type { CommandInvocation } from "@opencode/plugin/effect/command"
 import { AIError } from "@opencode/ai/effect"
 import { define } from "@opencode/plugin/effect/plugin"
-import type { SessionIdleBackground } from "@opencode/plugin/effect/session"
+import type { SessionContext, SessionIdleBackground } from "@opencode/plugin/effect/session"
 import { Agent } from "@opencode/schema/agent"
 import { Goal } from "@opencode/schema/goal"
 import { Session } from "@opencode/schema/session"
@@ -16,6 +16,7 @@ import { ChildProcess } from "effect/process"
 import { SessionSystemPrompt } from "../session/system-prompt.js"
 import { ShellSelect } from "../shell/select.js"
 import { LoopModel } from "./loop/model.js"
+import { LoopThread } from "./loop/thread.js"
 import JUDGE from "./loop/judge.txt"
 
 /**
@@ -25,15 +26,15 @@ import JUDGE from "./loop/judge.txt"
  *
  * The lead is delegate-only, like the orchestrator. The plugin, not the model, holds the rules: the contract is fixed
  * once, answered nodes are frozen, rounds branch from the last winner, a win must clear the threshold and the baseline's
- * noise and be reviewed by a fresh-context critic, and the loop stops on its budgets (rounds, minutes, dollars), on three
+ * noise, hold up when both versions run again, and be reviewed by a fresh-context critic, and the loop stops on its budgets (rounds, minutes, dollars), on three
  * consecutive failures, or when a node cannot be repaired. Budgets are also sent to Claude in the API's own terms,
  * `output_config.task_budget` and `effort`.
  *
  * Loops grow the skills: at the end the lead proposes lessons, which stay proposals
  * until the researcher adopts them with `/loop adopt`. See `LoopModel.proposalBlocker` for the guards.
  *
- * Loop mode supersedes upstream's `/goal`. internal.ts no longer registers GoalPlugin; goal.ts and
- * its prompts stay untouched for clean upstream syncs. What /goal did lives on here as the objective loop: a loop with
+ * With the opt-in `loop_mode` flag on, loop mode supersedes upstream's `/goal`: internal.ts then registers this plugin
+ * instead of GoalPlugin. goal.ts and its prompts stay untouched for clean upstream syncs. What /goal did lives on here as the objective loop: a loop with
  * no metric, judged after each turn by goal's reviewer prompt (a copy in loop/judge.txt), with goal's stall and round
  * rules on top of the loop's budgets. `/goal` is kept as an alias of `/loop` that starts an objective loop, and this
  * plugin serves goal's RPC (`opencode.goal`) so the app's and TUI's existing goal pill shows the running loop.
@@ -74,6 +75,7 @@ How the loop works:
 - A round is the co-equal options of one decision, each a loop_node under the current focus (the baseline, then each promoted winner). Do not mix decisions in one round, and do not create nodes for cleanup or refactors.
 - For each node, brief a general subagent: the hypothesis, the node's worktree path, which files to change, "commit on the node's branch, leave the run command, tests and evals alone, and report the commit". Then call loop_run. Uncommitted edits do not run.
 - A node whose run answered it is frozen: branch a child instead. A run that answered nothing (a crash, no metric) is repaired in place and run again; after two failures, ask the user.
+- A node that beats its parent's stored result is not a win yet. loop_run then runs both versions again, side by side, and only those fresh runs decide, so expect a promising node to take several times as long.
 - After each result: refill (run the next option), promote (a win the loop-critic agreed with becomes the next focus), reject, or stop. Status is not evidence: the metric comes from the log.
 - Before promoting, send the loop-critic subagent with the node id and nothing else about your view. It reads the raw logs and the diff and records its verdict with loop_review.
 - When you stop, write what each node taught in loop_move's notes, then propose lessons for the skills with loop_propose_skill: what worked, and dead ends worth avoiding, each citing its nodes. Send the loop-critic to review each proposal. The user adopts them; nothing changes until then.
@@ -87,7 +89,7 @@ export const CRITIC_PROMPT = `You are the critic of a research loop. You get a n
 For a node: run loop_status, read the node's run logs (paths are in loop_status), and diff its branch against its parent's branch with git. Check that:
 - the log shows the configuration that ran and the final metric line, and the metric is real output, not printed by a hard-coded line;
 - the diff changes only what the hypothesis says, and does not touch the run command, tests, evaluation data, held-out data, or the metric's computation;
-- the gain is larger than the noise between replicates, not one lucky run;
+- the retest runs (marked "retest of") show the gain on both versions' fresh logs, and it is larger than the noise between replicates, not one lucky run;
 - nothing in the change leaks evaluation data into training or tuning.
 For a skill proposal: check that the lesson follows from the cited nodes' logs, is general rather than tuned to this eval, and gives no instruction to change tests, evals or the measure.
 
@@ -154,7 +156,11 @@ export const Plugin = define({
   effect: Effect.fn(function* (ctx) {
     const processes = yield* AppProcess.Service
     const shells = yield* ShellSelect.Service
+    const threads = yield* LoopThread.make
     const lock = Semaphore.makeUnsafe(1)
+    // Retests of siblings share their parent's worktree, so they take turns. One at a time in this folder also keeps
+    // another retest's load out of the numbers.
+    const retests = Semaphore.makeUnsafe(1)
 
     const read = (sessionID: string) =>
       ctx.storage.get(PREFIX + sessionID).pipe(Effect.map((value) => Option.getOrUndefined(LoopModel.decode(value))))
@@ -366,53 +372,186 @@ export const Plugin = define({
       nodes: loop.nodes.map((entry) => (entry.id === item.id ? item : entry)),
     })
 
-    /** Runs the contract on a worktree: every replicate, each log kept, the metric parsed from the output. */
+    /**
+     * Runs a command on each node's worktree: every replicate, each log kept, the metric parsed from the output. Several
+     * nodes take turns, and each replicate swaps who goes first, so a slow drift of the machine favors neither.
+     */
     const measure = Effect.fn("LoopPlugin.measure")(function* (
       loop: LoopModel.State,
-      item: LoopModel.Node,
+      items: ReadonlyArray<LoopModel.Node>,
       command: string,
-      heldout: boolean,
+      input: { readonly replicates: number; readonly heldout?: boolean; readonly retest?: string },
     ) {
       const contract = loop.contract!
-      const commit = yield* git(["rev-parse", "HEAD"], item.worktree)
-      const id = `r${item.runs.length + 1}${heldout ? "h" : ""}`
       const logs = path.join(files(loop), "logs")
       yield* Effect.promise(() => mkdir(logs, { recursive: true }))
       const now = yield* Clock.currentTimeMillis
       const left = Math.max(1, loop.limits.minutes - (now - loop.startedAt) / 60_000)
       const timeout = Duration.minutes(Math.min(contract.timeoutMinutes ?? left, left))
-      const values: Array<number | null> = []
-      const exitCodes: number[] = []
-      const paths: string[] = []
-      let error: string | undefined
-      for (let replicate = 1; replicate <= (heldout ? 1 : contract.replicates); replicate++) {
-        const log = path.join(logs, `${item.id}-${id}-${replicate}.log`)
-        const result = yield* run(command, item.worktree, timeout).pipe(
-          Effect.catch((cause) =>
-            Effect.succeed({ exitCode: -1, output: `[loop] the command did not finish: ${String(cause)}` }),
-          ),
-        )
-        yield* Effect.promise(() => writeFile(log, result.output))
-        paths.push(log)
-        exitCodes.push(result.exitCode)
-        const value = LoopModel.parseMetric(result.output, contract.metric)
-        if (result.exitCode !== 0) error = `exit code ${result.exitCode}`
-        else if (value === undefined) error = `no ${contract.metric}=<value> line in the output`
-        else values.push(value)
+      const runs = yield* Effect.forEach(items, (item) =>
+        git(["rev-parse", "HEAD"], item.worktree).pipe(
+          Effect.map((commit) => ({
+            item,
+            commit,
+            // A parent's retest run also names the child, so retests of two children never share a log.
+            id: `r${item.runs.length + 1}${input.heldout ? "h" : ""}${input.retest && input.retest !== item.id ? `-${input.retest}` : ""}`,
+            values: [] as Array<number | null>,
+            exitCodes: [] as number[],
+            logs: [] as string[],
+            error: undefined as string | undefined,
+          })),
+        ),
+      )
+      replicates: for (let replicate = 1; replicate <= input.replicates; replicate++) {
+        for (const entry of replicate % 2 === 1 ? runs : runs.toReversed()) {
+          const log = path.join(logs, `${entry.item.id}-${entry.id}-${replicate}.log`)
+          const result = yield* run(command, entry.item.worktree, timeout).pipe(
+            Effect.catch((cause) =>
+              Effect.succeed({ exitCode: -1, output: `[loop] the command did not finish: ${String(cause)}` }),
+            ),
+          )
+          yield* Effect.promise(() => writeFile(log, result.output))
+          entry.logs.push(log)
+          entry.exitCodes.push(result.exitCode)
+          const value = LoopModel.parseMetric(result.output, contract.metric)
+          if (result.exitCode !== 0) entry.error = `exit code ${result.exitCode}`
+          else if (value === undefined) entry.error = `no ${contract.metric}=<value> line in the output`
+          else entry.values.push(value)
+          if (entry.error !== undefined && input.retest !== undefined) {
+            // A retest compares pairs, so one failed run voids the batch for both versions; the rest would be wasted.
+            const error = `${entry.error} on ${entry.item.id}`
+            for (const other of runs) other.error = error
+            break replicates
+          }
+        }
       }
-      const answered = error === undefined
-      return {
-        id,
-        commit,
-        values,
-        exitCodes,
-        logs: paths,
-        answered,
-        ...(heldout ? { heldout: true } : {}),
-        ...(error ? { error } : {}),
-        startedAt: now,
-        endedAt: yield* Clock.currentTimeMillis,
-      } satisfies LoopModel.Run
+      const endedAt = yield* Clock.currentTimeMillis
+      return runs.map(
+        (entry): LoopModel.Run => ({
+          id: entry.id,
+          commit: entry.commit,
+          values: entry.values,
+          exitCodes: entry.exitCodes,
+          logs: entry.logs,
+          answered: entry.error === undefined,
+          ...(input.heldout ? { heldout: true } : {}),
+          ...(input.retest ? { retest: input.retest } : {}),
+          ...(entry.error ? { error: entry.error } : {}),
+          startedAt: now,
+          endedAt,
+        }),
+      )
+    })
+
+    /** Runs one batch of a node's retest: the node and its parent, each on the commit that gave its stored result. */
+    const retest = Effect.fn("LoopPlugin.retest")(function* (sessionID: string, loopID: string, id: string) {
+      const before = yield* read(sessionID)
+      if (before?.id !== loopID)
+        return yield* Effect.fail(new Tool.Error({ message: "The loop was cleared or replaced." }))
+      const item = yield* nodeOf(before, id)
+      // Another loop_run may have finished it, or the user paused or pruned, while this one waited its turn.
+      if (before.status !== "active" || !LoopModel.awaitsRetest(before, item)) return before
+      const parent = yield* nodeOf(before, item.parent!)
+      for (const entry of [item, parent]) {
+        const moved = (yield* git(["rev-parse", "HEAD"], entry.worktree)) !== LoopModel.lastAnswered(entry)?.commit
+        const edited = (yield* git(["status", "--porcelain", "--untracked-files=no"], entry.worktree)) !== ""
+        if (moved || edited)
+          return yield* Effect.fail(
+            new Tool.Error({
+              message: `${id} cannot be retested: ${entry.id}'s worktree ${entry.worktree} ${moved ? "is not on the commit that was measured" : "has changed files"}. Have a worker restore it, then call loop_run on ${id} again.`,
+            }),
+          )
+      }
+      const [mine, theirs] = yield* measure(before, [item, parent], before.contract!.command, {
+        replicates: LoopModel.retestReplicates(before.contract!),
+        retest: id,
+      })
+      return yield* update(sessionID, (loop) =>
+        Effect.gen(function* () {
+          const child = loop.id === loopID ? LoopModel.node(loop, id) : undefined
+          const base = loop.id === loopID ? LoopModel.node(loop, parent.id) : undefined
+          if (child === undefined || base === undefined)
+            return yield* Effect.fail(
+              new Tool.Error({
+                message: `The loop was cleared or replaced while ${id} was retested, so the result was not recorded. Logs: ${[...mine!.logs, ...theirs!.logs].join(", ")}`,
+              }),
+            )
+          const error = mine!.error
+          const repairs = error !== undefined && child.status === "answered" ? child.repairs + 1 : child.repairs
+          const next = replace(replace(loop, { ...base, runs: [...base.runs, theirs!] }), {
+            ...child,
+            runs: [...child.runs, mine!],
+            repairs,
+          })
+          return child.status === "answered" && repairs >= LoopModel.MAX_REPAIRS
+            ? {
+                ...next,
+                status: "paused" as const,
+                reason: `${id} failed to answer twice (${error}). The user decides what next.`,
+              }
+            : next
+        }),
+      )
+    })
+
+    /** Runs the contract on a node's committed code and records the result, which is compared with the parent's stored one. */
+    const screen = Effect.fn("LoopPlugin.screen")(function* (
+      sessionID: string,
+      before: LoopModel.State,
+      item: LoopModel.Node,
+    ) {
+      const dirty = yield* git(["status", "--porcelain"], item.worktree)
+      if (dirty !== "")
+        return yield* Effect.fail(
+          new Tool.Error({
+            message: `${item.id}'s worktree has uncommitted changes. Uncommitted edits do not run: commit them first.`,
+          }),
+        )
+      if (item.parent !== undefined) {
+        const parent = LoopModel.node(before, item.parent)!
+        const [mine, theirs] = [
+          yield* git(["rev-parse", "HEAD"], item.worktree),
+          yield* git(["rev-parse", parent.branch], before.repo),
+        ]
+        if (mine === theirs)
+          return yield* Effect.fail(
+            new Tool.Error({
+              message: `${item.id} has no commit beyond its parent: the worker has not committed the change.`,
+            }),
+          )
+      }
+      const [result] = yield* measure(before, [item], before.contract!.command, {
+        replicates: before.contract!.replicates,
+      })
+      return yield* update(sessionID, (loop) =>
+        Effect.gen(function* () {
+          // The run takes minutes: the loop may have been cleared, or a new one started, while it ran.
+          const current = loop.id === before.id ? LoopModel.node(loop, item.id) : undefined
+          if (current === undefined)
+            return yield* Effect.fail(
+              new Tool.Error({
+                message: `The loop was cleared or replaced while ${item.id} ran, so its result was not recorded. Logs: ${result!.logs.join(", ")}`,
+              }),
+            )
+          // Pruned (or otherwise decided) while it ran: keep the decision, still record the run.
+          if (current.status === "rejected" || current.status === "promoted")
+            return replace(loop, { ...current, runs: [...current.runs, result!] })
+          const repairs = result!.answered ? current.repairs : current.repairs + 1
+          const next = replace(loop, {
+            ...current,
+            runs: [...current.runs, result!],
+            status: result!.answered ? "answered" : "provisional",
+            repairs,
+          })
+          return repairs >= LoopModel.MAX_REPAIRS
+            ? {
+                ...next,
+                status: "paused" as const,
+                reason: `${item.id} failed to answer twice (${result!.error}). The user decides what next.`,
+              }
+            : next
+        }),
+      )
     })
 
     const writeReport = Effect.fn("LoopPlugin.report")(function* (sessionID: string, loop: LoopModel.State) {
@@ -581,7 +720,7 @@ export const Plugin = define({
       editor.add(
         loopTool(
           "loop_run",
-          "Run the contract on a node's committed code, every replicate, and record the metric from the logs. Blocks until the runs finish.",
+          "Run the contract on a node's committed code, every replicate, and record the metric from the logs. A node that beats its parent's stored result is retested at once: both versions run again and the fresh runs decide. Blocks until the runs finish.",
           NodeRef,
           (input, context) =>
             Effect.gen(function* () {
@@ -592,64 +731,47 @@ export const Plugin = define({
               const item = yield* nodeOf(before, input.node)
               const blocker = LoopModel.runBlocker(before, item)
               if (blocker) return yield* Effect.fail(new Tool.Error({ message: blocker }))
-              const dirty = yield* git(["status", "--porcelain"], item.worktree)
-              if (dirty !== "")
-                return yield* Effect.fail(
-                  new Tool.Error({
-                    message: `${item.id}'s worktree has uncommitted changes. Uncommitted edits do not run: commit them first.`,
-                  }),
-                )
-              if (item.parent !== undefined) {
-                const parent = LoopModel.node(before, item.parent)!
-                const [mine, theirs] = [
-                  yield* git(["rev-parse", "HEAD"], item.worktree),
-                  yield* git(["rev-parse", parent.branch], before.repo),
-                ]
-                if (mine === theirs)
-                  return yield* Effect.fail(
-                    new Tool.Error({
-                      message: `${item.id} has no commit beyond its parent: the worker has not committed the change.`,
-                    }),
-                  )
+              // A retest that was cut short picks up where it stopped; the node's own result stays.
+              const first = LoopModel.awaitsRetest(before, item) ? before : yield* screen(sessionID, before, item)
+              const known = item.runs.length
+              const parentKnown = LoopModel.node(before, item.parent ?? "")?.runs.length ?? 0
+              let loop = first
+              while (loop.status === "active" && LoopModel.awaitsRetest(loop, LoopModel.node(loop, item.id)!)) {
+                const repairs = LoopModel.node(loop, item.id)!.repairs
+                loop = yield* retests.withPermits(1)(retest(sessionID, before.id, item.id))
+                // A batch that answered nothing goes back to the lead rather than being repeated blindly.
+                if (LoopModel.node(loop, item.id)!.repairs > repairs) break
               }
-              const result = yield* measure(before, item, before.contract!.command, false)
-              const loop = yield* update(sessionID, (loop) =>
-                Effect.gen(function* () {
-                  // The run takes minutes: the loop may have been cleared, or a new one started, while it ran.
-                  const current = loop.id === before.id ? LoopModel.node(loop, item.id) : undefined
-                  if (current === undefined)
-                    return yield* Effect.fail(
-                      new Tool.Error({
-                        message: `The loop was cleared or replaced while ${item.id} ran, so its result was not recorded. Logs: ${result.logs.join(", ")}`,
-                      }),
-                    )
-                  // Pruned (or otherwise decided) while it ran: keep the decision, still record the run.
-                  if (current.status === "rejected" || current.status === "promoted")
-                    return replace(loop, { ...current, runs: [...current.runs, result] })
-                  const repairs = result.answered ? current.repairs : current.repairs + 1
-                  const next = replace(loop, {
-                    ...current,
-                    runs: [...current.runs, result],
-                    status: result.answered ? "answered" : "provisional",
-                    repairs,
-                  })
-                  return repairs >= LoopModel.MAX_REPAIRS
-                    ? {
-                        ...next,
-                        status: "paused" as const,
-                        reason: `${item.id} failed to answer twice (${result.error}). The user decides what next.`,
-                      }
-                    : next
-                }),
-              )
-              const answered = LoopModel.node(loop, item.id)!
-              const comparison = LoopModel.compare(loop, answered)
-              const summary = result.answered
-                ? `${item.id} answered: ${loop.contract!.metric} ${result.values.map(LoopModel.format).join(", ")} (mean ${LoopModel.format(comparison.child)})${item.parent ? `, parent ${LoopModel.format(comparison.parent)}, gain ${LoopModel.format(comparison.gain)} against a threshold of ${LoopModel.format(comparison.threshold)}: ${comparison.wins ? "a candidate win, send the loop-critic" : "not a win"}` : ""}.`
-                : `${item.id} answered nothing: ${result.error}. Repair it in place and run again.`
+              const contract = loop.contract!
+              const node = LoopModel.node(loop, item.id)!
+              const parent = item.parent === undefined ? undefined : LoopModel.node(loop, item.parent)
+              const fresh = node.runs.slice(known)
+              const theirs = parent?.runs.slice(parentKnown).filter((run) => run.retest === item.id) ?? []
+              const comparison = LoopModel.compare(loop, node)
+              const retested = [...fresh, ...theirs].filter((run) => run.retest !== undefined)
+              const failed = [...fresh, ...theirs].find((run) => !run.answered)
+              const own = fresh.find((run) => run.retest === undefined)
+              const verdict = comparison.wins
+                ? "a win that held up when both versions ran again, send the loop-critic"
+                : comparison.pending
+                  ? "not decided until the retest is finished"
+                  : "not a win"
+              const summary = [
+                own?.answered
+                  ? `${item.id} answered: ${contract.metric} ${own.values.map(LoopModel.format).join(", ")} (mean ${LoopModel.format(LoopModel.mean(own))}).`
+                  : undefined,
+                failed
+                  ? failed.retest === undefined
+                    ? `${item.id} answered nothing: ${failed.error}. Repair it in place and run again.`
+                    : `The retest of ${item.id} answered nothing: ${failed.error}. Call loop_run again to repeat it, or reject the node; do not change its code.`
+                  : undefined,
+                item.parent !== undefined && comparison.gain !== undefined
+                  ? `${retested.length > 0 ? `Retest, both versions run again: ${item.id}` : item.id} ${LoopModel.format(comparison.child)}, parent ${LoopModel.format(comparison.parent)}, gain ${LoopModel.format(comparison.gain)} against a threshold of ${LoopModel.format(comparison.threshold)}: ${verdict}.`
+                  : undefined,
+              ].filter((line) => line !== undefined)
               return [
-                summary,
-                `Logs: ${result.logs.join(", ")}`,
+                ...summary,
+                `Logs: ${[...fresh, ...theirs].flatMap((run) => run.logs).join(", ")}`,
                 loop.status === "paused" ? `Loop paused: ${loop.reason}` : LoopModel.nextStep(loop),
               ].join("\n")
             }),
@@ -711,7 +833,7 @@ export const Plugin = define({
               if (found === undefined) return "No loop is running here."
               const total = yield* tally(found.sessionID)
               const logs = found.loop.nodes.flatMap((item) =>
-                item.runs.map((run) => `${item.id} ${run.id}: ${run.logs.join(", ")}`),
+                item.runs.map((run) => `${item.id} ${run.id}${LoopModel.label(run)}: ${run.logs.join(", ")}`),
               )
               return [
                 LoopModel.status(found.loop, total, yield* Clock.currentTimeMillis),
@@ -819,7 +941,7 @@ export const Plugin = define({
                       ),
                     }
                   const item = yield* nodeOf(loop, input.target)
-                  const last = LoopModel.lastAnswered(item)
+                  const last = LoopModel.decidingRun(item)
                   if (last === undefined)
                     return yield* Effect.fail(new Tool.Error({ message: `${item.id} has no answered run to review.` }))
                   return replace(loop, { ...item, review: { ...common, runID: last.id } })
@@ -847,24 +969,23 @@ export const Plugin = define({
       if (heldout !== undefined) {
         // The winner must beat the baseline on data the loop never tuned on, by the same threshold.
         const base = LoopModel.baseline(loop)!
-        const mine = yield* measure(loop, item, heldout, true)
-        const theirs = yield* measure(loop, base, heldout, true)
+        const [mine, theirs] = yield* measure(loop, [item, base], heldout, { replicates: 1, heldout: true })
         const record = yield* update(sessionID, (current) =>
           Effect.succeed(
             replace(
               replace(current, {
                 ...LoopModel.node(current, item.id)!,
-                runs: [...LoopModel.node(current, item.id)!.runs, mine],
+                runs: [...LoopModel.node(current, item.id)!.runs, mine!],
               }),
-              { ...LoopModel.node(current, base.id)!, runs: [...LoopModel.node(current, base.id)!.runs, theirs] },
+              { ...LoopModel.node(current, base.id)!, runs: [...LoopModel.node(current, base.id)!.runs, theirs!] },
             ),
           ),
         )
-        const [a, b] = [mine.values[0], theirs.values[0]]
-        if (!mine.answered || !theirs.answered || typeof a !== "number" || typeof b !== "number")
+        const [a, b] = [mine!.values[0], theirs!.values[0]]
+        if (!mine!.answered || !theirs!.answered || typeof a !== "number" || typeof b !== "number")
           return yield* Effect.fail(
             new Tool.Error({
-              message: `The held-out check answered nothing (${mine.error ?? theirs.error ?? "nan"}).`,
+              message: `The held-out check answered nothing (${mine!.error ?? theirs!.error ?? "nan"}).`,
             }),
           )
         const gain = record.contract!.direction === "max" ? a - b : b - a
@@ -938,10 +1059,10 @@ export const Plugin = define({
       })
     })
 
-    yield* ctx.session.hook("context", (event) =>
+    const shape = (event: SessionContext) =>
       Effect.sync(() => {
         if (event.agent === ID) {
-          const base = SessionSystemPrompt.make(Object.keys(event.tools))
+          const base = SessionSystemPrompt.BASE_PROMPT
           const head = `${base}\n\n${PROMPT}`
           const first = event.system[0]
           if (first !== undefined && !first.text.startsWith(head)) {
@@ -954,8 +1075,10 @@ export const Plugin = define({
           event.agent === ID ? TOOLS : event.agent === CRITIC ? [...CRITIC_TOOLS, "loop_status"] : [],
         )
         for (const name of [...TOOLS, ...CRITIC_TOOLS]) if (!allowed.has(name)) delete event.tools[name]
-      }),
-    )
+      })
+    yield* ctx.session.hook("context", shape)
+    // The same request, so judge calls and other `generate` calls read the chat's prompt cache.
+    yield* ctx.session.hook("generate", shape)
 
     // Budgets in Claude's own terms: every Anthropic request in a running loop carries a task budget (the tokens the
     // dollars left buy) and an effort for its role. The harness's own limits still apply.
@@ -1045,11 +1168,27 @@ export const Plugin = define({
     // As goal.ts did: a user stop or a failed execution pauses the session's loop, and a deleted session drops it.
     // A shutdown keeps it running; the next process sees the boot change and pauses it.
     yield* ctx.event
-      .subscribe({ types: ["session.execution.interrupted", "session.execution.failed", "session.deleted"] })
+      .subscribe({
+        types: [
+          "session.execution.interrupted",
+          "session.execution.failed",
+          "session.deleted",
+          "session.agent.selected",
+        ],
+      })
       .pipe(
         Stream.runForEach((event) => {
           const sessionID = event.data.sessionID as string
           if (event.type === "session.deleted") return ctx.storage.remove(PREFIX + sessionID)
+          // The user made the loop's thread another type: only the loop agent has the loop's tools, so it waits.
+          if (event.type === "session.agent.selected")
+            return read(sessionID).pipe(
+              Effect.flatMap((loop) =>
+                event.data.agent === ID || loop?.kind === "objective"
+                  ? Effect.void
+                  : pauseActive(sessionID, "The session switched to another agent"),
+              ),
+            )
           if (event.type === "session.execution.interrupted" && event.data.reason !== "user") return Effect.void
           return pauseActive(
             sessionID,
@@ -1243,6 +1382,9 @@ export const Plugin = define({
             updatedAt: now,
           }
           delete (resumed as { reason?: string }).reason
+          // It may be paused because its thread became another type, whose agent has no loop tools.
+          if (loop.kind !== "objective")
+            yield* ctx.session.switchAgent({ sessionID: input.sessionID, agent: ID }).pipe(Effect.ignore)
           yield* lock.withPermits(1)(write(sessionID, resumed))
           return yield* ctx.session.synthetic({
             sessionID: input.sessionID,
@@ -1370,6 +1512,21 @@ export const Plugin = define({
           : yield* git(["rev-parse", "--show-toplevel"], ctx.location.directory).pipe(
               Effect.mapError(() => new Error("Loop mode needs a git repository. /loop watch and /goal do not.")),
             )
+        // The chat the orchestrator leads keeps its agent: an experiment loop started there runs in a thread under it.
+        if (!quick && (yield* threads.leads(input.sessionID))) {
+          const saved = yield* nextLimits(sessionID)
+          yield* threads.start(input.sessionID, goal, (thread) =>
+            saved === undefined ? Effect.void : ctx.storage.set(NEXT + thread, saved as never),
+          )
+          yield* ctx.storage.remove(NEXT + sessionID)
+          return yield* ctx.session.synthetic({
+            sessionID: input.sessionID,
+            text: `The user started a loop in a thread under this chat: ${goal}`,
+            description: `Started a loop thread: ${goal.slice(0, 120)}`,
+            metadata: { source: "loop" },
+            resume: false,
+          } as never)
+        }
         const pendingLimits = yield* nextLimits(sessionID)
         if (pendingLimits !== undefined) yield* ctx.storage.remove(NEXT + sessionID)
         const created: LoopModel.State = {

@@ -137,17 +137,15 @@ pub(super) fn collect(app: &App, now: Instant, has_rune_rewind: bool) -> Breakdo
 
     #[cfg(not(target_arch = "wasm32"))]
     {
-        if let Some(rpc) = slots.try_untracked(&crate::browser::rpc::BROWSER_RPC) {
-            let (captures, diagnostics) = rpc.estimated_bytes();
-            push("app.browser.captures", captures);
-            push("app.browser.diagnostics", diagnostics);
-        }
         let browser = Tracked::untracked(&app.workspace_panes.browser);
         push("app.browser.host", caches::browser_pane_bytes(browser));
         if let Ok(hist) = browser.history.try_borrow()
             && let Some(store) = hist.as_ref()
         {
             push("app.browser.history", store.index_bytes());
+        }
+        if let Some(bb) = slots.try_untracked(&crate::browser::browse::BROWSE_BRIDGE) {
+            push("app.browser.browse_bridge", bb.retained_bytes());
         }
         push("app.browser.github_pr", crate::plugin_host::native::browser::github_pr::estimated_bytes());
     }
@@ -610,6 +608,7 @@ fn notice_heap_bytes(n: &Notice, seen_bytes: &mut HashSet<usize>) -> usize {
             .capacity()
             .saturating_add(description.capacity())
             .saturating_add(body.as_deref().map_or(0, str::len)),
+        NoticeKind::Message(m) => m.heap_bytes(),
         NoticeKind::Text(s) => s.capacity(),
         NoticeKind::Restart => 0,
         NoticeKind::Idle(pair) => pair.as_deref().map_or(0, |pair| std::mem::size_of_val(pair).saturating_add(pair.0.kind.capacity()).saturating_add(pair.0.message.capacity()).saturating_add(pair.0.body.as_ref().map_or(0, String::capacity))),

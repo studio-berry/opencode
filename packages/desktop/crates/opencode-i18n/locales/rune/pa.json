@@ -403,5 +403,14 @@
   "rune.sections.addTo": "سیکشن وچ شامل کرو",
   "rune.sidebar.unsentDraft": "نہ گھلیا مسودہ",
   "rune.settings.appearance.row.screenReader.title": "سکرین ریڈر",
-  "rune.settings.appearance.row.screenReader.description": "چیٹ دی حالت دا اعلان کرو تے سکرین ریڈر سپورٹ چالو کرو، یا اپنے آپ پتا لاؤ"
+  "rune.settings.appearance.row.screenReader.description": "چیٹ دی حالت دا اعلان کرو تے سکرین ریڈر سپورٹ چالو کرو، یا اپنے آپ پتا لاؤ",
+  "rune.overview.review": "ਸਮੀਖਿਆ ਲਈ ਤਿਆਰ",
+  "rune.overview.artifacts": "ਹਾਲੀਆ ਨਤੀਜੇ",
+  "rune.overview.finished": "ਪੂਰਾ ਹੋਇਆ, ਅਜੇ ਖੋਲ੍ਹਿਆ ਨਹੀਂ",
+  "rune.thread.work": "ਕੰਮ",
+  "rune.composer.loop": "ਲੂਪ",
+  "rune.thread.messaged": "ਸੁਨੇਹਾ ਪ੍ਰਾਪਤਕਰਤਾ",
+  "rune.thread.from": "ਵੱਲੋਂ",
+  "rune.thread.view": "ਥ੍ਰੈੱਡ ਵੇਖੋ",
+  "rune.thread.viewChat": "ਚੈਟ ਵੇਖੋ"
 }

@@ -66,7 +66,7 @@ pub fn typed(s: &mut App, tx: &mut Tx) { split::typed(s, tx); }
 #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
 pub(crate) fn quote_session_untracked(s: &App) -> Option<&str> {
     let Route::Session { id, .. } = rune::Tracked::untracked(&s.route) else { return None };
-    let child = s.session_untracked(id).is_some_and(|i| i.parent.is_some());
+    let child = s.session_untracked(id).is_some_and(opencode_kit::model::SessionInfo::is_helper);
     let shell = s.kernel.slots.try_untracked(&crate::add_menu::ADD_MENU).is_some_and(|m| m.shell());
     let settings = s.kernel.slots.try_untracked(&crate::settings::SETTINGS_SCREEN).is_some_and(|st| st.is_open());
     (!child && !shell && !settings).then_some(id.as_str())
@@ -158,7 +158,7 @@ impl QuoteHost for App {
 
     fn quote_session(&self) -> Option<&str> {
         let Route::Session { id, .. } = &*self.route else { return None };
-        let child = self.session_untracked(id).is_some_and(|i| i.parent.is_some());
+        let child = self.session_untracked(id).is_some_and(opencode_kit::model::SessionInfo::is_helper);
         (!child && !self.kernel.slots.get(&crate::add_menu::ADD_MENU).shell() && !self.settings_open()).then_some(id.as_str())
     }
 

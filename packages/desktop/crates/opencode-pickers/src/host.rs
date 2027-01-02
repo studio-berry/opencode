@@ -5,7 +5,7 @@ mod keys;
 mod models;
 mod selection;
 
-use opencode_kit::model::{ModelRef, capitalize, effort_label};
+use opencode_kit::model::{ModelRef, THREAD_AGENTS, effort_label};
 use opencode_ui::palette::Pal;
 use opencode_ui::popover::{self as pop, cycle};
 use rune::{El, Ime, KeyEvent, Side, TextEdit, Tx};
@@ -218,7 +218,7 @@ pub trait PickerHost: Sized + 'static {
     /// The picks kept for `scope` changed: a host that keeps them across a relaunch writes
     /// them (`selection-machine.ts` `persist.write`).
     fn picker_changed(&mut self, _scope: &str) {}
-    /// Whether switching agents is enabled by host settings (`general.showCustomAgents`).
+    /// Whether the open session's agent can be switched.
     fn picker_agent_enabled(&self) -> bool { true }
     /// Whether the toolbar shows the agent's picker (`packages/app/src/composer/model.ts`
     /// `agentOptions`, `packages/app/src/composer/editor/editor.tsx`): shown whenever agent
@@ -257,7 +257,7 @@ pub trait PickerHost: Sized + 'static {
     /// The buttons beside the model search, in order: Manage models opens here; a host that can
     /// connect a provider puts Connect first.
     fn picker_model_actions(&self) -> Vec<ModelAction> { vec![ModelAction::Manage] }
-    /// Connect was pressed; the list has closed.
+    /// Connect was pressed and the list has closed, or Refresh was and it is still open.
     fn picker_model_action(&mut self, _action: ModelAction, _tx: &mut Tx) {}
     /// Opens the unpaid free-model dialog (`DialogSelectModelUnpaid`, `#64927`) when no paid
     /// provider is connected; returns `true` when the host handled the open.
@@ -294,10 +294,7 @@ pub trait PickerHost: Sized + 'static {
             return self.with_inherited(Selection { model, agent, effort: Effort::Chosen });
         }
         let model = pk
-            .catalog
-            .agent_models
-            .get(&agent)
-            .filter(|m| !pk.models_loaded() || pk.is_model_available(m))
+            .agent_model(&agent)
             .cloned()
             .map(|m| pk.with_remembered_speed(m))
             .or_else(|| self.picker_fallback_model())
@@ -315,8 +312,13 @@ pub trait PickerHost: Sized + 'static {
     /// `pick` with the effort its model inherits now, when it chose none: the saved effort
     /// and the configured one may have changed since it was kept (`composer/selection.ts`
     /// `variant.current`).
-    fn with_inherited(&self, pick: Selection) -> Selection {
-        let mut pick = self.pickers().resolve_selection(pick);
+    fn with_inherited(&self, mut pick: Selection) -> Selection {
+        let pk = self.pickers();
+        let agent = pk.effective_agent(&pick.agent, self.picker_agent_enabled());
+        if agent != pick.agent {
+            pick.agent = agent.to_owned();
+        }
+        let mut pick = pk.resolve_selection(pick);
         // Only the Model favorites composer turns an implicit effort into a concrete choice.
         // The classic picker (including provider-filtered opens) keeps its Default entry.
         if opencode_kit::model::is_default_effort(&pick.model.variant)
@@ -345,12 +347,14 @@ pub trait PickerHost: Sized + 'static {
         let draft = self.picker_draft();
         let pk = self.pickers();
         let has_override = pk.selections.get(&scope).is_some();
+        // Before `/api/agent` lands the default agent isn't known, so only a pick names one.
+        let knows_agent = !pk.catalog.agents.is_empty() || (has_override && self.picker_agent_enabled());
         let picked = self.selection();
         if draft {
             // Omit the client fallback before `/api/agent` lands so the server applies its
             // configured `default_agent` instead of pinning `build`
             // (`packages/app/src/providers/models/agent.ts:5-7`).
-            let agent = (!picked.agent.is_empty() && (has_override || !pk.catalog.agents.is_empty())).then(|| picked.agent.clone());
+            let agent = (knows_agent && !picked.agent.is_empty()).then(|| picked.agent.clone());
             let model = (!picked.model.id.is_empty()).then(|| picked.model.clone());
             return (agent, model);
         }
@@ -358,8 +362,8 @@ pub trait PickerHost: Sized + 'static {
         let running_agent = running.as_ref().map(|i| i.agent.as_str()).filter(|a| !a.is_empty());
         let running_model = running.as_ref().map(|i| &i.model).filter(|m| !m.id.is_empty());
         let agent = match running_agent {
-            Some(cur) => (picked.agent != cur && !picked.agent.is_empty()).then(|| picked.agent.clone()),
-            None => (!picked.agent.is_empty() && (has_override || !pk.catalog.agents.is_empty())).then(|| picked.agent.clone()),
+            Some(cur) => (knows_agent && picked.agent != cur && !picked.agent.is_empty()).then(|| picked.agent.clone()),
+            None => (knows_agent && !picked.agent.is_empty()).then(|| picked.agent.clone()),
         };
         // Nothing picked here: the session goes on with its own model and effort. The Model
         // favorites composer shows a session on its model's default effort at the model's
@@ -408,9 +412,14 @@ pub trait PickerHost: Sized + 'static {
                     || models::model_items(pk, &selection.model.key(), in_drawer),
                 )
             }
-            Kind::Agent => PickerItems::from_vec(
-                pk.catalog.agents.iter().map(|a| Item::new(a.clone(), capitalize(a))).collect(),
-            ),
+            Kind::Agent => {
+                let item = |a: &str| Item::new(a.to_owned(), opencode_ui::agent::label(a));
+                let agents = &pk.catalog.agents;
+                PickerItems::from_vec(match self.picker_subagent() {
+                    None => agents.iter().map(|a| item(a.as_str())).collect(),
+                    Some(_) => THREAD_AGENTS.into_iter().filter(|t| agents.iter().any(|a| a.as_str() == *t)).map(item).collect(),
+                })
+            }
             Kind::Effort => {
                 let variants = pk.catalog.models.find_first_ref(&selection.model.provider, &selection.model.id);
                 if self.picker_uses_presets() {

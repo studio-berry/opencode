@@ -1,0 +1,8 @@
+Create or change the task checklist the user sees for this session.
+
+Use it when a task has 3 or more distinct steps, before you start the work. Skip it for a question, a lookup or a single small change.
+
+- Send the full list on every call; it replaces the previous one. Keep the wording of steps that stay.
+- `title` says in one sentence what you will do. Each step is a short phrase that starts with a verb.
+- Mark a step `in_progress` when you start it and `completed` once it is done. A step can only be completed after a tool call for it has succeeded; otherwise it stays open and the result says so.
+- Only call it when the list changes.

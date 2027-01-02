@@ -1,6 +1,6 @@
 export * as ConfigExperimental from "./experimental.js"
 
-import { Record, Schema } from "effect"
+import { Record, Schema, Struct } from "effect"
 import { Machine } from "../machine.js"
 import { NonNegativeInt, optional } from "../schema.js"
 import { ConfigFlag } from "./flag.js"
@@ -15,13 +15,14 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
     description: "Deprecated: ignored because Code Mode always runs on the VM.",
   }),
   session_tools: Schema.Boolean.pipe(optional).annotate({
-    description: "Deprecated: opencode.session.create and opencode.session.prompt are now always available in local sessions.",
+    description:
+      "Deprecated: opencode.session.create and opencode.session.prompt are now always available in local sessions.",
   }),
   all_flags: Schema.Boolean.pipe(optional).annotate({
     description:
       "Enable all flags except opt-in-only flags on any build channel, like OPENCODE_FLAGS=all. Per-flag config settings take precedence over all_flags; false leaves the build defaults in effect.",
   }),
-  ...Record.map(ConfigFlag.registry, (description, key) =>
+  ...Record.map(Struct.omit(ConfigFlag.registry, ["full_codemode"]), (description, key) =>
     Schema.Boolean.pipe(optional).annotate({
       description:
         ConfigFlag.optInOnly.has(key) || ConfigFlag.localOnly.has(key)
@@ -29,6 +30,9 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
           : `${description} Defaults to on in local and dev builds and off in releases.`,
     }),
   ),
+  full_codemode: Schema.Union([Schema.Boolean, Schema.Record(Schema.String, Schema.Boolean)])
+    .pipe(optional)
+    .annotate({ description: ConfigFlag.registry.full_codemode }),
   video_generate: Schema.Union([
     Schema.Boolean,
     Schema.Struct({
@@ -68,10 +72,15 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
   subagent_depth: NonNegativeInt.pipe(optional).annotate({
     description: "Maximum subagent nesting depth. Defaults to 2.",
   }),
+  // Fork-only (studio-berry/opencode): read by core's checklist plugin.
+  checklist: Schema.Boolean.pipe(optional).annotate({
+    description:
+      "Keep a task checklist of each chat's work for clients to show, written by the agent or drafted for it once a task takes several steps. Costs a short extra model call every few steps. Defaults to true; unattended sessions never get one.",
+  }),
   // Fork-only (studio-berry/opencode): read by core's orchestrator plugin.
   model_tiers: Schema.Array(Schema.String).pipe(optional).annotate({
     description:
-      'Models from the lead down, as "providerID/modelID": the orchestrator and research lead use the first, subagents such as general, critic and writer the second, and narrow subagents such as explore and reader the third (or the second when there is no third). Defaults to ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]. An agent\'s own model in config still wins.',
+      'Models from the lead down, as "providerID/modelID": the orchestrator and research lead use the first, subagents such as general, critic and writer the second, and narrow subagents such as explore and reader the third (or the second when there is no third). Without it, the lead runs on the model selected for the session, and its subagents inherit that model. An agent\'s own model in config still wins.',
   }),
   // Fork-only (studio-berry/opencode): read by core's orchestrator and consult plugins.
   advisor: Schema.Struct({
@@ -100,7 +109,7 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
   // Fork-only (studio-berry/opencode): read by core's orchestrator plugin and the subagent tool.
   small_model: Schema.String.pipe(optional).annotate({
     description:
-      'The small model tier, as "providerID/modelID": a cheap model from another family that any agent can be put on with agent_tiers, and that the subagent tool\'s model takes as "small". The choices in use are "opencode-go/mimo-v2.6-flash", "opencode-go/hy4-flash" and "opencode-go/deepseek-v4.1-flash". Defaults to "opencode-go/mimo-v2.6-flash". The research critic and reviewer run on it; while its provider is not connected they run on the model of the agent that sent them.',
+      'The small model tier, as "providerID/modelID": a cheap model from another family that any agent can be put on with agent_tiers, and that the subagent tool\'s model takes as "small". The choices in use are "opencode-go/mimo-v2.6-flash", "opencode-go/hy4-flash" and "opencode-go/deepseek-v4.1-flash". When set, the research critic and reviewer run on it; while its provider is not connected, and when it is not set, they run on the model of the agent that sent them.',
   }),
   // Fork-only (studio-berry/opencode): read by core's orchestrator plugin.
   agent_tiers: Schema.Record(Schema.String, Schema.Union([Schema.Literals([0, 1, 2]), Schema.Literal("small")]))
@@ -129,11 +138,11 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
       description:
         'How long a location can go without session activity before its services are unloaded. Running sessions and background jobs keep a location loaded. Set to false to never unload (default: "60 minutes")',
     }),
-  machine_relays: Schema.Union([Schema.Array(Machine.RelayUrl), Schema.Literal(false)])
+  device_relays: Schema.Union([Schema.Array(Machine.RelayUrl), Schema.Literal(false)])
     .pipe(optional)
     .annotate({
       description:
-        "Iroh relay server URLs (`http://` or `https://`) for machine connections. Omit to use n0's public relays, set to `false` or `[]` to disable relays (direct UDP only), or provide one or more custom relay URLs. Changes take effect on server restart.",
+        "Custom blood-p2p relay server URLs (`wss://` or `ws://`) for device P2P connections. Omit to use the default relay, set to `false` or `[]` to disable relays (direct UDP only), or provide one or more custom relay URLs.",
     }),
   policies: ConfigPolicy.Info.pipe(Schema.Array, optional).annotate({
     description: "Deprecated: use top-level policies. Ordered policies controlling access to configured resources",

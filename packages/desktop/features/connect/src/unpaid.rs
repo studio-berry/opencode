@@ -76,7 +76,7 @@ fn display_model_name(name: &str) -> String {
     trimmed.to_owned()
 }
 
-fn featured_providers(host: &dyn ConnectHost) -> Vec<(String, String)> {
+pub(crate) fn featured_providers(host: &dyn ConnectHost) -> Vec<(String, String)> {
     let dir = host.active_directory();
     let dir = (!dir.is_empty()).then_some(dir.as_str());
     let listed = catalog::integrations(host, dir);
@@ -230,7 +230,7 @@ fn key_inner(host: &mut dyn ConnectHost, ev: &KeyEvent, tx: &mut Tx) -> KeyOutco
     {
         match target {
             Target::Model { provider, id, .. } => {
-                host.select_free_model(&provider, &id, tx);
+                host.select_composer_model(&provider, &id, tx);
                 close(host, tx);
             }
             Target::Provider(id) if id == "opencode" && opencode_connected(host) => {
@@ -596,7 +596,7 @@ pub fn dialog_with<H: ConnectHost + 'static>(
     let close_btn = |btn: El| btn.on_press(|s: &mut H, tx: &mut Tx| close(s, tx));
     let model_row = |r: El, provider: String, id: String| {
         r.on_press(move |s: &mut H, tx: &mut Tx| {
-            s.select_free_model(&provider, &id, tx);
+            s.select_composer_model(&provider, &id, tx);
             close(s, tx);
         })
     };

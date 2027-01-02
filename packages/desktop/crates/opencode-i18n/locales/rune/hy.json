@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Ավելացնել բաժին",
   "rune.sidebar.unsentDraft": "Չուղարկված սևագիր",
   "rune.settings.appearance.row.screenReader.title": "Էկրան ընթերցող",
-  "rune.settings.appearance.row.screenReader.description": "Հայտնել զրույցի կարգավիճակը և միացնել էկրան ընթերցողի աջակցությունը, կամ հայտնաբերել ավտոմատ"
+  "rune.settings.appearance.row.screenReader.description": "Հայտնել զրույցի կարգավիճակը և միացնել էկրան ընթերցողի աջակցությունը, կամ հայտնաբերել ավտոմատ",
+  "rune.overview.review": "Պատրաստ է ստուգման",
+  "rune.overview.artifacts": "Վերջին արդյունքները",
+  "rune.overview.finished": "Ավարտված է, դեռ չի բացվել",
+  "rune.thread.work": "Աշխատանք",
+  "rune.composer.loop": "Ցիկլ",
+  "rune.thread.messaged": "Հաղորդագրության ստացող՝",
+  "rune.thread.from": "Ուղարկող՝",
+  "rune.thread.view": "Դիտել շղթան",
+  "rune.thread.viewChat": "Դիտել զրույցը"
 }

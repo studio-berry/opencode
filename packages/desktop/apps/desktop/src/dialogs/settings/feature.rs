@@ -5,7 +5,6 @@ use super::{SETTINGS_PAGES, SETTINGS_SCREEN};
 use opencode_feature_settings::{
     ABOUT_NOTICES_OVERLAY_ID, GO_USAGE_OVERLAY_ID, OVERLAY_ID, PROVIDER_REMOVAL_OVERLAY_ID, Scheme, Settings,
     THEME_PICKER_OVERLAY_ID, WORKTREE_DELETE_OVERLAY_ID, change_settings, pages, set_fold_user, set_scheme,
-    set_show_agent,
 };
 use opencode_kernel::{CommandEntry, Feature, KernelBuilder, OverlayRegistration};
 use opencode_kit::model::Project;
@@ -68,10 +67,6 @@ impl App {
 
     pub(crate) fn change_settings(&mut self, f: impl FnOnce(&mut Settings)) {
         change_settings(self, f);
-    }
-
-    pub fn set_show_agent(&mut self, on: bool) {
-        set_show_agent(self, on);
     }
 
     pub fn set_fold_user(&mut self, on: bool) {

@@ -403,5 +403,14 @@
   "rune.sections.addTo": "Pridať do sekcie",
   "rune.sidebar.unsentDraft": "Neodoslaný koncept",
   "rune.settings.appearance.row.screenReader.title": "Čítačka obrazovky",
-  "rune.settings.appearance.row.screenReader.description": "Oznamovať stav četu a zapnúť podporu čítačky obrazovky, alebo rozpoznať automaticky"
+  "rune.settings.appearance.row.screenReader.description": "Oznamovať stav četu a zapnúť podporu čítačky obrazovky, alebo rozpoznať automaticky",
+  "rune.overview.review": "Pripravené na kontrolu",
+  "rune.overview.artifacts": "Nedávne výstupy",
+  "rune.overview.finished": "Dokončené, zatiaľ neotvorené",
+  "rune.thread.work": "Práca",
+  "rune.composer.loop": "Slučka",
+  "rune.thread.messaged": "Správa pre",
+  "rune.thread.from": "Od",
+  "rune.thread.view": "Zobraziť vlákno",
+  "rune.thread.viewChat": "Zobraziť chat"
 }

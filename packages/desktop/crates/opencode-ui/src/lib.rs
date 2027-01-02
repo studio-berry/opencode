@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod agent;
 pub mod compact_comment;
 pub mod dialog;
 pub mod drum;

@@ -843,5 +843,14 @@
   "rune.navigation.row.count": "Amḍan n tiɣimiyin",
   "rune.navigation.section.hidden": "Yeffer",
   "rune.settings.appearance.row.screenReader.title": "Imeɣri n ugdil",
-  "rune.settings.appearance.row.screenReader.description": "Berreḥ addad n udiwenni tsermdeḍ tallelt n yimeɣri n ugdil, neɣ af-it s wudem awurman"
+  "rune.settings.appearance.row.screenReader.description": "Berreḥ addad n udiwenni tsermdeḍ tallelt n yimeɣri n ugdil, neɣ af-it s wudem awurman",
+  "rune.overview.review": "Ihegga i weceggir",
+  "rune.overview.artifacts": "Igmaḍ ineggura",
+  "rune.overview.finished": "Yemmed, mazal ur yeldi ara",
+  "rune.thread.work": "Axeddim",
+  "rune.composer.loop": "Tiddest",
+  "rune.thread.messaged": "Izen i",
+  "rune.thread.from": "Sɣur",
+  "rune.thread.view": "Wali asqerdec",
+  "rune.thread.viewChat": "Wali adiwenni"
 }

@@ -6,10 +6,18 @@ export type ServerInfo = {
   hostname?: string | undefined
   urls: Array<string>
   paths: { tmp: string }
-  capabilities?: { persistentPty?: boolean | undefined } | undefined
+  capabilities?:
+    | {
+        persistentPty?: boolean | undefined
+        devices?:
+          | { management?: boolean | undefined; p2pPairing?: boolean | undefined; relays?: Array<string> | undefined }
+          | undefined
+      }
+    | undefined
+  relays?: Array<string> | undefined
 }
 
-export type PairingCode = { code: string; expires_in: number }
+export type PairingCode = { code: string; expires_in: number; id?: string | undefined; words?: boolean | undefined }
 
 export type PairingSession = { token: string }
 
@@ -481,6 +489,13 @@ export type PersistentPtyHandoff = { directory: string; instanceID: string; tick
 
 export type BlobListCursor = string
 
+export type BrowserTunnelToken = {
+  ticket: string
+  expiresIn: number
+  protocol: 1
+  path: "/api/experimental/browser/tunnel"
+}
+
 export type AutomationID = string
 
 export type AutomationTriggerAt = { type: "at"; at: string; tz?: string }
@@ -515,21 +530,27 @@ export type ArtifactID = string
 
 export type ArtifactTime = { created: number; updated: number }
 
-export type MachineTransport =
+export type DeviceKind = "worker" | "client" | "legacy"
+
+export type DeviceTransport =
+  | { type: "p2p"; route?: { path: "direct" | "relayed"; rtt?: number } }
   | { type: "websocket" }
-  | { type: "iroh"; route?: { path: "direct" | "relayed"; rtt: number } }
+  | { type: "http" }
+  | { type: "blood-p2p"; route?: { path: "direct" | "relayed"; rtt: number } }
 
 export type MachineRefusal = { type: "protocol-mismatch"; worker: number; server: number } | { type: "protocol-error" }
 
-export type MachineReach = { type: "url"; url: string }
+export type DeviceAddResult = { id: string; code: string; expires_in: number }
 
 export type MachineVersion = string
 
 export type MachineUpdateState = "downloading" | "draining" | "restarting" | "up-to-date"
 
-export type MachineFileTicket = { url: string; expires?: number | undefined }
+export type DevicePairState = "pending" | "paired" | "cancelled" | "expired" | "guess_limit" | "policy"
 
-export type MachineFileEntry = { path: string; type: "file" | "directory" }
+export type DeviceFileTicket = { url: string; expires?: number | undefined }
+
+export type DeviceFileEntry = { path: string; type: "file" | "directory" }
 
 export type PushSettings = { paused: boolean; until?: number }
 
@@ -1363,21 +1384,22 @@ export type ArtifactInfo = {
   time: ArtifactTime
 }
 
-export type MachineStatus =
-  | { type: "unpaired" }
-  | { type: "offline" }
-  | { type: "online"; os: string; arch: string; version?: string; connection?: MachineTransport }
-  | { type: "incompatible"; reason: MachineRefusal }
-
-export type MachineInvite = {
-  name: string
-  join: string
-  expires: number
-  reach: Array<MachineReach | { type: "iroh"; relays?: Array<string> }>
+export type DeviceSummary = {
+  id: string
+  name?: string | null | undefined
+  role: string
+  kind: DeviceKind
+  platform?: string | null | undefined
 }
 
-export type MachineUpdateResult = {
-  machine: string
+export type DeviceStatus =
+  | { type: "unpaired" }
+  | { type: "offline" }
+  | { type: "online"; os?: string; arch?: string; version?: string; connection?: DeviceTransport }
+  | { type: "incompatible"; reason: MachineRefusal }
+
+export type DeviceUpdateResult = {
+  device: string
   version: MachineVersion
   state: MachineUpdateState
   runningProcesses?: number
@@ -2834,7 +2856,20 @@ export type ArtifactContent = {
   source: "live" | "snapshot"
 }
 
-export type MachineInfo = { id: string; status: MachineStatus }
+export type DevicePairStatus = { id: string; status: DevicePairState; device?: DeviceSummary | undefined }
+
+export type DeviceInfo = {
+  id: string
+  name?: string | null | undefined
+  role: string
+  kind: DeviceKind
+  platform?: string | null | undefined
+  pairedAt?: number | null | undefined
+  lastSeen?: number | null | undefined
+  current: boolean
+  status: DeviceStatus
+  runningProcesses?: number | undefined
+}
 
 export type PushDevice = {
   id: PushDeviceID
@@ -3199,23 +3234,23 @@ export type ConfigEntry =
           console_watches?: boolean
           model_promotions?: boolean
           model_speeds?: boolean
-          full_codemode?: boolean
           codemode_repl?: boolean
           codemode_agents?: boolean
-          machines?: boolean
+          devices?: boolean
           home_memory?: boolean
           project_overlay?: boolean
           sqlite_fts?: boolean
           portkey?: boolean
           bifrost?: boolean
-          browser_stream_tunnel?: boolean
           rich_media?: boolean
           research?: boolean
           live_delivery?: boolean
+          loop_mode?: boolean
           mcp_apps?: boolean
           sidebar_multi_select?: boolean
           side_threads?: boolean
           remote_gui_plugins?: boolean
+          full_codemode?: boolean | { [x: string]: boolean }
           video_generate?:
             | boolean
             | { model?: ConfigModelShort | { providerID: string; model: string; variant?: string }; duration?: number }
@@ -3224,6 +3259,7 @@ export type ConfigEntry =
             | boolean
             | { model?: ConfigModelShort | { providerID: string; model: string; variant?: string } }
           subagent_depth?: number
+          checklist?: boolean
           model_tiers?: Array<string>
           advisor?: { model?: string | false; outside?: string | Array<string> | false; max_per_run?: number }
           small_model?: string
@@ -3231,7 +3267,7 @@ export type ConfigEntry =
           advisor_model?: string | false
           consult_model?: string | Array<string> | false
           location_idle_timeout?: string | false
-          machine_relays?: Array<string> | false
+          device_relays?: Array<string> | false
           policies?: Array<{
             action:
               | "provider.use"
@@ -4023,13 +4059,21 @@ export type ArtifactNotFoundError = {
 export const isArtifactNotFoundError = (value: unknown): value is ArtifactNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ArtifactNotFoundError"
 
-export type MachineNotFoundError = {
-  readonly _tag: "MachineNotFoundError"
-  readonly machine: string
+export type DeviceNotFoundError = {
+  readonly _tag: "DeviceNotFoundError"
+  readonly device: string
   readonly message: string
 }
-export const isMachineNotFoundError = (value: unknown): value is MachineNotFoundError =>
-  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "MachineNotFoundError"
+export const isDeviceNotFoundError = (value: unknown): value is DeviceNotFoundError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "DeviceNotFoundError"
+
+export type PairingNotFoundError = {
+  readonly _tag: "PairingNotFoundError"
+  readonly id: string
+  readonly message: string
+}
+export const isPairingNotFoundError = (value: unknown): value is PairingNotFoundError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "PairingNotFoundError"
 
 export type PushDeviceNotFoundError = {
   readonly _tag: "PushDeviceNotFoundError"
@@ -4063,7 +4107,7 @@ export type ServerInfoOutput = ServerInfo
 
 export type ServerPairOutput = PairingCode
 
-export type ServerConnectInput = { readonly code: string }
+export type ServerConnectInput = { readonly code: string; readonly name?: string | undefined }
 
 export type ServerConnectOutput = PairingSession
 
@@ -4797,6 +4841,10 @@ export type ModelListOutput = { location: LocationPublicRef; data: Array<ModelIn
 export type ModelDefaultInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type ModelDefaultOutput = { location: LocationPublicRef; data: ModelInfo | null }
+
+export type ModelRefreshInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
+
+export type ModelRefreshOutput = void
 
 export type ExperimentalGenerateTextInput = {
   readonly prompt: string
@@ -5555,7 +5603,21 @@ export type ExperimentalBlobRemoveInput = { readonly blobID: string }
 
 export type ExperimentalBlobRemoveOutput = void
 
-export type ExperimentalBrowserTunnelOutput = boolean
+export type ExperimentalBrowserTunnelTokenInput = {
+  readonly "x-opencode-ticket"?: string | undefined
+  readonly connectionID: string
+  readonly protocol: 1
+}
+
+export type ExperimentalBrowserTunnelTokenOutput = BrowserTunnelToken
+
+export type ExperimentalBrowserTunnelGrantInput = {
+  readonly connectionID: string
+  readonly target: { readonly host: string; readonly port: number }
+  readonly ports?: ReadonlyArray<number> | undefined
+}
+
+export type ExperimentalBrowserTunnelGrantOutput = void
 
 export type ExperimentalAutomationCreateInput = {
   readonly sessionID?: string | undefined
@@ -5710,6 +5772,44 @@ export type ExperimentalArtifactsViewInput = {
 
 export type ExperimentalArtifactsViewOutput = globalThis.Uint8Array
 
+export type ExperimentalDeviceListOutput = { data: Array<DeviceInfo> }["data"]
+
+export type ExperimentalDeviceRemoveInput = { readonly id: string }
+
+export type ExperimentalDeviceRemoveOutput = void
+
+export type ExperimentalDeviceAddInput = { readonly name: string }
+
+export type ExperimentalDeviceAddOutput = { data: DeviceAddResult }["data"]
+
+export type ExperimentalDeviceUpdateInput = {
+  readonly id: string
+  readonly version?: string | undefined
+  readonly mode?: ("drain" | "force") | undefined
+}
+
+export type ExperimentalDeviceUpdateOutput = { data: DeviceUpdateResult }["data"]
+
+export type ExperimentalPairCancelInput = { readonly id: string }
+
+export type ExperimentalPairCancelOutput = void
+
+export type ExperimentalPairStatusInput = { readonly id: string }
+
+export type ExperimentalPairStatusOutput = { data: DevicePairStatus }["data"]
+
+export type ExperimentalDeviceFileTicketInput = { readonly path: string }
+
+export type ExperimentalDeviceFileTicketOutput = { data: DeviceFileTicket }["data"]
+
+export type ExperimentalDeviceFileReadInput = { readonly path: string; readonly ticket?: string | undefined }
+
+export type ExperimentalDeviceFileReadOutput = globalThis.Uint8Array
+
+export type ExperimentalDeviceFileListInput = { readonly path: string }
+
+export type ExperimentalDeviceFileListOutput = { data: Array<DeviceFileEntry> }["data"]
+
 export type ExperimentalJobListInput = {
   readonly sessionID?: string | undefined
   readonly kind?: ("shell" | "subagent" | "image" | "video" | "codemode") | undefined
@@ -5722,40 +5822,6 @@ export type ExperimentalJobListOutput = { data: Array<JobInfo> }["data"]
 export type ExperimentalJobCancelInput = { readonly id: string; readonly quiet?: boolean | undefined }
 
 export type ExperimentalJobCancelOutput = void
-
-export type ExperimentalMachineListOutput = { data: Array<MachineInfo> }["data"]
-
-export type ExperimentalMachineAddInput = {
-  readonly name: string
-  readonly reach: ReadonlyArray<{ readonly type: "url"; readonly url: string }>
-  readonly replace?: boolean | undefined
-}
-
-export type ExperimentalMachineAddOutput = { data: MachineInvite }["data"]
-
-export type ExperimentalMachineRemoveInput = { readonly name: string }
-
-export type ExperimentalMachineRemoveOutput = void
-
-export type ExperimentalMachineUpdateInput = {
-  readonly name: string
-  readonly version?: string | undefined
-  readonly mode?: ("drain" | "force") | undefined
-}
-
-export type ExperimentalMachineUpdateOutput = { data: MachineUpdateResult }["data"]
-
-export type ExperimentalMachineFileTicketInput = { readonly path: string }
-
-export type ExperimentalMachineFileTicketOutput = { data: MachineFileTicket }["data"]
-
-export type ExperimentalMachineFileReadInput = { readonly path: string; readonly ticket?: string | undefined }
-
-export type ExperimentalMachineFileReadOutput = globalThis.Uint8Array
-
-export type ExperimentalMachineFileListInput = { readonly path: string }
-
-export type ExperimentalMachineFileListOutput = { data: Array<MachineFileEntry> }["data"]
 
 export type ExperimentalPushGetOutput = { data: PushInfo }["data"]
 

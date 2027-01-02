@@ -516,7 +516,7 @@ pub(in crate::shell::view) fn composer_dock_hash(
         Route::Session { server, id } => (
             server.as_str(),
             Some(id.as_str()),
-            s.session_untracked(id).is_some_and(|i| i.parent.is_some()),
+            s.session_untracked(id).is_some_and(opencode_kit::model::SessionInfo::is_helper),
         ),
         _ => (checkout_server, None, false),
     };
@@ -657,7 +657,7 @@ pub(in crate::shell::view) fn composer_dock_with(
         .items_center()
         .px(super::super::DOCK_SIDE)
         .pb(super::super::DOCK_SIDE);
-    // Child/subagent sessions hide the prompt composer, queue, and free-limit panel, showing
+    // Helper sessions hide the prompt composer, queue, and free-limit panel, showing
     // only any active question/permission dock (mb-2) above the quiet `SubagentBar`
     // (`packages/app/src/session/composer/session-composer-region.tsx:41,68-111`).
     if is_child

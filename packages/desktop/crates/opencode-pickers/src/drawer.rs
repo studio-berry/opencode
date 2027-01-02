@@ -89,7 +89,7 @@ fn models<S: PickerHost>(s: &S, p: &Pal) -> El {
     if items.is_empty() {
         groups = groups.child(el().key("picker-empty").w_full().h(120.0).center().child(text(opencode_i18n::t!("dialog.model.empty")).font(opencode_ui::style::UI).color(p.muted)));
     }
-    let actions = s.picker_model_actions().into_iter().rev().fold(col().key("picker-drawer-actions").w_full().gap(8.0), |c, a| c.child(action::<S>(p, a)));
+    let actions = s.picker_model_actions().into_iter().rev().fold(col().key("picker-drawer-actions").w_full().gap(8.0), |c, a| c.child(action::<S>(s, p, a)));
     col()
         .key("picker-drawer-models")
         .w_full()
@@ -215,11 +215,15 @@ fn provider_inner(s: &dyn provider_ops::ProviderOps, p: &Pal, items: &[Item], se
                 let mut opt = opt
                     .child(row().key("name").grow(1.0).shrink().min_w(0.0).gap(6.0).center_y()
                         .child(text(item.label.clone()).font(ROW).color(p.text).truncate().shrink().min_w(0.0))
+                        .children((!item.note.is_empty()).then(|| text(item.note.clone()).key("note").font(ROW).color(p.faint).dir(rune::Direction::Ltr).truncate_middle().shrink().min_w(0.0)))
                         // The drawer leaves Favorites out, so every favorite shows its star here.
                         .children(starred.then(|| super::dialog::favorite_star(p))))
                     .children((item.key == selected).then(|| icon(&ic::CHECK, 14.0).color(p.icon)));
-                if starred {
-                    opt = opt.description_static(opencode_i18n::t!("rune.model.favorited"));
+                let favorited = opencode_i18n::t!("rune.model.favorited");
+                if !item.note.is_empty() {
+                    opt = opt.description(if starred { [favorited, ", ", &item.note].concat() } else { item.note.clone() });
+                } else if starred {
+                    opt = opt.description_static(favorited);
                 }
                 card.child(opt).children((i + 1 < n).then(|| el().h(0.5).mx(12.0).fill(p.border)))
             },
@@ -239,19 +243,24 @@ fn provider<S: PickerHost>(s: &S, p: &Pal, items: &[Item], selected: &str, searc
     provider_inner(s, p, items, selected, searching)
 }
 
-/// Manage models or Connect an integration: `Button` ghost, 40 tall, its icon then its words.
-fn action<S: PickerHost>(p: &Pal, a: ModelAction) -> El {
+/// Manage models, Refresh models or Connect an integration: `Button` ghost, 40 tall, its icon then its words.
+fn action<S: PickerHost>(s: &S, p: &Pal, a: ModelAction) -> El {
+    let busy = a == ModelAction::Refresh && s.pickers().catalog.refreshing();
+    let label = if busy { opencode_i18n::t!("rune.model.refreshing") } else { a.label() };
     let glyph = match a {
         ModelAction::Connect => &ic::PLUS,
+        ModelAction::Refresh => &ic::REFRESH,
         ModelAction::Manage => &ic::OUTLINE_SLIDERS,
     };
     row()
         .key(match a {
             ModelAction::Connect => "picker-drawer-connect",
+            ModelAction::Refresh => "picker-drawer-refresh",
             ModelAction::Manage => "picker-drawer-manage",
         })
         .role("button")
-        .label(a.label())
+        .label(label)
+        .disabled(busy)
         .w_full()
         .h(40.0)
         .px(11.0)
@@ -261,14 +270,21 @@ fn action<S: PickerHost>(p: &Pal, a: ModelAction) -> El {
         .hover(p.hover)
         .on_press(move |s: &mut S, tx: &mut Tx| {
             tx.instant();
-            s.close_picker(false);
             match a {
-                ModelAction::Manage => s.pickers_mut().open_manage(),
-                ModelAction::Connect => s.picker_model_action(a, tx),
+                // The list stays open and fills in.
+                ModelAction::Refresh => s.picker_model_action(a, tx),
+                ModelAction::Manage => {
+                    s.close_picker(false);
+                    s.pickers_mut().open_manage();
+                }
+                ModelAction::Connect => {
+                    s.close_picker(false);
+                    s.picker_model_action(a, tx);
+                }
             }
         })
-        .child(icon(glyph, 16.0).color(p.icon))
-        .child(text(a.label()).font(BUTTON).color(p.text))
+        .child(if busy { super::refresh::loader(p) } else { icon(glyph, 16.0).color(p.icon) })
+        .child(text(label).font(BUTTON).color(p.text))
 }
 
 /// Scroll viewport key for a picker rendered in the bottom-sheet drawer.

@@ -14,7 +14,7 @@ use rune::{Align, Color, El, KeyPlatform, Spring, TextStyle, Transition, Tx, col
 use super::actions::ops as preset_ops;
 use super::state::{Row, SpeedEvent, SpeedMenu, active_row_in, current_model_inner, integration_of};
 use super::{BOLT, CLOCK, Offer, Speed, bolts_of, maker_of, provider_display_name, speed_name};
-use crate::{Kind, PickerHost, Pickers, menu};
+use crate::{Kind, ModelAction, PickerHost, Pickers, menu};
 
 const MENU_W: f32 = 480.0; // dialog-size: ok (a popover's width, not a modal dialog)
 const LIST_MAX_H: f32 = 358.0;
@@ -521,7 +521,11 @@ fn search_header<S: PickerHost>(s: &S, p: &Pal, active_desc: String) -> El {
         .preserve_focus_on_press(true)
         .child(field)
         .children(clear);
-    row().w_full().pt(7.0).px(7.0).center_y().child(input)
+    let refresh = s
+        .picker_model_actions()
+        .contains(&ModelAction::Refresh)
+        .then(|| crate::refresh::button(s, p, "model-presets-refresh"));
+    row().w_full().pt(7.0).px(7.0).gap(4.0).center_y().child(input).children(refresh)
 }
 
 /// Stable across favorites edits and distinct even when accounts share a display name.

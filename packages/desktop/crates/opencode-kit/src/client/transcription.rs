@@ -150,6 +150,13 @@ fn finish_transcription(res: Result<Value, WireError>) -> Result<TranscriptionRe
 }
 
 impl Server {
+    /// Has the server fetch its model list now (`POST /api/model/refresh`), instead of at its next
+    /// periodic check.
+    pub async fn refresh_models(&self, directory: Option<&str>, timeout: Duration) -> Result<(), WireError> {
+        let path = with_location_query("/api/model/refresh", directory);
+        self.write_within("POST", &path, None, timeout).await.map(drop)
+    }
+
     /// Lists enabled transcription models (`GET /api/model?types=transcription`).
     pub async fn list_transcription_models(&self, directory: Option<&str>) -> Result<Vec<TranscriptionModel>, WireError> {
         let path = transcription_models_path(directory);

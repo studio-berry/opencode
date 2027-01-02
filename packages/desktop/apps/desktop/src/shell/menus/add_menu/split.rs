@@ -132,13 +132,13 @@ pub(super) fn add_menu(s: &mut App, event: MenuEvent, tx: &mut Tx) {
                 lazy::discard_pending_open(s, Some(tx));
                 (m.add_menu)(s, event, tx);
             }
-            MenuEvent::Lit(_) | MenuEvent::Step(_) => (m.add_menu)(s, event, tx),
+            MenuEvent::Lit(_) => (m.add_menu)(s, event, tx),
         }
     } else {
         match event {
             MenuEvent::Opened { keyboard } => lazy::request_open(s, keyboard, false, false, tx),
             MenuEvent::Closed(why) => lazy::cancel_pending_open(s, why, tx),
-            MenuEvent::Lit(_) | MenuEvent::Step(_) => {}
+            MenuEvent::Lit(_) => {}
         }
     }
 }

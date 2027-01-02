@@ -43,10 +43,25 @@ describe("opening", () => {
     store.close()
   })
 
-  test("refuses a record that belongs to another project", () => {
+  test("a record keeps its own project id when it is opened under another", () => {
+    const directory = project()
+    const first = open(directory)
+    first.commit({ revisions: [claim("claim-1", "Union density fell.")] })
+    first.close()
+    const store = track(Store.open(directory, { projectId: "project-2" }))
+    expect(store.projectId).toBe(PROJECT)
+    expect(store.commit({ revisions: [claim("claim-2", "Wage inequality rose.")] }).seq).toBe(2)
+    expect(store.verify()).toMatchObject({ ok: true, headSeq: 2, problems: [] })
+  })
+
+  test("a record that names no project is refused", () => {
     const directory = project()
     open(directory).close()
-    expect(refusal(() => Store.open(directory, { projectId: "project-2" })).code).toBe("store-mismatch")
+    const db = new Database(Layout.of(directory).database)
+    db.run("DELETE FROM meta WHERE key = 'project_id'")
+    db.close()
+    expect(refusal(() => open(directory)).code).toBe("store-mismatch")
+    expect(refusal(() => Store.openReadOnly(directory)).code).toBe("store-mismatch")
   })
 
   test("refuses to read a directory with no record", () => {

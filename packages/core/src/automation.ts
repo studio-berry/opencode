@@ -65,6 +65,7 @@ import { Location } from "./location.js"
 import { LocationServiceMap } from "./location-service-map.js"
 import { Model } from "./model.js"
 import { Permission } from "./permission.js"
+import { OrchestratorPlugin } from "./plugin/orchestrator.js"
 import { Plugin } from "./plugin/service.js"
 import { Project } from "./project.js"
 import { Session } from "./session.js"
@@ -74,6 +75,7 @@ import { SessionMessage } from "./session/message.js"
 import { SessionSchema } from "./session/schema.js"
 import { requireOpen } from "./session/session.js"
 import { SessionInboxTable, SessionTable } from "./session/sql.js"
+import { SessionStore } from "./session/store.js"
 import { SubagentDepth } from "./session/subagent-depth.js"
 import { ShellResult } from "./shell/result.js"
 
@@ -346,6 +348,7 @@ const layer = Layer.effect(
     const locations = yield* LocationServiceMap.Service
     const instances = yield* Instance.Service
     const execution = yield* SessionExecution.Service
+    const store = yield* SessionStore.Service
     const scope = yield* Effect.scope
     const doorbell = yield* Latch.make()
     const watches = yield* FiberMap.make<ID>()
@@ -406,10 +409,12 @@ const layer = Layer.effect(
         if (invocation && !matchesAuthor(owner, creator, invocation))
           return yield* new InvalidError({ reason: "Use the session's current agent for the automation" })
         const models = yield* Model.Service
+        const from = owner.model ?? (yield* store.lastModel(owner.id))
         const resolved =
           model === undefined
             ? undefined
-            : yield* Model.resolveRef(models, model).pipe(
+            : // Only an agent is held to its own machine; a person who sets up an automation selects its model.
+              yield* Model.resolveRef(models, model, invocation && from).pipe(
                 Effect.mapError((error) => new InvalidError({ reason: error.reason })),
               )
         if (authorize) {
@@ -429,7 +434,12 @@ const layer = Layer.effect(
               ),
             )
         }
-        return { agent, model: resolved }
+        const own = OrchestratorPlugin.startModel({
+          agent,
+          available: yield* models.available(),
+          experimental: Config.latest(yield* config.entries(), "experimental"),
+        })
+        return { agent, own: own ?? from, model: resolved }
       }).pipe(instances.provide(owner))
 
     /** Runs `effect` in the Location of `directory`; fails with DirectoryNotFoundError when the folder is gone. */
@@ -452,16 +462,22 @@ const layer = Layer.effect(
         }
       }).pipe(inDirectory(directory, workspaceID))
 
-    // An automation whose folder is gone stays manageable, so it can be inspected and deleted.
-    // Skip booting a local Location when its directory is missing so periodic polls do not churn.
-    // Remote workspace placements do not live on the host filesystem, and `locations.has` includes
-    // private instances, so stat local directories directly instead of consulting `has`.
+    // An automation whose folder is gone or unreadable stays manageable, so it can be inspected and deleted.
+    // Read cold local directories without booting a full Location or attaching watchers so polls do not churn.
+    // Remote workspace placements do not live on the host filesystem, so keep them on the booted Location path.
     const visible = (directory: string, workspaceID?: Location.Ref["workspaceID"]) =>
       Effect.gen(function* () {
         if (workspaceID === undefined && host.available && !(yield* fs.isDir(directory))) return true
-        return yield* settings(directory, workspaceID).pipe(
-          Effect.map((value) => value.enabled),
-          Effect.catchTag("FileSystem.DirectoryNotFoundError", () => Effect.succeed(true)),
+        const ref = LocationServiceMap.canonical({ directory: AbsolutePath.make(directory), workspaceID })
+        const enabled =
+          workspaceID === undefined && locations.configEntries
+            ? locations.configEntries(ref).pipe(Effect.map((entries) => Config.latest(entries, "automations") ?? true))
+            : settings(directory, workspaceID).pipe(Effect.map((value) => value.enabled))
+        return yield* enabled.pipe(
+          Effect.catchTags({
+            "FileSystem.DirectoryNotFoundError": () => Effect.succeed(true),
+            "FileSystem.DirectoryAccessDeniedError": () => Effect.succeed(true),
+          }),
         )
       })
 
@@ -614,7 +630,7 @@ const layer = Layer.effect(
           id: runSessionID(record.id, run.runCount + 1),
           parentID: owner.id,
           agent: target.agent.id,
-          model: target.model ?? target.agent.model ?? owner.model,
+          model: target.model ?? target.own,
           title: record.name,
         })
         .pipe(Effect.catchTag("Session.FolderNotFoundError", (error) => new InvalidError({ reason: error.message })))
@@ -1693,15 +1709,25 @@ const layer = Layer.effect(
         return info(yield* find(record.id))
       }),
       list: Effect.fn("Automation.list")(function* (input) {
+        const checked = new Map<string, boolean>()
+        const checkVisible = (dir: string, workspaceID?: Location.Ref["workspaceID"]) => {
+          const ref = LocationServiceMap.canonical({ directory: AbsolutePath.make(dir), workspaceID })
+          const key = LocationServiceMap.key(ref)
+          const cached = checked.get(key)
+          if (cached !== undefined) return Effect.succeed(cached)
+          return visible(ref.directory, ref.workspaceID).pipe(
+            Effect.tap((value) => Effect.sync(() => void checked.set(key, value))),
+          )
+        }
         if (input?.sessionID !== undefined) {
           const session = yield* sessions.get(input.sessionID)
-          if (!(yield* visible(session.location.directory, session.location.workspaceID)))
+          if (!(yield* checkVisible(session.location.directory, session.location.workspaceID)))
             return yield* new DisabledError()
         }
         const directory = input?.directory
         if (directory !== undefined && !path.isAbsolute(directory))
           return yield* new InvalidError({ reason: `Directory must be an absolute path: ${directory}` })
-        if (directory !== undefined && !(yield* visible(directory))) return yield* new DisabledError()
+        if (directory !== undefined && !(yield* checkVisible(directory))) return yield* new DisabledError()
         // Reading ownership must not record a Project for a folder that was only asked about.
         const owner =
           directory === undefined
@@ -1726,12 +1752,8 @@ const layer = Layer.effect(
         const matching = rows.filter(
           (row) => directory === undefined || row.project_id === owner || row.directory === directory,
         )
-        const shown = new Set(
-          yield* Effect.filter(new Set(matching.map((row) => row.directory)), (item) => visible(item)),
-        )
-        return (yield* readable(matching.filter((row) => shown.has(row.directory)))).map((record) =>
-          info(record, active.has(record.id)),
-        )
+        const shown = yield* Effect.filter(matching, (row) => checkVisible(row.directory))
+        return (yield* readable(shown)).map((record) => info(record, active.has(record.id)))
       }),
       get: Effect.fn("Automation.get")(function* (id, options) {
         const isRunning = inflight.has(id)
@@ -1760,6 +1782,13 @@ const layer = Layer.effect(
         const run = AutomationLifecycle.claim(record, AutomationLifecycle.ManualRun.make({}))
         // An event watch's action expects the event that triggered it.
         if (!run) return yield* new InvalidError({ reason: "An event automation runs only when its event arrives" })
+        if (!host.available || (yield* fs.isDir(record.directory))) {
+          const enabled = yield* settings(record.directory).pipe(
+            Effect.map((value) => value.enabled),
+            Effect.catchTag("FileSystem.DirectoryNotFoundError", () => Effect.succeed(true)),
+          )
+          if (!enabled) return yield* new DisabledError()
+        }
         const now = yield* Clock.currentTimeMillis
         yield* runAction(record, run, now).pipe(
           Effect.catchCause((cause) => {
@@ -1806,6 +1835,7 @@ export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.gl
     FSUtil.node,
     Session.node,
     SessionExecution.node,
+    SessionStore.node,
     Project.node,
     LocationServiceMap.node,
     Instance.node,

@@ -32,6 +32,7 @@ import type { SessionSchema } from "./schema.js"
 import { SessionModelRequest } from "./model-request.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionRunnerRetry } from "./runner/retry.js"
+import { ThreadMessage } from "../plugin/thread-message.js"
 import { toLLMMessages } from "./runner/to-llm-message.js"
 import { SessionRecentText } from "./recent-text.js"
 import { SessionStore } from "./store.js"
@@ -642,14 +643,14 @@ export const layer = Layer.effect(
           return Effect.gen(function* () {
             const retained = yield* retainedUserMessages(db, context.session.id, context.model, keep)
             const response = yield* llm
-              .compact(request, { ...prepared.options, mechanism: "trigger" })
+              .compact(request, { ...prepared.options, mechanism: "trigger", retry: false })
               .pipe(Effect.provideContext(prepared.context ?? Context.empty()))
             return yield* toResult([...retained, Message.assistant(response.checkpoint)], response.usage)
           })
         }
         if (ai.canCompact(request)) {
           return llm
-            .compact(request, { mechanism: "endpoint", http: prepared.options.http })
+            .compact(request, { mechanism: "endpoint", http: prepared.options.http, retry: false })
             .pipe(Effect.flatMap((response) => toResult(response.replacement, response.usage)))
         }
         return unsupported(`Native compaction is not supported for ${request.model.provider}/${request.model.api.name}`)
@@ -856,7 +857,7 @@ export const layer = Layer.effect(
       const sessionID = context.session.id
       const unusable = (error: SessionError.Error) => Effect.fail<Failure>({ error })
 
-      return llm.stream(request, prepared.options).pipe(
+      return llm.stream(request, { ...prepared.options, retry: false }).pipe(
         Stream.provideContext(prepared.context ?? Context.empty()),
         Stream.runFoldEffect(
           (): Streamed => ({ text: "" }),
@@ -1083,7 +1084,6 @@ const transcript = (context: SessionContext.Loaded, messages: ReadonlyArray<Sess
   SessionModelRequest.baseTranscript({
     agent: context.agent.info,
     model: context.model,
-    tools: context.tools,
     initial: context.initial,
     messages,
     attachmentPaths: context.attachmentPaths,
@@ -1114,7 +1114,10 @@ const withoutTail = (request: TextRequest, from: SessionMessage.ID | undefined) 
 }
 
 const isTaskInput = (message: SessionMessage.Info) =>
-  message.type === "user" || (message.type === "synthetic" && message.metadata?.source === "automation")
+  message.type === "user" ||
+  (message.type === "synthetic" &&
+    // Fork-only: a message from the orchestrator or another thread sets work as a prompt does.
+    (message.metadata?.source === "automation" || message.metadata?.source === ThreadMessage.SOURCE))
 
 const recentStart = (
   entries: ReadonlyArray<{ readonly message: SessionMessage.Info; readonly text: string }>,
