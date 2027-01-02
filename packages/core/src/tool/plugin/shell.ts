@@ -57,6 +57,8 @@ const description = (shell?: string, codeMode = false) =>
     ...(shell ? [`Commands run on ${OS} using ${shell}.`] : []),
     "Quote file paths containing spaces or special characters.",
     "Prefer dedicated tools over shell commands when possible.",
+    // Fork-only: the default for repositories an agent makes, as for the ones the app makes (plugin/vcs/git.ts).
+    "Make new Git repositories SHA-256: `git init --object-format=sha256`, and on GitHub `gh repo create --hash-algorithm sha256` (gh 2.107 or later) or `gh api user/repos -f name=<name> -F private=true -f hash_algorithm=sha256`. Git cannot push or fetch between SHA-1 and SHA-256, so use the format of any existing repository the new one must exchange commits with.",
     "When output is large, the full result is saved to a file and a truncated preview is returned.",
     // Code Mode has no background parameter.
     ...(codeMode

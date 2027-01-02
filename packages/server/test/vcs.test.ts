@@ -32,7 +32,7 @@ it.live(
       const original = yield* Effect.promise(() => before.json())
       const initialized = yield* Effect.promise(() => server.fetch(url, { method: "POST" }))
       expect(initialized.status).toBe(204)
-      expect(yield* Effect.promise(() => $`git -C ${tmp.path} rev-parse --is-inside-work-tree`.text())).toBe("true\n")
+      expect(yield* Effect.promise(() => $`git -C ${tmp.path} rev-parse --show-object-format`.text())).toBe("sha256\n")
       url.pathname = "/api/location"
       const location = yield* Effect.promise(() => server.fetch(url))
       expect(location.status).toBe(200)

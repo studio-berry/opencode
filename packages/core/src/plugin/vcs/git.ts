@@ -46,10 +46,18 @@ export const Plugin = define({
         name: "Git",
         init: (input) =>
           Effect.gen(function* () {
+            // Fork-only: SHA-256, which a repository keeps for life. Git cannot push or fetch between SHA-1 and SHA-256,
+            // and research records are published only to SHA-256 repositories (docs/research.md). Needs Git 2.30.
             const result = yield* processes.run(
-              ChildProcess.make(gitExecutable(), ["init"], { cwd: input.worktree, stdin: "ignore" }),
+              ChildProcess.make(gitExecutable(), ["init", "--object-format=sha256"], {
+                cwd: input.worktree,
+                stdin: "ignore",
+              }),
             )
-            if (result.exitCode !== 0) return yield* Effect.fail(new Error("Git initialization failed"))
+            if (result.exitCode !== 0)
+              return yield* Effect.fail(
+                new Error(`Git initialization failed: ${result.stderr.toString("utf8").trim()}`),
+              )
           }),
         info: () => adapter.info(),
         base: () => adapter.base(),
