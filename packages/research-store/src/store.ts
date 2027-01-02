@@ -55,6 +55,11 @@ export interface Reader {
   readonly layout: Layout.Layout
   /** The last commit, or `undefined` for an empty record. */
   head(): Head | undefined
+  /**
+   * The chain's digest at a commit, or `undefined` past the head; 0 is the genesis. It covers the project and every
+   * commit up to there, so one that equals a head pinned outside proves the record still continues it.
+   */
+  digestAt(seq: number): Canonical.Digest | undefined
   /** Any revision the record holds, old ones included. */
   get(ref: Ref.Exact): ResearchRecord.Revision
   /** The newest revision of an object, or `undefined` when there is none. */
@@ -65,7 +70,10 @@ export interface Reader {
   /** The copy objects whose newest revision holds these bytes, with their sources. */
   copiesOf(digest: Canonical.Digest): readonly Copy[]
   verify(): Verify.Verification
-  /** Writes the record to a new directory as plain files that `node verify.mjs` checks without OpenCode. */
+  /**
+   * Writes the record as plain files that `node verify.mjs` checks without OpenCode, to a new or empty directory or over
+   * an earlier export of this record. Any other directory is refused, and left as it was.
+   */
   exportTo(directory: string): Bundle.Exported
   close(): void
 }
@@ -173,6 +181,12 @@ function read(db: Database, layout: Layout.Layout, projectId: string, algorithm:
     head: () => {
       assertOpen()
       return headOf(db)
+    },
+    digestAt: (seq) => {
+      assertOpen()
+      if (seq === 0) return Chain.genesis(projectId, algorithm)
+      return db.query<{ digest: Canonical.Digest }, [number]>("SELECT digest FROM commits WHERE seq = ?").get(seq)
+        ?.digest
     },
     get: (ref) => {
       assertOpen()

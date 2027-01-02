@@ -6,6 +6,7 @@
 
 [1mFLAGS[0m
   [32m--directory[0m [2mstring[0m    The project whose .research record to use; defaults to the current directory
+  [32m--github[0m [2mstring[0m       Also check that the record continues the one published to this repository, owner/repo
 
 [1mGLOBAL FLAGS[0m
   [32m--help[0m, [32m-h[0m                                                          Show help information

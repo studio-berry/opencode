@@ -97,7 +97,10 @@ export function resolve(graph: Graph.Graph, id: string, kind?: string) {
   const of = kind === undefined ? heads : heads.filter((revision) => revision.kind === kind)
   const named = kind ?? "object"
   if (of.some((revision) => revision.objectId === id)) return id
-  const wanted = id.trim().toLowerCase().replace(/^[a-z]+-/, "")
+  const wanted = id
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z]+-/, "")
   const prefix = /^[0-9a-f]{4,16}$/.test(wanted) ? wanted : undefined
   const kindOf = /^([a-z]+)-/.exec(id.trim().toLowerCase())?.[1]
   const matches =
@@ -120,6 +123,10 @@ export function resolve(graph: Graph.Graph, id: string, kind?: string) {
     `the id ${id} names ${matches.length} objects (${matches.map((item) => `${short(item.objectId)}, a ${item.kind}`).join("; ")}): give more digits`,
   )
 }
+
+/** Runs what may throw or reject, keeping its own message for `scopedReported` to print. */
+export const attempt = <A>(run: (signal: AbortSignal) => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => (error instanceof Error ? error : new Error(String(error))) })
 
 /**
  * Reports a research command's failure as one line on stderr with exit code 1, instead of the stack trace the CLI prints

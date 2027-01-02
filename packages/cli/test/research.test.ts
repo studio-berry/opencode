@@ -71,6 +71,13 @@ describe("opencode research", () => {
     expect(fs.existsSync(path.join(out, "verify.mjs"))).toBe(true)
     expect(exported.stdout).toContain("no answers to render")
 
+    // The store's own reason, in one line, and a folder left as it was.
+    const occupied = await cli(root, ["research", "export", project, "--directory", project])
+    expect(occupied.exitCode).toBe(1)
+    expect(occupied.stderr).toContain(`${project} is not empty and holds no export this build can update`)
+    expect(occupied.stderr).not.toMatch(/^\s+at /m)
+    expect(fs.readdirSync(project)).toEqual([".research"])
+
     const missing = path.join(root, "typo")
     const refused = await cli(root, ["research", "verify", "--directory", missing])
     expect(refused.exitCode).toBe(1)
@@ -78,7 +85,7 @@ describe("opencode research", () => {
     // One line for the user, not a stack trace.
     expect(refused.stderr).not.toMatch(/^\s+at /m)
     expect(fs.existsSync(path.join(missing, ".research"))).toBe(false)
-    // Three CLI boots, each about 8s of start-up on Windows, so this needs more than the package's 30s.
+    // Four CLI boots, each about 8s of start-up on Windows, so this needs more than the package's 30s.
   }, 90_000)
 
   // The exit codes are documented in packages/research/CLI.md: 0 done, 1 could not, 2 the record failed a check.

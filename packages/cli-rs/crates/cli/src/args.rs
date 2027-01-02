@@ -351,12 +351,27 @@ pub static ROOT: Spec = Spec::new("opencode", "OpenCode command line interface")
         ]),
         Spec::new("research", "Check, export and replay a research record, or research a question").commands(&[
             Spec::new("verify", "Check the record: the chain, every revision, stored file and quote, and every contract rule")
-                .params(&[RESEARCH_DIRECTORY]),
+                .params(&[
+                    RESEARCH_DIRECTORY,
+                    Param::Flag(string(
+                        "github",
+                        "Also check that the record continues the one published to this repository, owner/repo",
+                    )),
+                ]),
             Spec::new(
                 "export",
-                "Write the record to a new directory that node verify.mjs checks without OpenCode, with each answer rendered in HTML and Markdown",
+                "Write the record to a directory that node verify.mjs checks without OpenCode, with each answer rendered in HTML and Markdown",
             )
-            .params(&[Param::Arg(arg("out", "A new or empty directory to write into")), RESEARCH_DIRECTORY]),
+            .params(&[Param::Arg(arg("out", "A new or empty directory, or an earlier export of this record to update")), RESEARCH_DIRECTORY]),
+            Spec::new("publish", "Publish the record to a SHA-256 GitHub repository, created private if it does not exist")
+                .params(&[
+                    Param::Arg(arg("repository", "The repository, as owner/repo")),
+                    RESEARCH_DIRECTORY,
+                    Param::Flag(boolean(
+                        "public",
+                        "Allow a public repository: anyone can read the question, the quotes and the sources",
+                    )),
+                ]),
             Spec::new("replay", "Recheck every receipt without a model: stored steps from their files, reruns by digest")
                 .params(&[RESEARCH_DIRECTORY, Param::Flag(string("run", "Replay only this run"))]),
             Spec::new(
