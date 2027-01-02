@@ -104,6 +104,12 @@ describe("loop model", () => {
     expect(LoopModel.nextStep(loop)).toContain("Finish the retest of n2")
   })
 
+  test("a retest runs each version at least three times, also in a loop stored with a smaller contract", () => {
+    expect([1, 2, 3, 5].map((replicates) => LoopModel.retestReplicates({ ...contract, replicates }))).toEqual([
+      3, 3, 3, 5,
+    ])
+  })
+
   test("only the retest's fresh runs decide, and a close one gets a second batch", () => {
     const lucky = node("n1", "n0", "answered", [run("r1", [0.6, 0.6, 0.6])])
     const compare = (...batches: [number[], number[]][]) => {

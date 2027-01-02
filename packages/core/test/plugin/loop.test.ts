@@ -237,9 +237,9 @@ const scripted = Effect.fnUntraced(function* () {
     metric: "score",
     direction: "max",
     min_gain: 0,
-    replicates: 1,
+    replicates: 3,
   })
-  play(5)
+  play(5, 5, 5)
   yield* loop.call("loop_run", { node: "n0" })
   yield* loop.call("loop_node", { parent: "n0", title: "No change", hypothesis: "Nothing changes." })
   sh(loop.state()!.nodes[1]!.worktree, "commit", "-q", "--allow-empty", "-m", "nothing")
@@ -269,24 +269,24 @@ describe("LoopPlugin", () => {
         "Only the loop agent",
       )
 
-      yield* loop.call("loop_contract", {
-        command: "sh score.sh",
-        metric: "score",
-        direction: "max",
-        min_gain: 0.5,
-        replicates: 2,
-      })
+      const contract = { command: "sh score.sh", metric: "score", direction: "max", min_gain: 0.5 }
+      // Fewer than three runs per version would credit too many lucky results.
+      expect(yield* fails(loop.call("loop_contract", { ...contract, replicates: 2 }))).toBe(
+        "replicates must be 3 to 5.",
+      )
+      expect(loop.state()?.contract).toBeUndefined()
+      yield* loop.call("loop_contract", { ...contract, replicates: 3 })
       expect(loop.state()?.contract?.hash).toHaveLength(64)
       expect(
         yield* fails(
-          loop.call("loop_contract", { command: "x", metric: "score", direction: "max", min_gain: 0, replicates: 1 }),
+          loop.call("loop_contract", { command: "x", metric: "score", direction: "max", min_gain: 0, replicates: 3 }),
         ),
       ).toContain("fixed for the whole loop")
       // The loop's files stay out of git status.
       expect(sh(dir, "status", "--porcelain")).toBe("")
 
       const baseline = yield* loop.call("loop_run", { node: "n0" })
-      expect(baseline.content).toContain("n0 answered: score 1, 1")
+      expect(baseline.content).toContain("n0 answered: score 1, 1, 1")
       expect(yield* fails(loop.call("loop_run", { node: "n0" }))).toContain("frozen")
       expect(yield* fails(loop.call("loop_node", { parent: "n9", title: "x", hypothesis: "y" }))).toContain(
         "current focus",
@@ -301,16 +301,16 @@ describe("LoopPlugin", () => {
       const result = yield* loop.call("loop_run", { node: "n1" })
       expect(result.content).toContain("gain 2")
       expect(result.content).toContain("held up when both versions ran again")
-      // Three fresh runs of each version, although the contract asks for two.
+      // The retest adds three fresh runs of each version.
       expect(
         loop.state()!.nodes.map((item) => item.runs.map((run) => [run.id, run.retest, run.values.length])),
       ).toEqual([
         [
-          ["r1", undefined, 2],
+          ["r1", undefined, 3],
           ["r2-n1", "n1", 3],
         ],
         [
-          ["r1", undefined, 2],
+          ["r1", undefined, 3],
           ["r2", "n1", 3],
         ],
       ])
@@ -342,7 +342,7 @@ describe("LoopPlugin", () => {
       expect(loop.sent.at(-1)?.text).toContain("- n1 Value 3 [promoted] score=3 (gain 2) ← focus")
       yield* loop.command("runs n1")
       expect(loop.sent.at(-1)?.text).toMatch(
-        /^- n1 r1 @\w{8}: score=3, 3 · exit 0, 0 · \d+s · answered\n- n1 r2 \(retest of n1\) @\w{8}: score=3, 3, 3 · /,
+        /^- n1 r1 @\w{8}: score=3, 3, 3 · exit 0, 0, 0 · \d+s · answered\n- n1 r2 \(retest of n1\) @\w{8}: score=3, 3, 3 · /,
       )
       yield* loop.command("logs n1")
       expect(loop.sent.at(-1)?.text).toContain("config: value=3")
@@ -401,11 +401,11 @@ describe("LoopPlugin", () => {
     }),
   )
 
-  it.live("does not credit a lucky first run of a change that does nothing", () =>
+  it.live("does not credit a lucky first result of a change that does nothing", () =>
     Effect.gen(function* () {
       const { loop, play } = yield* scripted()
-      // A first run of 9 beats the stored 5, but the fresh runs show no gain.
-      play(9, 5, 5, 6, 6, 4, 4)
+      // First runs of 9 beat the stored 5, but the fresh runs show no gain.
+      play(9, 9, 9, 5, 5, 6, 6, 4, 4)
       const lucky = yield* loop.call("loop_run", { node: "n1" })
       expect(lucky.content).toContain("gain 0 against a threshold of 1: not a win")
       expect(lucky.content).not.toContain("send the loop-critic")
@@ -422,7 +422,7 @@ describe("LoopPlugin", () => {
   it.live("repeats only the retest after a crash, and only on the code that was measured", () =>
     Effect.gen(function* () {
       const { loop, play } = yield* scripted()
-      play(9, 9, "crash")
+      play(9, 9, 9, 9, "crash")
       expect((yield* loop.call("loop_run", { node: "n1" })).content).toContain("The retest of n1 answered nothing")
       // n1 ran and n0 crashed, so the batch counts for neither.
       expect(loop.state()!.nodes[1]).toMatchObject({ status: "answered", repairs: 1 })
@@ -451,7 +451,7 @@ describe("LoopPlugin", () => {
         metric: "score",
         direction: "max",
         min_gain: 0.5,
-        replicates: 1,
+        replicates: 3,
       })
       yield* loop.call("loop_run", { node: "n0" })
       yield* loop.call("loop_node", { parent: "n0", title: "Broken", hypothesis: "Delete the value." })
@@ -500,7 +500,7 @@ describe("LoopPlugin", () => {
         metric: "score",
         direction: "max",
         min_gain: 0,
-        replicates: 1,
+        replicates: 3,
       })
       const event = {
         sessionID: critic,
@@ -633,7 +633,7 @@ describe("LoopPlugin", () => {
         metric: "score",
         direction: "max",
         min_gain: 0,
-        replicates: 1,
+        replicates: 3,
       })
       yield* loop.call("loop_run", { node: "n0" })
       yield* loop.command("status")
@@ -664,7 +664,7 @@ describe("LoopPlugin", () => {
             metric: "m",
             direction: "max",
             min_gain: 0,
-            replicates: 1,
+            replicates: 3,
           }) as never,
         ),
       ).toContain("judged by a reviewer")
@@ -732,7 +732,7 @@ describe("LoopPlugin", () => {
         metric: "score",
         direction: "max",
         min_gain: 0,
-        replicates: 1,
+        replicates: 3,
       })
       yield* loop.call("loop_run", { node: "n0" })
       yield* loop.call("loop_node", { parent: "n0", title: "Slow", hypothesis: "Sleep first." })
