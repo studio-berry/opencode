@@ -76,8 +76,8 @@ deviations.
 | 5          | 9%                            | 1%                     | 53% → 41%               | 93% → 93%               |
 
 These are rates for one node. They add up: a loop that only tries changes that do nothing, one after another until it
-stops on three without a gain, still credits one in 29% of loops at 1 replicate, 18% at 2, 15% at 3 and 7% at 5 (from
-75%, 52%, 43% and 32%). That is why a contract needs at least three replicates: fewer would credit more than 15% of such
+stops on three without a gain, still credits one in 29% of loops at 1 replicate, 19% at 2, about 15.5% at 3 and 7% at 5 (from
+75%, 52%, 43% and 32%). That is why a contract needs at least three replicates: fewer would credit 19% or more of such
 loops. Loops started before this minimum keep their contract, but their retests still run each version three times. Use
 more replicates, or a minimum gain, when the metric is noisy.
 

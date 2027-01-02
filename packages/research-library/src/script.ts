@@ -89,7 +89,7 @@ export function record(store: Store.Store, actor: Receipt.Actor, run: Run) {
  * Code Mode's interpreter. The version pins both @opencode/codemode and psychoscript, the language under it, and the
  * format of the call log (`log1`): a replay in another version is unverifiable, never compared.
  */
-export const CODEMODE = { id: "opencode.codemode", version: "2.7.0+psychoscript-0.22.0+log1" } as const
+export const CODEMODE = { id: "opencode.codemode", version: "2.7.0+psychoscript-0.23.0+log1" } as const
 export const CODEMODE_SCRIPT = "codemode-script@1"
 export const CODEMODE_RESULT = "codemode-result@1"
 export const CODEMODE_INPUT = "codemode-call-input@1"
