@@ -29,7 +29,7 @@ and continues it; picking Loop again starts a new loop with your next message as
 
 1. **Contract.** The lead fixes the contract once with `loop_contract`: the run command (it must print
    `<metric>=<value>`), the metric, its direction (`max` or `min`), the smallest gain that counts, replicates per node
-   (1 to 5), and optionally a held-out command and a per-replicate timeout. It never changes afterwards.
+   (3 to 5), and optionally a held-out command and a per-replicate timeout. It never changes afterwards.
 2. **Baseline.** `n0` is the code as it stands, in its own git worktree. Its replicates set the noise floor.
 3. **Rounds.** Each round is the co-equal options of one decision, each a node branched from the current focus with
    its own worktree and branch. A worker subagent changes and commits the node; `loop_run` runs every replicate on the
@@ -53,7 +53,7 @@ Comparing a new result with the parent's stored one rewards luck: among several 
 and the parent might have done as well on another try. So a first result only earns a retest.
 
 - A retest runs the parent and the node again on the commits already measured, in turns, swapping which goes first. Each
-  runs as often as the contract's replicates, and at least three times.
+  runs as often as the contract's replicates, which is at least three.
 - Only the retest's runs decide. With no gain the node loses. It wins when its gain exceeds both the minimum gain and the
   noise, here the standard deviation of the retest's runs within each version.
 - Anything in between gets one more batch. Both batches then count, and the noise to clear is divided by √2 because the
@@ -77,7 +77,9 @@ deviations.
 
 These are rates for one node. They add up: a loop that only tries changes that do nothing, one after another until it
 stops on three without a gain, still credits one in 29% of loops at 1 replicate, 18% at 2, 15% at 3 and 7% at 5 (from
-75%, 52%, 43% and 32%). Use more replicates, or a minimum gain, when the metric is noisy.
+75%, 52%, 43% and 32%). That is why a contract needs at least three replicates: fewer would credit more than 15% of such
+loops. Loops started before this minimum keep their contract, but their retests still run each version three times. Use
+more replicates, or a minimum gain, when the metric is noisy.
 
 The design follows two preprints: [EviMap](https://arxiv.org/abs/2612.48915), where setups that had failed every earlier
 try passed 32% of fresh ones unchanged, and [Ruler-SI](https://arxiv.org/abs/2612.43788), where strict significance rules

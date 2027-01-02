@@ -105,7 +105,7 @@ const ContractInput = Schema.Struct({
     description: "The smallest improvement over the parent that counts as a win, in the metric's units.",
   }),
   replicates: Schema.Finite.annotate({
-    description: "Runs per node (1-5). More than one lets the loop measure noise.",
+    description: `Runs per node (${LoopModel.MIN_REPLICATES}-${LoopModel.MAX_REPLICATES}). More runs credit fewer lucky results.`,
   }),
   heldout_command: Schema.optional(Schema.String).annotate({
     description:
@@ -599,9 +599,11 @@ export const Plugin = define({
             Effect.gen(function* () {
               const sessionID = yield* lead(context)
               const replicates = Math.round(input.replicates)
-              if (replicates < 1 || replicates > LoopModel.MAX_REPLICATES)
+              if (replicates < LoopModel.MIN_REPLICATES || replicates > LoopModel.MAX_REPLICATES)
                 return yield* Effect.fail(
-                  new Tool.Error({ message: `replicates must be 1 to ${LoopModel.MAX_REPLICATES}.` }),
+                  new Tool.Error({
+                    message: `replicates must be ${LoopModel.MIN_REPLICATES} to ${LoopModel.MAX_REPLICATES}.`,
+                  }),
                 )
               if (input.min_gain < 0)
                 return yield* Effect.fail(new Tool.Error({ message: "min_gain cannot be negative." }))
