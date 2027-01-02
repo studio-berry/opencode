@@ -65,6 +65,21 @@ const state = (nodes: LoopModel.Node[], extra: Partial<LoopModel.State> = {}): L
   ...extra,
 })
 
+/** A node and its parent after a retest: one batch per pair of value lists. */
+const retested = (item: LoopModel.Node, parent: LoopModel.Node, ...batches: [number[], number[]][]) => ({
+  item: {
+    ...item,
+    runs: [...item.runs, ...batches.map(([mine], index) => ({ ...run(`r${index + 2}`, mine), retest: item.id }))],
+  },
+  parent: {
+    ...parent,
+    runs: [
+      ...parent.runs,
+      ...batches.map(([, theirs], index) => ({ ...run(`r${index + 2}-${item.id}`, theirs), retest: item.id })),
+    ],
+  },
+})
+
 const baseline = node("n0", undefined, "answered", [run("r1", [0.5, 0.51, 0.49])])
 
 describe("loop model", () => {
@@ -76,35 +91,103 @@ describe("loop model", () => {
     expect(LoopModel.parseMetric("no metric here", "score")).toBeUndefined()
   })
 
-  test("a win must clear both the threshold and the baseline's noise", () => {
+  test("a retest must clear both the threshold and the baseline's noise to be earned", () => {
     // Baseline replicates 0.49-0.51 have a standard deviation of 0.01; min gain is 0.01.
     const small = node("n1", "n0", "answered", [run("r1", [0.508, 0.508, 0.508])])
     const big = node("n2", "n0", "answered", [run("r1", [0.6, 0.6, 0.6])])
     const loop = state([baseline, small, big])
-    expect(LoopModel.compare(loop, small).wins).toBe(false)
-    expect(LoopModel.compare(loop, big).wins).toBe(true)
+    expect(LoopModel.compare(loop, small)).toMatchObject({ pending: false, wins: false })
+    expect(LoopModel.compare(loop, big)).toMatchObject({ pending: true, wins: false })
     expect(LoopModel.compare(loop, big).gain).toBeCloseTo(0.1)
+    expect(LoopModel.runBlocker(loop, big)).toBeUndefined()
+    expect(LoopModel.promoteBlocker(loop, big)).toContain("needs its retest")
+    expect(LoopModel.nextStep(loop)).toContain("Finish the retest of n2")
+  })
+
+  test("only the retest's fresh runs decide, and a close one gets a second batch", () => {
+    const lucky = node("n1", "n0", "answered", [run("r1", [0.6, 0.6, 0.6])])
+    const compare = (...batches: [number[], number[]][]) => {
+      const { item, parent } = retested(lucky, baseline, ...batches)
+      return LoopModel.compare(state([parent, item]), item)
+    }
+    // No gain on the fresh runs loses at once, however large the first result was.
+    expect(
+      compare([
+        [0.5, 0.51, 0.49],
+        [0.5, 0.51, 0.49],
+      ]),
+    ).toMatchObject({ pending: false, wins: false })
+    expect(
+      compare([
+        [0.6, 0.61, 0.59],
+        [0.5, 0.51, 0.49],
+      ]),
+    ).toMatchObject({ pending: false, wins: true })
+    // A gain of 0.05 inside a spread of 0.06 is too close to call; two such batches clear the smaller noise of more runs.
+    const close: [number[], number[]] = [
+      [0.49, 0.55, 0.61],
+      [0.44, 0.5, 0.56],
+    ]
+    expect(compare(close)).toMatchObject({ pending: true, wins: false })
+    expect(compare(close, close)).toMatchObject({ pending: false, wins: true })
+    // The last batch decides: still inside the noise is not a win.
+    const weak: [number[], number[]] = [
+      [0.46, 0.52, 0.58],
+      [0.44, 0.5, 0.56],
+    ]
+    expect(compare(weak, weak)).toMatchObject({ pending: false, wins: false })
+  })
+
+  test("a batch counts only when both versions answered, and siblings keep their own comparison", () => {
+    const first = node("n1", "n0", "answered", [run("r1", [0.6, 0.6, 0.6])])
+    const { item, parent } = retested(first, baseline, [
+      [0.6, 0.6, 0.6],
+      [0.1, 0.5, 0.9],
+    ])
+    const broken = {
+      ...parent,
+      runs: parent.runs.map((entry) => (entry.retest ? { ...entry, answered: false } : entry)),
+    }
+    expect(LoopModel.compare(state([broken, item]), item).pending).toBe(true)
+    // The parent's noisy retest for n1 does not move n2's threshold or its stored comparison.
+    const sibling = node("n2", "n0", "answered", [run("r1", [0.55, 0.55, 0.55])])
+    expect(LoopModel.compare(state([parent, item, sibling]), sibling)).toEqual(
+      LoopModel.compare(state([baseline, sibling]), sibling),
+    )
+  })
+
+  test("children of a promoted node are compared with its retest, not the lucky first result", () => {
+    const first = node("n1", "n0", "promoted", [run("r1", [0.9, 0.9, 0.9])])
+    const { item, parent } = retested(first, baseline, [
+      [0.6, 0.61, 0.59],
+      [0.5, 0.5, 0.5],
+    ])
+    const child = node("n2", "n1", "answered", [run("r1", [0.7, 0.7, 0.7])])
+    expect(LoopModel.compare(state([parent, item, child], { focus: "n1" }), child).gain).toBeCloseTo(0.1)
   })
 
   test("a lower-is-better metric counts gain downward", () => {
     const loop = state([baseline, node("n1", "n0", "answered", [run("r1", [0.3, 0.3, 0.3])])], {
       contract: { ...contract, direction: "min" },
     })
-    expect(LoopModel.compare(loop, loop.nodes[1]!).wins).toBe(true)
+    expect(LoopModel.compare(loop, loop.nodes[1]!).gain).toBeCloseTo(0.2)
+    expect(LoopModel.compare(loop, loop.nodes[1]!).pending).toBe(true)
   })
 
   test("promotion needs a win and an agreeing review of the last run", () => {
-    const win = node("n1", "n0", "answered", [run("r1", [0.6, 0.6, 0.6])])
-    expect(LoopModel.promoteBlocker(state([baseline, win]), win)).toContain("no review")
-    const disagreed = {
-      ...win,
-      review: { verdict: "disagree" as const, reason: "leak", sessionID: "s", runID: "r1", at: 0 },
-    }
-    expect(LoopModel.promoteBlocker(state([baseline, disagreed]), disagreed)).toContain("leak")
-    const stale = { ...win, review: { verdict: "agree" as const, reason: "ok", sessionID: "s", runID: "r0", at: 0 } }
-    expect(LoopModel.promoteBlocker(state([baseline, stale]), stale)).toContain("no review")
-    const reviewed = { ...win, review: { verdict: "agree" as const, reason: "ok", sessionID: "s", runID: "r1", at: 0 } }
-    expect(LoopModel.promoteBlocker(state([baseline, reviewed]), reviewed)).toBeUndefined()
+    const { item: win, parent } = retested(node("n1", "n0", "answered", [run("r1", [0.6, 0.6, 0.6])]), baseline, [
+      [0.6, 0.6, 0.6],
+      [0.5, 0.5, 0.5],
+    ])
+    const review = { verdict: "agree" as const, reason: "ok", sessionID: "s", runID: "r2", at: 0 }
+    expect(LoopModel.promoteBlocker(state([parent, win]), win)).toContain("no review")
+    const disagreed = { ...win, review: { ...review, verdict: "disagree" as const, reason: "leak" } }
+    expect(LoopModel.promoteBlocker(state([parent, disagreed]), disagreed)).toContain("leak")
+    // A review of the first result does not cover the retest.
+    const stale = { ...win, review: { ...review, runID: "r1" } }
+    expect(LoopModel.promoteBlocker(state([parent, stale]), stale)).toContain("no review")
+    const reviewed = { ...win, review }
+    expect(LoopModel.promoteBlocker(state([parent, reviewed]), reviewed)).toBeUndefined()
     const loss = node("n2", "n0", "answered", [run("r1", [0.4, 0.4, 0.4])], { review: reviewed.review })
     expect(LoopModel.promoteBlocker(state([baseline, loss]), loss)).toContain("does not beat")
   })
@@ -134,9 +217,11 @@ describe("loop model", () => {
     expect(LoopModel.nextStep(state([baseline, node("n1", "n0", "provisional", [])]))).toContain(
       "commit the change for n1",
     )
-    expect(LoopModel.nextStep(state([baseline, node("n1", "n0", "answered", [run("r1", [0.6, 0.6, 0.6])])]))).toContain(
-      "loop-critic",
-    )
+    const won = retested(node("n1", "n0", "answered", [run("r1", [0.6, 0.6, 0.6])]), baseline, [
+      [0.6, 0.6, 0.6],
+      [0.5, 0.5, 0.5],
+    ])
+    expect(LoopModel.nextStep(state([won.parent, won.item]))).toContain("loop-critic")
   })
 
   test("the report lists every node, failures included", () => {
