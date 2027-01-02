@@ -1,5 +1,7 @@
 export * as Arm from "./arm.js"
 
+import { Harness } from "./harness.js"
+
 /**
  * Which instructions the research agents get: the full workflow prompts with their skills pasted in, or the lean ones
  * (an A/B comparison of prompt styles). Lean prompts describe what the
@@ -9,13 +11,20 @@ export * as Arm from "./arm.js"
  * Set by `OPENCODE_RESEARCH_PROMPTS=lean` in the environment of the server and of `opencode research run`. Anything
  * else, or nothing, is the full arm. An environment variable, not config, so an A/B runner sets it per process and a
  * config file a user forgot about cannot change the arm.
+ *
+ * A minimal run (`harness.ts`) has instructions of its own, the third arm here. The lean arm is a way to run the current
+ * harness, so asking for both is an error.
  */
-export type Name = "full" | "lean"
+export type Name = "full" | "lean" | "minimal"
 
 export const VARIABLE = "OPENCODE_RESEARCH_PROMPTS"
 
 export function current(env: Record<string, string | undefined> = process.env): Name {
-  return env[VARIABLE]?.trim().toLowerCase() === "lean" ? "lean" : "full"
+  const lean = env[VARIABLE]?.trim().toLowerCase() === "lean"
+  if (Harness.current(env) !== "minimal") return lean ? "lean" : "full"
+  if (lean)
+    throw new Error(`${VARIABLE}=lean is for the current harness: leave it out with ${Harness.VARIABLE}=minimal`)
+  return "minimal"
 }
 
 /** What every lean agent is told: how the runtime works. The same text for all four, so prompt caching shares it. */
@@ -47,3 +56,9 @@ export const LEAN: Readonly<Record<"research" | "reader" | "critic" | "writer" |
 
 /** The message `opencode research run` sends the lead in the lean arm: the question and nothing about how. */
 export const LEAN_RUN = ["Research this question and finish with an accepted answer."]
+
+/** The short instructions of an arm that has its own, or undefined for the full workflow prompts. */
+export const prompts = (arm: Name) => (arm === "full" ? undefined : arm === "lean" ? LEAN : Harness.PROMPTS)
+
+/** The message that follows the question when a run starts, or undefined in the full arm, whose callers word their own. */
+export const run = (arm: Name = current()) => (arm === "full" ? undefined : arm === "lean" ? LEAN_RUN : Harness.RUN)

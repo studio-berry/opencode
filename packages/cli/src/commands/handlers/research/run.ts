@@ -7,6 +7,7 @@ import { ServerConnection } from "../../../services/server-connection"
 import { waitForPlugins } from "../../../services/plugin-startup"
 import { Api } from "@opencode/research/api"
 import { Evidence } from "@opencode/research/evidence"
+import { Harness } from "@opencode/research/harness"
 import { Screening } from "@opencode/research/screening"
 import { Pinned } from "@opencode/research-library"
 import { UNATTENDED } from "@opencode/schema/session-metadata"
@@ -52,9 +53,20 @@ export default Runtime.handler(
       return yield* report(
         `the server has no research agent after ${Duration.format(AGENT_WAIT)}; turn the research flag on with OPENCODE_FLAGS=research or experimental.research`,
       )
+    // The setting is read here for the run's first message and in the server for everything else: they must agree.
+    const harness = yield* Effect.try({
+      try: () => Harness.current(),
+      catch: (error) => (error as Error).message,
+    }).pipe(Effect.catch((message) => Effect.as(report(message), undefined)))
+    if (harness === undefined) return
+    const served = Preflight.served(agents.data)
+    if (served !== harness)
+      return yield* report(
+        `the server runs the ${served} research harness and this command the ${harness} one: set ${Harness.VARIABLE} alike for both`,
+      )
     // A user's config adds its permission rules after the research plugin's, so it can take away what a run needs. Say
     // so and stop, rather than override the user's config or run a team that cannot work.
-    const blocked = Preflight.blocked(agents.data)
+    const blocked = Preflight.blocked(agents.data, harness)
     if (blocked.length > 0) return yield* report(Preflight.message(blocked))
     // Behind a proxy the library cannot pin a fetch to the address it checked, since the proxy resolves the name: say so
     // before the run starts. research_status says it too, from the server's own settings.

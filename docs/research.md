@@ -64,7 +64,8 @@ and the server's own auth. The SDK has them as `client.experimental.research.sta
    for published detractors. Each objection is a quote attached with `evidence_dispute`. When honest searching finds
    none, it records that with `evidence_stands`.
 4. **Gaps.** A sub-question that cannot be answered gets a gap (`evidence_gap`) naming the searches it rests on and how
-   to close it. Silence is not an answer.
+   to close it. Silence is not an answer. The program searches every source for what is missing before it records the
+   gap (below).
 5. **Answer.** The `writer` cannot search or read. It composes the answer from claim ids with `research_answer`, one
    claim per sentence, and the program numbers the citations. Gaps and unfinished work are disclosed in the answer.
 
@@ -75,7 +76,13 @@ spent) a place among the unfinished, and `opencode research run` exits 2 when it
 It then runs the integrity check. With no model, a number no quote or computation result states, a method the record
 does not show ("we searched PubMed", "a systematic review"), a claim citing a source that was retracted or drew an
 expression of concern (#59, below), or a sentence citing a claim of tier `unsupported` (no shown, verified quote
-supports it, such as a claim its quotes only qualify or challenge; integrity version 3) refuses the draft. A sentence
+supports it, such as a claim its quotes only qualify or challenge; integrity version 3) refuses the draft. From
+integrity version 9 three kinds of number are no longer taken for invented ones: a power of ten whose superscript the
+extracted text lost (10^7, quoted as 107), a number a scan misread (1700, quoted as "I 700"), and digits in a name, a
+symbol or the run's question (a year it names, written as a date, or a number with the same word beside it; never a percentage). It also reads one
+amount written two ways: "12 thousand" is 12,000 and "16,8" is 16.8, neither of them 12 or 16 alone, 1,200,000 can be
+written "1.2 million", and a quoted "twelve hands" states 12 hands (a word this short counts only with its own noun). A figure
+nothing states is still refused, and version 8 receipts replay as version 8. A sentence
 the sources do not support is written without a claim, and the answer marks it unsupported. Whether a sub-question's
 evidence is enough is a model's call: the critic judges it with `evidence_thin`, and a sub-question it judged thin, or
 has not judged as its evidence now stands, refuses the draft too, unless a later gap names the search for better
@@ -103,7 +110,52 @@ source, and asks the writer to say the evidence is mixed and what that source fo
 list of wordings does (`denial.ts`), so a paraphrase it does not know gets through, and "does not clearly support" is
 read as a hedge. Each claim is refused for this once in a run, once in all after the wrap-up point, and not at all when
 under a quarter of the reserve is left in model calls or input tokens. After that the answer is written, the sentence is
-marked in it, and the check's artifact, one of the answer's inputs, lists it as `unresolved`. Only
+marked in it, and the check's artifact, one of the answer's inputs, lists it as `unresolved`.
+
+A fact with one good quote is reported as resting on one source, and never withheld for want of a second. "Does the
+quote answer the question?" and "is the evidence enough?" are two judgments: beside enough or thin, `evidence_thin` asks
+the critic which claims' own quotes answer the sub-question, for the measure, group, place and period it asks about.
+When the critic names a claim and no quote contradicts it (`challenges`), a thin verdict no longer blocks the answer.
+The program prints it as a limit after the sentence, "This rests on one source.", or for more than one source that the
+critic judged the evidence thin. A draft is refused (`fact-withheld:`) when it leaves such a claim out, says that it is
+not established, gives none of its figures (however either is written: "1.2 million" gives 1,200,000), or calls it missing elsewhere: twice a run, once past the wrap-up, and then
+the answer is let through with what it withholds marked or listed. A quote that only narrows the claim (`qualifies`) is
+no reason to withhold it: the limit then also says that another quote narrows it, and points to the note. A claim the
+critic did not name, one a quote challenges, and one that rests on a retracted source are treated as before, and so is a
+claim that never names the one year its sub-question asks about. The integrity check still records the thin verdict;
+this check (`research.single-source@1`) records which of its findings it answers. It takes the critic's word that a
+quote answers the question. "Not established" is found by a list of wordings, and "missing" only where every word of the
+statement is in the claim or its quotes.
+
+A statement that something is missing needs a search of every source behind it. `evidence_gap` asks for the missing
+fact in at least two wordings, with its period or place and its unit. The program looks for them in every stored text,
+titles, headings and tables included (`Sweep`), whatever searches the agent names. While a source comes close the gap is not
+recorded (`NOT RECORDED YET`): the agent gets up to three passages from each of the eight closest sources, and
+quotes one in a claim or dismisses the source with a reason (other period, other population, other measure, not about
+this). A dismissal counts only for passages the agent was given. The gap then reads as the program writes it, "Not found:
+orchard yield, 2023. Searched 12 of 12 readable sources; 9 passages checked.", never that no source has it. Its receipt keeps the
+terms, the texts searched, and how each match was settled. A claim or a sentence of the answer that says the library
+lacks something is refused (`missing-unproven:`); a sentence of the answer can name a gap instead, in `gap`, and the
+program puts in the gap's words. When a source added since a gap was checked comes close, `research_status` lists the
+gap and the answer's sentence says so.
+
+These checks send a run's agents back eight times in all, a gap twice, the same words once and an answer's drafts twice,
+or once after the wrap-up point. After that, at the end of a reader's time or past the wrap-up, a gap is recorded as
+"Not checked", and a sentence is written and marked. The checks have their own versions and receipts that replay reruns
+(`research.sweep`, `research.missing`). They read words, not meaning: a list of wordings (`absent.ts`) finds the
+statements, so a paraphrase it does not know gets through, a source that says the thing in words nobody listed is
+not found, and nobody checks that a dismissal is right.
+
+What a run finds and does not use is listed by the program, since a finding is otherwise dropped with nobody deciding
+to. `evidence_claim` and `research_claims` name the quotes a session cut that no claim cites. `research_answer` refuses
+once a draft that uses only some of the run's claims (`unused-claims:`): the writer rests a sentence on each of the others,
+or names it in `leave_out` with a reason. Claims it could not cite are not asked for: the critic's own, those of tier
+`unsupported`, and those resting on a retracted source. After that one refusal, or with under a quarter of the reserve
+left in model calls or input tokens, the answer is written and lists what it left out under "Found but not used". The
+check has its own version and a receipt that replay reruns (`research.unused`). It cannot see a figure that was read and
+never quoted.
+
+Only
 the lead starts a run: `research_protocol` has its own permission, which the reader, critic and writer are not given,
 and it refuses a session that works in its parent's run.
 
@@ -194,6 +246,8 @@ may search and read, and each tool result says how long is left; then it may onl
 claims and gaps. Once its time is over it is stopped, though never before three model calls in which to write. A
 reader sent again gets a new share.
 
+A minimal run keeps the limits and the wrap-up and none of these shares (see [The minimal harness](#the-minimal-harness)).
+
 A protocol written before the critic's share existed keeps none. An evaluation run is why: at standard effort 15 of 16
 runs reached the wrap-up with readers still running, and only 11 of 54 sub-questions got the critic's judgment. The
 35% is an estimate (a deep live run spent 48% of its calls on critics), to be measured on the next live runs. The deep run's input-token limit is 60M (it was 25M, which left a deep run with 4 of
@@ -233,6 +287,32 @@ Research agents may use only their own tools and ask you questions: no shell, no
 project, `.env` files, and fetching any URL ask first, so an instruction hidden in a web page cannot read a private file
 and send it elsewhere. Readers and critics may message the lead mid-task. Each agent gets its method skills' text in its
 system prompt, and every receipt pins the skills it worked under.
+
+### The minimal harness
+
+`OPENCODE_RESEARCH_HARNESS` says how much of the work the program prescribes. `current`, the default, is the team this page
+describes. `minimal` leaves the way of working to the lead:
+
+|                        | `current`                                                           | `minimal`                                               |
+| ---------------------- | ------------------------------------------------------------------- | ------------------------------------------------------- |
+| Who submits the answer | the writer only                                                     | the lead, or a writer if one is sent                    |
+| Critic                 | must judge each sub-question's evidence                             | optional; its verdict counts if it gives one            |
+| Budget                 | a share kept for each critic, readers stopped at half the time left | one budget for everything, no shares                    |
+| Instructions           | a workflow for each role, with its skills pasted in                 | a few sentences; the skills load through the skill tool |
+| Time                   | readers and critics hear what is left of their share                | every tool result says what the run has used            |
+
+The rest is the same: the tools and permissions, the record and its replay, quoting by address, the checks that ask no
+model, the account of every sub-question (the whole question may be the only one), and the limits with their wrap-up. The
+lead may still send a reader, a critic or, after the answer, a reviewer.
+
+A minimal run's protocol says `harness: minimal` and `critic: 0` in its budgets, and what the program requires is read
+from there, so an answer reads and replays the same whatever the environment says later. Its receipts pin the short
+instructions as `minimal-prompt`. An answer whose evidence no critic judged says that none was required, and lists no
+passed check for it. A run whose protocol says nothing was a current one.
+
+Set it in the environment of the server and of `opencode research run`, which stops when the two differ. Any other value
+is an error, and so is `minimal` together with `OPENCODE_RESEARCH_PROMPTS=lean`, which shortens the current harness's
+instructions and changes nothing else.
 
 ### Method skills
 
@@ -347,7 +427,28 @@ The Europe PMC and ClinicalTrials.gov readers follow those services' documented 
 checked against a live answer.
 
 A passage's address names a sentence, such as `ab12:1/p1/s2`. A heading's own words are `p0` of its section. Every passage comes back with its address, and a quote is
-cut by it. A quoted table row also comes with its table's title, column headings and whole row, copied by the program from
+cut by it. `library_search` returns whole paragraphs with each sentence numbered, so `[s4]` in `ab12:3/p2` is quoted as
+`ab12:3/p2/s4`. `evidence_quote` also takes `words`, a few words copied from the source, and finds the sentence that
+holds them within the address, which may then be a paragraph, a section or the whole work. Case, line breaks, and the
+forms of quotes and dashes make no difference, and longer wording is found where a PDF's text has stray spaces. Words
+that fit several places or none are refused with the places that do hold them. The words only say where: the program
+still copies the quote from the stored text. A paragraph named without a sentence is refused, unless it has only one or
+`sentences` is given. The quote comes back with the sentences beside it, so one cut a sentence off is seen.
+
+A paragraph that a search has already given a session in full is not printed again: a later search gives its address and
+the one sentence that shares most words with the query, marked `repeated`. What the model already has is taken from the
+messages of the model call itself, and from the searches made beside it in the same step, so a paragraph a summary
+removed is printed in full again. The receipt keeps every hit whole. `library_read` and `library_grep` always print what
+they are asked for.
+
+Five of these changes can be switched off, each alone, to measure what it does: `OPENCODE_RESEARCH_OFF` in the
+environment of the server and of `opencode research run` takes `sentence-numbers` (numbered search results, quoting by
+words and the sentences beside a quote), `unused-findings` (listing what a run found and did not use),
+`repeated-passages`, `missing-claims` (the search behind a gap, and refusing statements that something is missing) and
+`single-source` (stating a quoted fact on thin evidence with that limit), separated by commas. A name it does not know
+is an error. Receipts written by the research agents' tool calls pin what was off as `switched-off`.
+
+A quoted table row also comes with its table's title, column headings and whole row, copied by the program from
 the stored source, never typed by a model. They are kept beside the quote, in the receipt of the call that cut it, so the
 quote itself and what checks it are unchanged. Where the title or headings are not clearly that table's, they are said not
 to be found. The reader, the critic, the writer and the answer all show them. See [packages/research-library/README.md](../packages/research-library/README.md) for how works are added.
@@ -385,3 +486,18 @@ The answer view and export show a Review section with each finding open or accep
 a terminal with `opencode research accept-review <review> [finding] --reason "..."`, which records a
 `review-acceptance` decision bound to the sentence's claim and basis as they stood. The reviewer has its own share of
 the budget (`review`, 10% of each limit, after the answer), and the program stops it at that share.
+
+## Testing the checks together
+
+A check must never refuse a true sentence and then accept a false version of it: a writer that only wants its answer
+accepted would end up less true than it started. Two tests hold every check to that together, with made-up cases from
+`packages/research/test/fixture/cascade.ts`:
+
+- `packages/research/test/cascade.test.ts` pairs a true sentence, which has to pass, with false rewrites, which must
+  not. It runs each with every check on, then with each switch of `OPENCODE_RESEARCH_OFF` off, to show which check
+  refuses what.
+- `packages/core/test/plugin/research-cascade.test.ts` runs whole runs with a scripted writer that sends the truth
+  first. If that is refused, it copies damaged text, calls the fact missing or leaves it out until it is accepted.
+
+What the checks get wrong today is an expected failure, with its reason. A test fails when one changes, so a fix has to
+remove it. When a new case of this kind turns up, add it to the fixture first.

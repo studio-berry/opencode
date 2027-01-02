@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test"
 import { Add, Find } from "@opencode/research-library"
 import { Store } from "@opencode/research-store"
 import fs from "node:fs"
@@ -10,6 +10,7 @@ import { Denial } from "../src/denial.js"
 import { Evidence } from "../src/evidence.js"
 import { Integrity } from "../src/integrity.js"
 import { sources } from "../src/skills.js"
+import { Switches } from "../src/switches.js"
 import { Tools } from "../src/tools.js"
 
 // Every admission and commit flushes to disk, which is slow on Windows.
@@ -29,7 +30,14 @@ const MIXED =
 
 const made: string[] = []
 const opened: Store.Store[] = []
+// These look at this check alone: the one for sentences that name no gap reads many of the same sentences.
+const before = process.env[Switches.VARIABLE]
+beforeEach(() => {
+  process.env[Switches.VARIABLE] = "missing-claims"
+})
 afterEach(() => {
+  if (before === undefined) delete process.env[Switches.VARIABLE]
+  else process.env[Switches.VARIABLE] = before
   opened.splice(0).forEach((store) => store.close())
   made.splice(0).forEach((directory) => fs.rmSync(directory, { recursive: true, force: true }))
 })

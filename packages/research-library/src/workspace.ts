@@ -114,6 +114,10 @@ export function locate(reader: Store.Reader, graph: Graph.Graph, entry: Entry): 
   return { entry, copy, representation, tree: treeOf(reader, representation.body.tree.digest as Canonical.Digest) }
 }
 
+/** The decoded tree of one exact text, whatever the library holds since. */
+export const treeFor = (reader: Store.Reader, representation: ResearchRecord.Revision<"representation">) =>
+  treeOf(reader, representation.body.tree.digest as Canonical.Digest)
+
 const entryCache = new WeakMap<Graph.Graph, Entry[]>()
 
 /**

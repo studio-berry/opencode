@@ -9,6 +9,7 @@ import type { Permission } from "@opencode/schema/permission"
 import { Skill } from "@opencode/schema/skill"
 import { Arm } from "./arm.js"
 import { FILES } from "./skill-files.js"
+import { Switches } from "./switches.js"
 
 /**
  * The research method skills. Each is a folder under `packages/research/skills/<id>/`: a SKILL.md (frontmatter,
@@ -224,11 +225,14 @@ export function of(agent: string, chosen: readonly string[] = DEFAULT): readonly
 /** The source a lean-arm receipt pins beside the skills: the instructions the agent was given instead of them. */
 export const LEAN_PIN = "lean-prompt"
 
+/** The same for a minimal run's receipts. */
+export const MINIMAL_PIN = "minimal-prompt"
+
 /**
  * What a receipt pins for a call by `agent`: each skill's id and its files, SKILL.md as the method text the agent is
  * given (so the defaults' pins are those of every record before skills became selectable). In the full arm the skills are pasted into the
  * agent's instructions; in the lean arm they are only offered through the skill tool, and the receipt also pins the
- * lean instructions (`lean-prompt`), so a record says which arm wrote it.
+ * lean instructions (`lean-prompt`), so a record says which arm wrote it, and a minimal run's are pinned the same way. What was switched off is pinned in either arm.
  */
 export function sources(
   agent: string,
@@ -240,22 +244,30 @@ export function sources(
     files: { "SKILL.md": skill.body, ...skill.references },
   }))
   const role = roleOf(agent)
-  const lean = role === undefined ? undefined : Arm.LEAN[role]
-  if (arm !== "lean" || lean === undefined) return pinned
-  return [...pinned, { name: LEAN_PIN, files: { "PROMPT.md": lean } }]
+  const short = role === undefined ? undefined : Arm.prompts(arm)?.[role]
+  if (role === undefined) return pinned
+  return [
+    ...pinned,
+    ...(short === undefined ? [] : [{ name: arm === "lean" ? LEAN_PIN : MINIMAL_PIN, files: { "PROMPT.md": short } }]),
+    ...Switches.pins(),
+  ]
 }
 
 /**
  * In the lean arm an agent's skills are not pasted into its instructions; it may load them with the skill tool when it
  * chooses. Every skill of its role is allowed here, since the rules are set before any run chooses; the tool hook in
- * `install` refuses one its run did not choose. The rest stay denied by the agent's rules.
+ * `install` refuses one its run did not choose. The rest stay denied by the agent's rules. In the minimal arm the same
+ * holds, but its lead may load every skill, since any part of the work may be its own.
  */
-export function optional(agent: string): Permission.Rule[] {
+export function optional(agent: string, arm: Exclude<Arm.Name, "full"> = "lean"): Permission.Rule[] {
   const role = roleOf(agent)
   return registry
-    .filter((skill) => role !== undefined && skill.roles.includes(role))
+    .filter((skill) => role !== undefined && (skill.roles.includes(role) || (arm === "minimal" && role === "research")))
     .map((skill) => ({ action: "skill", resource: skill.id, effect: "allow" }) as const)
 }
+
+/** The skill rules an agent gets in the given arm: none in the full arm, which pastes the skills in. */
+export const loadable = (agent: string, arm: Arm.Name = Arm.current()) => (arm === "full" ? [] : optional(agent, arm))
 
 /** The method section appended to `agent`'s instructions: its skills, in full. */
 export function method(agent: string, chosen: readonly string[] = DEFAULT) {
