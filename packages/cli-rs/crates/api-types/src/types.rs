@@ -12854,6 +12854,14 @@ DeviceKind {
 }
 }
 
+literal_enum! {
+/// `Device.Capability`
+DeviceCapability {
+    Client => "client",
+    Worker => "worker",
+}
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct DeviceStatusUnpaired {
     pub r#type: tag::Unpaired,
@@ -13070,6 +13078,15 @@ pub struct DeviceInfo {
     pub name: Option<Option<String>>,
     pub role: String,
     pub kind: DeviceKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<Vec<DeviceCapability>>,
+    #[serde(
+        rename = "workerId",
+        default,
+        deserialize_with = "crate::de::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub worker_id: Option<Option<String>>,
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub platform: Option<Option<String>>,
     #[serde(
@@ -13116,6 +13133,30 @@ pub struct DeviceAddResult {
 
 /// Output of `Client::experimental_device_add`.
 pub type ExperimentalDeviceAddOutput = DeviceAddResult;
+
+/// Input of `Client::experimental_device_self_worker_register`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalDeviceSelfWorkerRegisterInput {
+    pub key: String,
+    pub name: Option<String>,
+    pub platform: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct DeviceSelfWorkerResult {
+    pub id: String,
+    #[serde(rename = "assignedName")]
+    pub assigned_name: String,
+    #[serde(rename = "workerId")]
+    pub worker_id: String,
+    #[serde(rename = "serverPub")]
+    pub server_pub: String,
+    #[serde(rename = "relayUrls")]
+    pub relay_urls: Vec<String>,
+}
+
+/// Output of `Client::experimental_device_self_worker_register`.
+pub type ExperimentalDeviceSelfWorkerRegisterOutput = DeviceSelfWorkerResult;
 
 literal_enum! {
 /// `Machine.UpdateMode`
@@ -14490,11 +14531,90 @@ pub struct ConfigEntryDocumentInfoToolOutput {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigEntryDocumentInfoMcpServersValueObject {
+    pub r#type: String,
+    pub command: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<IndexMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codemode: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<ExperimentalMcpAddInputConfigLocalTimeout>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<McpProtocol>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pool: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigEntryDocumentInfoMcpServersValueObject2 {
+    pub r#type: String,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oauth: Option<ExperimentalMcpAddInputConfigRemoteOauth>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codemode: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<ExperimentalMcpAddInputConfigLocalTimeout>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<McpProtocol>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pool: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum ConfigEntryDocumentInfoMcpServersValue {
+    Object(ConfigEntryDocumentInfoMcpServersValueObject),
+    Object2(ConfigEntryDocumentInfoMcpServersValueObject2),
+    Object3(ConfigEntryDocumentInfoLspObjectValueObject),
+    /// A shape this client does not know, kept as it arrived.
+    Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for ConfigEntryDocumentInfoMcpServersValue {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::de::union(deserializer, Self::from_raw)
+    }
+}
+
+impl ConfigEntryDocumentInfoMcpServersValue {
+    fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
+        if raw.field("type").as_str() == Some("local") {
+            if let Ok(member) = raw.decode() {
+                return Ok(Self::Object(member));
+            }
+        }
+        if raw.field("type").as_str() == Some("remote") {
+            if let Ok(member) = raw.decode() {
+                return Ok(Self::Object2(member));
+            }
+        }
+        if raw.field("disabled").as_bool() == Some(true) {
+            if let Ok(member) = raw.decode() {
+                return Ok(Self::Object3(member));
+            }
+        }
+        raw.unknown().map(Self::Unknown)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ConfigEntryDocumentInfoMcp {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout: Option<ExperimentalMcpAddInputConfigLocalTimeout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub servers: Option<IndexMap<String, ExperimentalMcpAddInputConfig>>,
+    pub servers: Option<IndexMap<String, ConfigEntryDocumentInfoMcpServersValue>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
