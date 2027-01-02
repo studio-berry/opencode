@@ -2,7 +2,7 @@
 
 The research record's command line. Every command but `run` works on the record in `<directory>/.research/`
 (`--directory`, default the current directory) and never creates one: a directory with no record fails with
-`no research record`. `verify`, `export`, `replay` and `show` open the record read-only.
+`no research record`. `verify`, `export`, `publish`, `replay` and `show` open the record read-only.
 
 ## Exit codes
 
@@ -15,7 +15,9 @@ The research record's command line. Every command but `run` works on the record 
 | Command                           | `0`                                                                                                               | `1`                                                                                                                                                                          | `2`                                                                           |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `verify`                          | The record verifies.                                                                                              | No record.                                                                                                                                                                   | Problems, listed one per line before the count.                               |
-| `export <out>`                    | Bundle written and it verifies; each answer rendered into `answers/`.                                             | No record, or `<out>` is not new or empty.                                                                                                                                   | Bundle written, but it carries problems that `node verify.mjs` reports too.   |
+| `export <out>`                    | Bundle written and it verifies; each answer rendered into `answers/`.                                             | No record, or `<out>` holds something other than an earlier export of this record, or the record has problems and `<out>` holds an earlier export: it is left as it was.     | Bundle written, but it carries problems that `node verify.mjs` reports too.   |
+| `verify --github <owner/repo>`    | The record verifies and continues the one published there.                                                        | As above, or not signed in to GitHub, or nothing is published there.                                                                                                         | As above, or the published head is not one of this record's commits.          |
+| `publish <owner/repo>`            | Published, or already there as it is.                                                                             | No record, a record with problems, not signed in, or a repository that cannot take it. Nothing was published.                                                                | —                                                                             |
 | `replay [--run]`                  | Every step confirmed, Code Mode scripts run again from their call logs.                                           | No record.                                                                                                                                                                   | A mismatch, an unverifiable step, or nothing to replay.                       |
 | `show <id>`                       | The newest revision, as JSON.                                                                                     | No record, or no object has the id.                                                                                                                                          | —                                                                             |
 | `add <target>`                    | Added, or declined at the prompt (`nothing was recorded`).                                                        | No record, or the file or URL could not be added.                                                                                                                            | —                                                                             |
@@ -103,6 +105,15 @@ the library uses the ordinary `fetch`: the check before the request is then all 
 decide the rest. A host `NO_PROXY` names (the host, a domain it is in, optionally with a port, or `*`; CIDR ranges are not
 read) goes direct and is pinned as without a proxy. When some hosts go through the proxy, `run` says at its start that
 DNS rebinding protection is off for them, and `research_status` says so in the run.
+
+`export <out>` writes to a new or empty directory, or brings an earlier export of the same record up to date. The bundle
+carries a `.gitattributes`, so it can be committed to git and cloned with every byte intact. See
+[research-store](../research-store/STORE.md#export).
+
+`publish <owner/repo>` pushes that export to GitHub and `verify --github <owner/repo>` checks the record against it. They
+use `GH_TOKEN` or `GITHUB_TOKEN`, else the GitHub CLI's sign-in (`gh auth login`). A repository that does not exist is
+created private; a public one needs `--public`. Only SHA-256 repositories are accepted: see
+[GitHub](../../docs/research.md#github).
 
 `export` also renders every answer in the record into `<out>/answers/<answer-id>.html` and `.md`, with no model: each
 sentence links to the claim it rests on, with the claim's tier, or shows `unsupported`; each cited claim's quotes and

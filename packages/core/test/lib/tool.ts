@@ -92,6 +92,11 @@ export const registerToolPlugin = <R>(
           },
           { register: () => Effect.succeed({ dispose: Effect.void, events: { emit: () => Effect.void } }) },
         ),
+      // Likewise the connection a plugin adds as it loads (the research plugin's GitHub one).
+      integration: overrides.integration ?? {
+        ...host().integration,
+        transform: () => Effect.succeed({ dispose: Effect.void }),
+      },
       session: {
         ...overrides.session,
         hook: overrides.session?.hook ?? (() => Effect.succeed({ dispose: Effect.void })),

@@ -1,11 +1,11 @@
 [1mDESCRIPTION[0m
-  Write the record to a new directory that node verify.mjs checks without OpenCode, with each answer rendered in HTML and Markdown
+  Write the record to a directory that node verify.mjs checks without OpenCode, with each answer rendered in HTML and Markdown
 
 [1mUSAGE[0m
   [36mopencode research export [flags] <out>[0m
 
 [1mARGUMENTS[0m
-  [32mout[0m [2mstring[0m    A new or empty directory to write into
+  [32mout[0m [2mstring[0m    A new or empty directory, or an earlier export of this record to update
 
 [1mFLAGS[0m
   [32m--directory[0m [2mstring[0m    The project whose .research record to use; defaults to the current directory

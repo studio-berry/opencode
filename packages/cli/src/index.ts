@@ -82,6 +82,7 @@ const Handlers = Runtime.handlers(Commands, {
   research: {
     verify: () => import("./commands/handlers/research/verify"),
     export: () => import("./commands/handlers/research/export"),
+    publish: () => import("./commands/handlers/research/publish"),
     replay: () => import("./commands/handlers/research/replay"),
     show: () => import("./commands/handlers/research/show"),
     run: () => import("./commands/handlers/research/run"),

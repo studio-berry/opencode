@@ -362,8 +362,56 @@ counted from OpenCode's session usage, not from these bodies.
 - What the record holds and how tiers are derived: [packages/research-record/CONTRACT.md](../packages/research-record/CONTRACT.md).
 - How it is stored, verified, exported and replayed, and how skill pins are kept:
   [packages/research-store/STORE.md](../packages/research-store/STORE.md).
-- The command line (`opencode research verify|export|replay|show|add|adopt|reject|run`) and its exit codes:
+- The command line (`opencode research verify|export|publish|replay|show|add|adopt|reject|run`) and its exit codes:
   [packages/research/CLI.md](../packages/research/CLI.md).
+
+### GitHub
+
+`opencode research publish owner/repo`, or `/research-publish owner/repo` in a session, pushes the record's export and its
+rendered answers to a GitHub repository, in one git commit whose message names the record's head:
+
+```text
+Publish the research record at commit 478
+
+Research-Head: 478 sha256:…
+```
+
+That makes GitHub the record's outside witness. `verify` alone cannot see that the newest commits were removed, or that
+the whole record was written again. `opencode research verify --github owner/repo` can: it fails unless the published head
+is one of this record's commits. The witness is as strong as the repository: whoever can force-push there can replace it,
+so protect the branch.
+
+- **Sign in.** The app has a GitHub connection (`/connect`, then GitHub): the GitHub CLI's sign-in, a personal access
+  token, or `GH_TOKEN`/`GITHUB_TOKEN`. The command line uses those variables, else the GitHub CLI. A fine-grained token
+  needs Contents (write), and Administration (write) to create repositories. The token is never written to a git
+  address or configuration.
+- **Private by default.** The export holds the research question, quoted passages and whole source files, many under a
+  publisher's copyright. A repository that does not exist is created private. A public one is refused without
+  `--public`, and visibility is never changed.
+- **Started by a person.** In the app it is a command, not a tool, so no agent is offered it. An agent with a shell can
+  run the command line's version, as it can run `git push`, under the shell's permissions.
+- **Nothing is overwritten.** Pushes are never forced. A repository that holds other files, another record, or commits
+  this record lacks is refused. Files added on GitHub, such as a licence, stay.
+- Only github.com. GitHub refuses files over 100 MiB, so a record with one is refused before a repository is made.
+
+> **SHA-256 must be on, or publishing breaks.** A git repository is SHA-1 or SHA-256 for life, and git cannot push or
+> fetch between the two. The export is a SHA-256 repository, so `publish` refuses a SHA-1 one on GitHub. GitHub makes
+> SHA-1 repositories unless asked otherwise, and cannot convert one.
+
+So the repositories OpenCode makes are SHA-256: the ones `publish` creates and the ones the server initializes
+(`POST /api/vcs/init`). Agents are told to make theirs SHA-256 in the shell. Everything else in the app works in SHA-1
+repositories as before. To make one by hand:
+
+```sh
+git init --object-format=sha256                                  # Git 2.30 or later
+gh repo create owner/repo --private --hash-algorithm sha256      # GitHub CLI 2.107.0 or later
+gh api user/repos -f name=repo -F private=true -f hash_algorithm=sha256   # any version
+```
+
+SHA-256 repositories have been in public preview on GitHub since December 2026 and some tools do not read them yet. For
+a project that needs one of those, run `git init` yourself before opening it. The record's own digests are SHA-256 in
+either kind of repository; they do not depend on git's. See
+[About SHA-256 repositories](https://docs.github.com/en/repositories/creating-and-managing-repositories/about-repositories#about-sha-256-repositories).
 
 ### Tiers
 

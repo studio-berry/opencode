@@ -161,14 +161,37 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       commands: [
         Spec.make("verify", {
           description: "Check the record: the chain, every revision, stored file and quote, and every contract rule",
-          params: { directory: ResearchDirectory },
+          params: {
+            directory: ResearchDirectory,
+            github: Flag.String("github").pipe(
+              Flag.withDescription(
+                "Also check that the record continues the one published to this repository, owner/repo",
+              ),
+              Flag.optional,
+            ),
+          },
         }),
         Spec.make("export", {
           description:
-            "Write the record to a new directory that node verify.mjs checks without OpenCode, with each answer rendered in HTML and Markdown",
+            "Write the record to a directory that node verify.mjs checks without OpenCode, with each answer rendered in HTML and Markdown",
           params: {
             directory: ResearchDirectory,
-            out: Argument.String("out").pipe(Argument.withDescription("A new or empty directory to write into")),
+            out: Argument.String("out").pipe(
+              Argument.withDescription("A new or empty directory, or an earlier export of this record to update"),
+            ),
+          },
+        }),
+        Spec.make("publish", {
+          description: "Publish the record to a SHA-256 GitHub repository, created private if it does not exist",
+          params: {
+            directory: ResearchDirectory,
+            repository: Argument.String("repository").pipe(Argument.withDescription("The repository, as owner/repo")),
+            public: Flag.Boolean("public").pipe(
+              Flag.withDescription(
+                "Allow a public repository: anyone can read the question, the quotes and the sources",
+              ),
+              Flag.withDefault(false),
+            ),
           },
         }),
         Spec.make("replay", {

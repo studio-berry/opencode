@@ -80,11 +80,11 @@ Revision content is covered through the ids. `blob_refs` is an index derived fro
 
 Each blob is read once, so one that changes or vanishes while verify runs is reported, not thrown. A row is hashed like a file: a missing or damaged row is `blob-missing` or `blob-corrupt`, exactly as a file would be. Quotes are checked even when a contract rule breaks elsewhere; only the check that a fragment's representation names its digest needs the whole history to hold.
 
-Deleting the newest commits leaves a valid record; only `headDigest` shows it, so it is what an outside reader pins.
+Deleting the newest commits leaves a valid record; only `headDigest` shows it, so it is what an outside reader pins. `digestAt(seq)` checks such a pin: a record that still continues it has the same digest at that commit. `opencode research publish` keeps one on [GitHub](../../docs/research.md#github).
 
 ## Export
 
-`exportTo(directory)` writes the record, in one read transaction, to a new or empty directory a reader can check with Node alone:
+`exportTo(directory)` writes the record, in one read transaction, to a directory a reader can check with Node alone:
 
 ```text
 manifest.json   research-bundle@2 (research-bundle@3 when the algorithm is not SHA-256): the project, its hash algorithm (algorithm), the contract and its revision (contractRevision), and the head commit's seq and digest
@@ -94,7 +94,15 @@ packed.bin      every smaller cited file, end to end
 packed.json     { "<64 hex>": [offset, length] } for each file in packed.bin
 verify.mjs      the verifier: node verify.mjs [directory] [--json]
 README.txt
+.gitattributes  `* binary`: git changes no byte of the bundle
 ```
+
+The directory is one of three things; anything else is refused with its reason, and nothing is written:
+
+- **New or empty.** A new git repository, holding only `.git`, counts as empty.
+- **An earlier export of this record**, which is brought up to date. The manifest's head must be one of the record's commits (`store-mismatch` otherwise), so an export of another record, or one holding commits this record lacks, is never overwritten. A record with problems does not update an export (`store-corrupt`), so a good one is not replaced by damage; exported to a new directory, it is written with its damage as before. The log only grows, so the earlier lines keep their bytes. Files damaged in the directory are written again, and files the export does not own stay. The manifest is written last: an update cut short is reported by `verify.mjs`, and finished by running it again.
+
+Git for Windows rewrites line endings by default, and a clone of a bundle then fails its hashes. `.gitattributes` turns that off inside the bundle, whatever the repository around it says. Lines an earlier export's file already has are kept below `* binary`, where they win. Bytes git stored changed, before the attributes were there, are stored right at the commit after the next export: writing it renews the times of the files in `blobs/`, without which git would not read them again.
 
 Small files are packed for the reason the record keeps them as rows: a bundle is what gets copied, and a copy of thousands of files is slow to read once on Windows. Packing is by size, so an older record's small files are packed too. Damage is exported as it is so the reader's verifier reports it; a missing file is left out. The result also carries the store's own `verify` of what it exported.
 

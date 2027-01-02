@@ -4,6 +4,7 @@ import { Agents } from "./agents.js"
 import { Api } from "./api.js"
 import { Arm } from "./arm.js"
 import { Method } from "./method.js"
+import { Publish } from "./publish.js"
 import { Record } from "./record.js"
 import { skills } from "./skills.js"
 import { Team } from "./team.js"
@@ -26,6 +27,7 @@ export default Plugin.define({
     // The research API's RPC, which the server's `/api/experimental/research/runs` routes call. It never creates the record.
     yield* Api.install(ctx, () => record.get({ create: false }), tools.status)
     yield* Team.install(ctx, store)
+    yield* Publish.install(ctx, () => record.get({ create: false }))
     yield* Method.install(ctx, () => record.get({ create: false }))
     yield* ctx.agent.transform((editor) => Agents.install(editor, ctx.location.directory))
     yield* ctx.skill.transform((editor) => skills.forEach((skill) => editor.add(skill)))

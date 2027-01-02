@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite"
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test"
 import { Canonical, ResearchRecord } from "@opencode/research-record"
 import fs from "node:fs"
@@ -16,6 +17,7 @@ import {
   project,
   quoted,
   refusal,
+  removeBlob,
   storedAs,
   toFileLayout,
   track,
@@ -89,7 +91,16 @@ describe("an exported record", () => {
     expect(record.result).toMatchObject({ headSeq: 4, headDigest: head.digest, commits: 4, blobs: 3 })
     expect(record.result.verified.ok).toBe(true)
     expect(fs.readdirSync(record.directory).toSorted()).toEqual(
-      ["README.txt", "blobs", "log.jsonl", "manifest.json", "packed.bin", "packed.json", "verify.mjs"].toSorted(),
+      [
+        ".gitattributes",
+        "README.txt",
+        "blobs",
+        "log.jsonl",
+        "manifest.json",
+        "packed.bin",
+        "packed.json",
+        "verify.mjs",
+      ].toSorted(),
     )
     expect(JSON.parse(fs.readFileSync(path.join(record.directory, "manifest.json"), "utf8"))).toEqual({
       format: "research-bundle@2",
@@ -108,11 +119,6 @@ describe("an exported record", () => {
     const run = Bun.spawnSync(["node", "verify.mjs", "--json"], { cwd: record.directory })
     expect(run.exitCode).toBe(0)
     expect(JSON.parse(run.stdout.toString())).toMatchObject({ ok: true, headSeq: 4 })
-  })
-
-  test("is written only to a new or empty directory", () => {
-    const record = exported()
-    expect(refusal(() => record.store.exportTo(record.directory)).code).toBe("invalid-argument")
   })
 
   test("of an empty record names the genesis as its head", () => {
@@ -172,6 +178,193 @@ describe("an exported record's files", () => {
     const previous = JSON.parse(fs.readFileSync(manifest, "utf8"))
     fs.writeFileSync(manifest, JSON.stringify({ ...previous, format: "research-bundle@1" }))
     expect(verifyBundle(record.directory)).toMatchObject({ ok: true, headSeq: 4, problems: [] })
+  })
+})
+
+/** Every file under `directory` but git's own, by its path and its bytes. */
+const contents = (directory: string) =>
+  Object.fromEntries(
+    fs
+      .readdirSync(directory, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.join(entry.parentPath, entry.name))
+      .filter((file) => !path.relative(directory, file).startsWith(".git" + path.sep))
+      .map((file) => [path.relative(directory, file), fs.readFileSync(file).toString("base64")]),
+  )
+
+/** Runs git as Git for Windows is set up by default: line endings are changed on the way in and on the way out. */
+function git(cwd: string, ...args: string[]) {
+  const settings = [
+    "core.autocrlf=true",
+    "core.safecrlf=false",
+    "commit.gpgsign=false",
+    "user.name=t",
+    "user.email=t@t",
+  ]
+  const run = Bun.spawnSync(["git", ...settings.flatMap((setting) => ["-c", setting]), ...args], { cwd })
+  if (run.exitCode !== 0) throw new Error(`git ${args[0]}: ${run.stderr.toString()}`)
+}
+
+/** Commits everything in `repository` and returns a clone of it. */
+function cloned(repository: string) {
+  git(repository, "add", "-A")
+  git(repository, "commit", "-q", "-m", "export")
+  const copy = path.join(project(), "clone")
+  git(repository, "clone", "-q", "-c", "core.autocrlf=true", repository, copy)
+  return copy
+}
+
+const LF = encoder.encode("a line of a service's answer\n".repeat(5_000))
+const CRLF = encoder.encode("a line of a service's answer\r\n".repeat(5_000))
+
+describe("an export committed to git", () => {
+  test("verifies in a clone, in a repository that changes line endings", () => {
+    const repository = project()
+    git(repository, "init", "-q")
+    fs.writeFileSync(path.join(repository, ".gitattributes"), "* text=auto\n")
+    const small = encoder.encode("one\ntwo\r\nthree\n")
+    const records = [LF, CRLF, small].map((bytes, index) => {
+      const name = `record-${index}`
+      exported(bytes).store.exportTo(path.join(repository, name))
+      return name
+    })
+    const copy = cloned(repository)
+    records.forEach((name) =>
+      expect(verifyBundle(path.join(copy, name))).toMatchObject({ ok: true, headSeq: 4, problems: [] }),
+    )
+  })
+
+  test("can be written straight into a new repository", () => {
+    const repository = project()
+    git(repository, "init", "-q")
+    exported(LF).store.exportTo(repository)
+    expect(verifyBundle(cloned(repository))).toMatchObject({ ok: true, headSeq: 4, problems: [] })
+  })
+
+  test("before exports had an attributes file is repaired by the next export", () => {
+    const record = exported(CRLF)
+    const attributes = path.join(record.directory, ".gitattributes")
+    fs.writeFileSync(attributes, "*.pdf filter=lfs\n")
+    // Git trusts the time and size of a file older than its index, and does not read it again.
+    const blob = path.join(record.directory, "blobs", hexOf(CRLF))
+    fs.utimesSync(blob, new Date("2026-01-01"), new Date("2026-01-01"))
+    git(record.directory, "init", "-q")
+    cloned(record.directory)
+    record.store.exportTo(record.directory)
+    // What the file already said stays, and comes later, so it still wins.
+    expect(fs.readFileSync(attributes, "utf8")).toMatch(/^\* binary\n\*\.pdf filter=lfs\n$/m)
+    expect(verifyBundle(cloned(record.directory))).toMatchObject({ ok: true, headSeq: 4, problems: [] })
+  })
+})
+
+describe("an export written over an earlier one", () => {
+  test("adds the new commits and files, and leaves the earlier log lines as they were", () => {
+    const record = exported(LARGE)
+    const before = fs.readFileSync(path.join(record.directory, "log.jsonl"), "utf8")
+    fs.writeFileSync(path.join(record.directory, "notes.md"), "mine")
+    ;[LF, encoder.encode("small")].forEach((bytes, index) => {
+      record.store.admit(bytes)
+      record.store.commit({ revisions: Object.values(acquired(`later-${index}`, bytes)) })
+    })
+    const result = record.store.exportTo(record.directory)
+    expect(result).toMatchObject({ headSeq: 6, commits: 6, blobs: 5, verified: { ok: true } })
+    expect(verifyBundle(record.directory)).toEqual({
+      ok: true,
+      headSeq: 6,
+      headDigest: record.store.head()!.digest,
+      problems: [],
+    })
+    expect(fs.readFileSync(path.join(record.directory, "log.jsonl"), "utf8").startsWith(before)).toBe(true)
+    expect(fs.readdirSync(path.join(record.directory, "blobs")).toSorted()).toEqual(
+      [hexOf(LARGE), hexOf(LF)].toSorted(),
+    )
+    expect(fs.readFileSync(path.join(record.directory, "notes.md"), "utf8")).toBe("mine")
+  })
+
+  test("changes no byte when the record has not grown", () => {
+    const record = exported(LARGE)
+    const before = contents(record.directory)
+    record.store.exportTo(record.directory)
+    expect(contents(record.directory)).toEqual(before)
+  })
+
+  test("repairs files damaged in the folder", () => {
+    const record = exported(LARGE)
+    flip(record.directory, LARGE)
+    flip(record.directory, TEXT)
+    expect(verifyBundle(record.directory).ok).toBe(false)
+    record.store.exportTo(record.directory)
+    expect(verifyBundle(record.directory)).toMatchObject({ ok: true, headSeq: 4, problems: [] })
+  })
+
+  test("finishes an update that was cut short before its manifest", () => {
+    const record = exported()
+    const manifest = path.join(record.directory, "manifest.json")
+    const before = fs.readFileSync(manifest)
+    record.store.commit({ revisions: [claim("claim-2", "Wage inequality rose.")] })
+    record.store.exportTo(record.directory)
+    fs.writeFileSync(manifest, before)
+    expect(reasons(record.directory)).toEqual([{ reason: "head-mismatch", seq: 5 }])
+    record.store.exportTo(record.directory)
+    expect(verifyBundle(record.directory)).toMatchObject({ ok: true, headSeq: 5, problems: [] })
+  })
+
+  // Each refusal says why, and leaves the folder as it was.
+  const refused = (store: Store.Reader, directory: string) => {
+    const before = contents(directory)
+    const { code, message } = refusal(() => store.exportTo(directory))
+    expect(contents(directory)).toEqual(before)
+    return { code, message }
+  }
+
+  test("is refused when the folder holds another record, or commits this one does not have", () => {
+    const record = exported()
+    const other = open()
+    other.commit({ revisions: [claim("claim-9", "Another record.")] })
+    const elsewhere = path.join(project(), "bundle")
+    other.exportTo(elsewhere)
+    const wrong = refused(record.store, elsewhere)
+    expect(wrong.code).toBe("store-mismatch")
+    expect(wrong.message).toContain("is not one of this record's commits")
+    // The other record has one commit, and the folder four.
+    expect(refused(other, record.directory).code).toBe("store-mismatch")
+  })
+
+  test("is refused once the record's newest commit was deleted, which leaves a record that verifies", () => {
+    const record = exported()
+    const db = new Database(record.store.layout.database)
+    db.run("DELETE FROM commits WHERE seq = 4")
+    db.run("DELETE FROM revisions WHERE seq = 4")
+    db.close()
+    const reader = track(Store.openReadOnly(path.dirname(record.store.layout.root)))
+    expect(reader.verify()).toMatchObject({ ok: true, headSeq: 3 })
+    expect(refused(reader, record.directory).code).toBe("store-mismatch")
+  })
+
+  test("is refused when the folder holds anything else", () => {
+    const record = exported()
+    const directory = project()
+    fs.writeFileSync(path.join(directory, "notes.md"), "mine")
+    const files = refused(record.store, directory)
+    expect(files.code).toBe("invalid-argument")
+    expect(files.message).toContain("is not empty and holds no export")
+    fs.writeFileSync(path.join(directory, "manifest.json"), '{"format":"research-bundle@99"}')
+    expect(refused(record.store, directory).code).toBe("invalid-argument")
+    const file = path.join(directory, "notes.md")
+    expect(refusal(() => record.store.exportTo(file)).message).toContain("is a file")
+  })
+
+  test("is refused when the record is damaged, so a good export is not replaced; a new folder still gets it", () => {
+    const record = exported()
+    const directory = path.dirname(record.store.layout.root)
+    removeBlob(directory, Canonical.blobDigest(TREE))
+    const damaged = refused(record.store, record.directory)
+    expect(damaged.code).toBe("store-corrupt")
+    expect(damaged.message).toContain("1 problem")
+    expect(verifyBundle(record.directory).ok).toBe(true)
+    const fresh = path.join(project(), "bundle")
+    expect(record.store.exportTo(fresh).verified.ok).toBe(false)
+    expect(reasons(fresh)).toEqual([{ reason: "blob-missing", seq: 2 }])
   })
 })
 
